@@ -1272,6 +1272,60 @@ static void aasdl_pushKey(uint32_t scancode, uint32_t keycode, bool down, uint32
     aasdl_PushEvent(&ev);
 }
 
+/* SDL_PushEvent only queues the event; it does not touch the keyboard state
+ * SDL_GetKeyboardState()/SDL_GetModState() return. Minecraft 26.x (SDL3)
+ * polls those for GUI modifier state, so Shift-click in the inventory and
+ * every other screen read a stale "Shift is up" and never engage, while
+ * movement/sneak keep working through the event-driven KeyMapping path.
+ * Mirror the state update SDL's own SDL_SendKeyboardKey() would perform. */
+static const bool *(*aasdl_GetKeyboardState)(int *numkeys);
+static uint32_t (*aasdl_GetModState)(void);
+static void (*aasdl_SetModState)(uint32_t modstate);
+static uint32_t aasdl_sdl_modstate;
+static BOOL aasdl_sdl_modstate_ready;
+
+static void aasdl_syncKeyboardState(uint32_t scancode, bool down) {
+    if (!aasdl_GetKeyboardState) {
+        aasdl_GetKeyboardState = (const bool *(*)(int *))dlsym(RTLD_DEFAULT, "SDL_GetKeyboardState");
+        aasdl_GetModState = (uint32_t (*)(void))dlsym(RTLD_DEFAULT, "SDL_GetModState");
+        aasdl_SetModState = (void (*)(uint32_t))dlsym(RTLD_DEFAULT, "SDL_SetModState");
+    }
+    if (aasdl_GetKeyboardState && scancode < 512) {
+        const bool *state = aasdl_GetKeyboardState(NULL);
+        if (state) ((bool *)state)[scancode] = down;
+    }
+    if (!aasdl_SetModState) return;
+    if (!aasdl_sdl_modstate_ready) {
+        aasdl_sdl_modstate = aasdl_GetModState ? aasdl_GetModState() : 0;
+        aasdl_sdl_modstate_ready = YES;
+    }
+    uint32_t bit = 0;
+    BOOL lock = NO;
+    switch (scancode) {
+        case 225: bit = 0x0001; break; /* LSHIFT */
+        case 229: bit = 0x0002; break; /* RSHIFT */
+        case 224: bit = 0x0040; break; /* LCTRL */
+        case 228: bit = 0x0080; break; /* RCTRL */
+        case 226: bit = 0x0100; break; /* LALT */
+        case 230: bit = 0x0200; break; /* RALT */
+        case 227: bit = 0x0400; break; /* LGUI */
+        case 231: bit = 0x0800; break; /* RGUI */
+        case 57:  bit = 0x2000; lock = YES; break; /* CAPS */
+        case 83:  bit = 0x1000; lock = YES; break; /* NUM */
+        case 71:  bit = 0x8000; lock = YES; break; /* SCROLL */
+    }
+    if (bit) {
+        if (lock) {
+            if (down) aasdl_sdl_modstate ^= bit;
+        } else if (down) {
+            aasdl_sdl_modstate |= bit;
+        } else {
+            aasdl_sdl_modstate &= ~bit;
+        }
+        aasdl_SetModState(aasdl_sdl_modstate);
+    }
+}
+
 static void aasdl_pushTextInput(uint32_t codepoint) {
     AASDL_Event ev;
     memset(&ev, 0, sizeof(ev));
@@ -1603,6 +1657,7 @@ void CallbackBridge_nativeSendKey(int key, int scancode, int action, int mods) {
                 mods = getKeyModifiers(key, action);
             }
             aasdl_pushKey(sdlScan, sdlKey, action != 0, aasdl_mapMods(mods));
+            aasdl_syncKeyboardState(sdlScan, action != 0);
         }
     }
 }

@@ -218,6 +218,12 @@
             @"shader_cache": @(0),
             @"r11g11b10f_fallback": @NO
         }.mutableCopy,
+        // SimpleFPEWrapper (fixed-function OpenGL -> GLES) on top of MobileGL.
+        // Global default; each profile can override with its "simplefpe" key.
+        // Key MUST exist here or setObject silently drops writes.
+        @"simplefpe": @{
+            @"enabled": @NO
+        }.mutableCopy,
         // Renderer TGLMT (libtglmt.dylib). Key PHẢI có sẵn ở đây, nếu không
         // PLPreferences setObject sẽ không tạo được mục mới và setting ghi im lặng.
         // Env do TGLMTConfig apply khi khởi động game (không phải lúc bấm UI).

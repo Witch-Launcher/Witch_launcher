@@ -11,7 +11,11 @@ static NSString * const kModsManifestName = @"installed_mods.json";
 static NSString * const kShaderManifestName = @"installed_shaderpacks.json";
 static NSString * const kResourceManifestName = @"installed_resourcepacks.json";
 
-@implementation InstalledModsManager
+@implementation InstalledModsManager {
+    // setEnabledForAll moves many files; postChange would otherwise emit one
+    // notification per file and make every observer re-scan the tab N times.
+    BOOL _suppressChangeNotifications;
+}
 
 + (InstalledModsManager *)shared {
     static InstalledModsManager *instance = nil;
@@ -177,6 +181,7 @@ static NSString * const kResourceManifestName = @"installed_resourcepacks.json";
 // parsed metadata are still valid), so observers can take a cheap path
 // instead of re-enriching every row.
 - (void)postChangeWithReason:(NSString *)reason {
+    if (_suppressChangeNotifications) return;
     [[NSNotificationCenter defaultCenter] postNotificationName:InstalledModsDidChangeNotification
                                                         object:nil
                                                       userInfo:@{@"reason": reason ?: @"files"}];
@@ -469,6 +474,25 @@ static NSString * const kResourceManifestName = @"installed_resourcepacks.json";
     if (!ok) NSLog(@"[InstalledMods] setEnabled=%d %@ failed: %@", enabled, filename, err);
     else [self postChangeWithReason:@"enabled"];
     return ok;
+}
+
+- (NSInteger)setEnabledForAll:(BOOL)enabled category:(NSString *)category {
+    return [self setEnabledForAll:enabled category:category profile:nil];
+}
+
+- (NSInteger)setEnabledForAll:(BOOL)enabled category:(NSString *)category profile:(NSDictionary *)profile {
+    NSArray<NSDictionary *> *items = [self allInstalledForCategory:category profile:profile];
+    NSInteger changed = 0;
+    _suppressChangeNotifications = YES;
+    for (NSDictionary *item in items) {
+        NSString *filename = item[@"filename"];
+        if (![filename isKindOfClass:[NSString class]] || filename.length == 0) continue;
+        if ([self isEnabledForFilename:filename category:category profile:profile] == enabled) continue;
+        if ([self setEnabled:enabled forFilename:filename category:category profile:profile]) changed++;
+    }
+    _suppressChangeNotifications = NO;
+    if (changed > 0) [self postChangeWithReason:@"enabled"];
+    return changed;
 }
 
 @end

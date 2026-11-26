@@ -488,6 +488,13 @@ dep_mobilegl:
 		cp "$(SOURCEDIR)/Natives/resources/Frameworks/libMobileGL.dylib" "$(WORKINGDIR)/libMobileGL.dylib"; \
 	else \
 		echo '[Witch] Building MobileGL from source (two-level namespace, no flat_namespace)'; \
+		if [ -e "$(SOURCEDIR)/Natives/external/MobileGL/.git" ] && [ -f "$(SOURCEDIR)/patches/MobileGL-upstream-ios.patch" ]; then \
+			if git -C "$(SOURCEDIR)/Natives/external/MobileGL" apply --reverse --check "$(SOURCEDIR)/patches/MobileGL-upstream-ios.patch" >/dev/null 2>&1; then \
+				echo '[Witch] MobileGL iOS patch already applied'; \
+			else \
+				git -C "$(SOURCEDIR)/Natives/external/MobileGL" apply "$(SOURCEDIR)/patches/MobileGL-upstream-ios.patch"; \
+			fi; \
+		fi; \
 		mkdir -p $(WORKINGDIR)/mobilegl; \
 		cd $(WORKINGDIR)/mobilegl && cmake \
 			-DCMAKE_CROSSCOMPILING=true \
@@ -500,6 +507,8 @@ dep_mobilegl:
 			-DCMAKE_MAKE_PROGRAM=/usr/bin/make \
 			-DMOBILEGL_IOS=ON \
 			-DMOBILEGL_BACKEND_TYPE=DirectVulkan \
+			-DMOBILEGL_BUILD_DISAGGREGATED=OFF \
+			-DMOBILEGL_BUILD_DISAGGREGATED_INPROC=OFF \
 			-DMOBILEGL_BUILD_TEST=OFF \
 			-DMOBILEGL_BUILD_BENCHMARK=OFF \
 			-DMOBILEGL_VULKAN_LIBRARY="$(SOURCEDIR)/Natives/resources/Frameworks/libMoltenVK.dylib" \
@@ -512,8 +521,50 @@ dep_mobilegl:
 		cp $(WORKINGDIR)/libMobileGL.dylib $(SOURCEDIR)/Natives/resources/Frameworks/libMobileGL.dylib; \
 		install_name_tool -change @rpath/libMoltenVK.1.dylib @rpath/libMoltenVK.dylib $(WORKINGDIR)/libMobileGL.dylib; \
 		install_name_tool -change @rpath/libMoltenVK.1.dylib @rpath/libMoltenVK.dylib $(SOURCEDIR)/Natives/resources/Frameworks/libMobileGL.dylib; \
+		git -C "$(SOURCEDIR)/Natives/external/MobileGL" apply --reverse "$(SOURCEDIR)/patches/MobileGL-upstream-ios.patch" >/dev/null 2>&1 || true; \
 	fi
 	echo '[Witch v$(VERSION)] dep_mobilegl - end'
+
+# SimpleFPEWrapper translates Minecraft's fixed-function OpenGL (GL 1.x) into
+# GLES 3.x. It is loaded as the LWJGL OpenGL library (opengl.libname) and
+# talks to MobileGL through SFPEW_EGL. The Apple loader support is a local
+# patch (patches/SimpleFPEWrapper-loader-apple.patch): upstream only opens
+# backends on Linux/Windows. The dylib needs std::format's floating-point
+# std::to_chars, which iOS only ships from 16.3, so the binary is built with
+# that deployment target and the launcher only enables the wrapper on 16.3+.
+SFPEW_SRC := $(SOURCEDIR)/Natives/external/SimpleFPEWrapper
+dep_simplefpe:
+	echo '[Witch v$(VERSION)] dep_simplefpe - start'
+	mkdir -p "$(WORKINGDIR)"
+	@if [ -f "$(SFPEW_SRC)/CMakeLists.txt" ]; then \
+		if [ -e "$(SFPEW_SRC)/.git" ]; then \
+			if git -C "$(SFPEW_SRC)" apply --reverse --check "$(SOURCEDIR)/patches/SimpleFPEWrapper-loader-apple.patch" >/dev/null 2>&1; then \
+				echo '[Witch] SimpleFPEWrapper Apple loader patch already applied'; \
+			else \
+				git -C "$(SFPEW_SRC)" apply "$(SOURCEDIR)/patches/SimpleFPEWrapper-loader-apple.patch"; \
+			fi; \
+		fi; \
+		cmake -S "$(SFPEW_SRC)" -B "$(WORKINGDIR)/simplefpe" -G Ninja \
+			-DCMAKE_SYSTEM_NAME=iOS \
+			-DCMAKE_OSX_SYSROOT="$(SDKPATH)" \
+			-DCMAKE_OSX_ARCHITECTURES=arm64 \
+			-DCMAKE_OSX_DEPLOYMENT_TARGET=16.3 \
+			-DCMAKE_BUILD_TYPE=Release \
+			-DBUILD_TESTING=OFF \
+			-DSFPEW_LTO=OFF && \
+		cmake --build "$(WORKINGDIR)/simplefpe" -j$(JOBS) --target SimpleFPEWrapper && \
+		cp "$(WORKINGDIR)/simplefpe/libSimpleFPEWrapper.dylib" "$(WORKINGDIR)/libSimpleFPEWrapper.dylib" && \
+		cp "$(WORKINGDIR)/simplefpe/libSimpleFPEWrapper.dylib" "$(SOURCEDIR)/Natives/resources/Frameworks/libSimpleFPEWrapper.dylib"; \
+		if [ -e "$(SFPEW_SRC)/.git" ]; then \
+			git -C "$(SFPEW_SRC)" apply --reverse "$(SOURCEDIR)/patches/SimpleFPEWrapper-loader-apple.patch" >/dev/null 2>&1 || true; \
+		fi; \
+	else \
+		echo '[Witch] SimpleFPEWrapper source missing (submodule not checked out) - using vendored libSimpleFPEWrapper.dylib'; \
+		cp "$(SOURCEDIR)/Natives/resources/Frameworks/libSimpleFPEWrapper.dylib" "$(WORKINGDIR)/libSimpleFPEWrapper.dylib"; \
+	fi
+	test -f "$(WORKINGDIR)/libSimpleFPEWrapper.dylib" || \
+		{ echo 'ERROR: libSimpleFPEWrapper.dylib missing'; exit 1; }
+	echo '[Witch v$(VERSION)] dep_simplefpe - end'
 
 TGLES_SRC ?= /Volumes/project/TGLES
 TGLMT_SRC ?= /Volumes/project/TGLMT
@@ -854,7 +905,7 @@ jit-helper: native
 	cp -R $(STIKJIT_XCFRAMEWORK)/ios-arm64/StikJIT.framework $(WORKINGDIR)/Witch.app/Frameworks/
 	echo '[Witch v$(VERSION)] jit-helper - end'
 
-payload: native dep_mg spvc dep_mobilegl dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper
+payload: native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper
 	echo '[Witch v$(VERSION)] payload - start'
 	rm -f $(WORKINGDIR)/Witch.app/*.png
 	$(call METHOD_DIRCHECK,$(WORKINGDIR)/Witch.app/libs)
@@ -1073,4 +1124,4 @@ clean:
 
 		
 
-.PHONY: all clean check native java jre lwgjl dep_mg dep_mobilegl dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign
+.PHONY: all clean check native java jre lwgjl dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign

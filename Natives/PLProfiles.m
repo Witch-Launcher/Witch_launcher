@@ -33,8 +33,11 @@ static PLProfiles* current;
 }
 
 + (id)profile:(NSMutableDictionary *)profile resolveKey:(id)key {
-    NSString *value = profile[key];
-    if (value.length > 0) {
+    id value = profile[key];
+    if ([value isKindOfClass:[NSNumber class]]) {
+        return value;
+    }
+    if ([value isKindOfClass:[NSString class]] && [value length] > 0) {
         //NSDebugLog(@"[PLProfiles] Applying %@: \"%@\"", key, value);
         return value;
     }
@@ -52,7 +55,8 @@ static PLProfiles* current;
         @"defaultGamepadCtrl": @"control.default_gamepad_ctrl",
         @"javaArgs": @"java.java_args",
         @"renderer": @"video.renderer",
-        @"lwjglVersion": @"java.lwjgl_version"
+        @"lwjglVersion": @"java.lwjgl_version",
+        @"simplefpe": @"simplefpe.enabled"
     };
     return getPrefObject(prefDefaults[key]);
 }

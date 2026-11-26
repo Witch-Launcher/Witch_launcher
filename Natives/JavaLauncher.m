@@ -23,6 +23,7 @@
 #include "config.h"
 #include "ZinkConfig.h"
 #include "MobileGLConfig.h"
+#include "SimpleFPEConfig.h"
 #include "TGLMTConfig.h"
 #include "MemSampler.h"
 
@@ -371,6 +372,11 @@ void init_loadMobileGLConfig() {
     [MobileGLConfig applyEnvironmentFromPreferences];
     NSLog(@"[JavaLauncher] MobileGL config applied");
     NSLog(@"[MobileGL] %@", [MobileGLConfig activeConfigSummary]);
+
+    // The wrapper translates fixed-function GL on top of MobileGL. It is
+    // optional and needs iOS 16.3+ (std::format float support in libc++).
+    [SimpleFPEConfig applyEnvironmentFromPreferences];
+    NSLog(@"[SimpleFPE] %@", [SimpleFPEConfig activeConfigSummary]);
 }
 
 void init_loadTGLMTConfig() {
@@ -1306,8 +1312,16 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
             // MobileGL exports GL functions via its own EGL implementation.
             // LWJGL must load libMobileGL.dylib directly so its GL function
             // pointers resolve from the library that owns the current context.
-            openglLibName = RENDERER_NAME_MOBILEGL;
-            NSLog(@"[JavaLauncher] opengl.libname → %s (MobileGL native)", openglLibName);
+            // When SimpleFPEWrapper is enabled, LWJGL loads the wrapper
+            // instead; it forwards EGL to SFPEW_EGL (the same libMobileGL)
+            // and translates fixed-function GL before calling into it.
+            if ([SimpleFPEConfig isEnabledForCurrentProfile]) {
+                openglLibName = RENDERER_NAME_SIMPLEFPE;
+                NSLog(@"[JavaLauncher] opengl.libname → %s (SimpleFPEWrapper over MobileGL)", openglLibName);
+            } else {
+                openglLibName = RENDERER_NAME_MOBILEGL;
+                NSLog(@"[JavaLauncher] opengl.libname → %s (MobileGL native)", openglLibName);
+            }
         } else if (strcmp(glLibName, RENDERER_NAME_TGLMT) == 0) {
             // TGLMT exports plain C gl* (701 symbols) + TGLMT_* window API.
             // LWJGL loads it directly; context/swap chạy qua tglmt_bridge

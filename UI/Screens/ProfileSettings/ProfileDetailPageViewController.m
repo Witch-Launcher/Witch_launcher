@@ -16,6 +16,7 @@
 #import "LauncherPreferences.h"
 #import "MinecraftResourceUtils.h"
 #import "utils.h"
+#import "SimpleFPEConfig.h"
 #import <objc/runtime.h>
 
 #pragma mark - Content cell
@@ -550,7 +551,9 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
     UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     UIBarButtonItem *updateAll = [[UIBarButtonItem alloc] initWithTitle:@"Update all" style:UIBarButtonItemStylePlain target:self action:@selector(updateAllTapped)];
     updateAll.image = [UIImage systemImageNamed:@"arrow.triangle.2.circlepath"];
-    _bottomBar.items = @[importItem, flex, browseItem, flex, updateAll];
+    UIBarButtonItem *toggleAll = [[UIBarButtonItem alloc] initWithTitle:@"All on/off" style:UIBarButtonItemStylePlain target:self action:@selector(toggleAllTapped)];
+    toggleAll.image = [UIImage systemImageNamed:@"checklist"];
+    _bottomBar.items = @[importItem, flex, browseItem, flex, toggleAll, updateAll];
 }
 
 - (void)onTheme {
@@ -690,6 +693,10 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
         @{@"title": @"Video", @"items": @[
             @{@"type": @"picker", @"label": localize(@"preference.title.renderer", nil), @"key": @"renderer", @"options": rendererOpts},
             @{@"type": @"picker", @"label": localize(@"preference.title.lwjgl_version", nil), @"key": @"lwjglVersion", @"options": _lwjglList},
+            @{@"type": @"switch", @"label": @"SimpleFPEWrapper", @"key": @"simplefpe", @"globalKey": @"simplefpe.enabled", @"detail": @"Fixed-function GL (MobileGL, iOS 16.3+)"},
+        ]},
+        @{@"title": @"Mods", @"items": @[
+            @{@"type": @"action", @"label": @"Enable/disable all mods", @"action": @"toggleAllMods"},
         ]},
         @{@"title": @"Controls", @"items": @[
             @{@"type": @"picker", @"label": localize(@"preference.profile.title.default_touch_control", nil), @"key": @"defaultTouchCtrl", @"options": _touchControlList},
@@ -966,6 +973,15 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
                 [tf.centerYAnchor constraintEqualToAnchor:cell.contentView.centerYAnchor],
                 [tf.widthAnchor constraintEqualToConstant:190],
             ]];
+        } else if ([type isEqualToString:@"switch"]) {
+            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:type];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            cell.textLabel.font = [UIFont systemFontOfSize:15];
+            cell.detailTextLabel.font = [UIFont systemFontOfSize:12];
+            UISwitch *sw = [[UISwitch alloc] init];
+            sw.onTintColor = ThemeManager.shared.accentColor;
+            [sw addTarget:self action:@selector(settingSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = sw;
         } else {
             cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:type];
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -991,6 +1007,39 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
     } else if ([type isEqualToString:@"version"]) {
         cell.textLabel.text = item[@"label"];
         cell.detailTextLabel.text = self.pendingVersion ?: @"(not set)";
+    } else if ([type isEqualToString:@"switch"]) {
+        cell.textLabel.text = item[@"label"];
+        NSString *detail = item[@"detail"];
+        UISwitch *sw = (UISwitch *)cell.accessoryView;
+        sw.enabled = YES;
+        id v = _profile[item[@"key"]];
+        BOOL on;
+        if ([v isKindOfClass:[NSNumber class]]) {
+            on = [v boolValue];
+        } else if ([v isKindOfClass:[NSString class]] && [v length] > 0) {
+            on = [v boolValue];
+        } else {
+            NSString *globalKey = item[@"globalKey"];
+            on = globalKey ? [getPrefObject(globalKey) boolValue] : NO;
+        }
+        if ([item[@"key"] isEqualToString:@"simplefpe"]) {
+            BOOL supported = [SimpleFPEConfig isSupportedOnThisDevice];
+            BOOL rendererOK = [_profile[@"renderer"] isEqualToString:@ RENDERER_NAME_MOBILEGL];
+            if (!supported) {
+                on = NO;
+                sw.enabled = NO;
+                detail = @"Requires iOS 16.3 or newer";
+            } else if (!rendererOK) {
+                on = NO;
+                detail = @"Select MobileGL renderer to enable";
+            }
+        }
+        sw.on = on;
+        cell.detailTextLabel.text = detail;
+    } else if ([type isEqualToString:@"action"]) {
+        cell.textLabel.text = item[@"label"];
+        cell.textLabel.textColor = ThemeManager.shared.accentColor;
+        cell.detailTextLabel.text = @"";
     }
     return cell;
 }
@@ -1001,6 +1050,9 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
         NSDictionary *item = _sections[indexPath.section][@"items"][indexPath.row];
         if ([item[@"type"] isEqualToString:@"picker"]) [self showPickerForSetting:item];
         else if ([item[@"type"] isEqualToString:@"version"]) [self showVersionPicker];
+        else if ([item[@"type"] isEqualToString:@"action"]) {
+            if ([item[@"action"] isEqualToString:@"toggleAllMods"]) [self toggleAllTapped];
+        }
     } else {
         NSDictionary *item = _visibleItems[indexPath.row];
         [self detailForItem:item];
@@ -1042,6 +1094,41 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
     if (!ip) return;
     NSDictionary *item = _sections[ip.section][@"items"][ip.row];
     [self setProfileValue:sender.text ?: @"" forKey:item[@"key"]];
+}
+
+- (void)settingSwitchChanged:(UISwitch *)sender {
+    [HapticManager.shared play:HapticTypeLight];
+    UIView *v = sender.superview;
+    while (v && ![v isKindOfClass:[UITableViewCell class]]) v = v.superview;
+    UITableViewCell *cell = (UITableViewCell *)v;
+    NSIndexPath *ip = [_overviewTable indexPathForCell:cell];
+    if (!ip) return;
+    NSDictionary *item = _sections[ip.section][@"items"][ip.row];
+    if ([item[@"key"] isEqualToString:@"simplefpe"] && sender.on) {
+        if (![SimpleFPEConfig isSupportedOnThisDevice]) {
+            sender.on = NO;
+            [ErrorPresenter showInfo:@"SimpleFPEWrapper" message:@"Requires iOS 16.3 or newer."];
+            return;
+        }
+        NSString *renderer = _profile[@"renderer"];
+        if (![renderer isEqualToString:@ RENDERER_NAME_MOBILEGL]) {
+            sender.on = NO;
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"SimpleFPEWrapper" message:@"SimpleFPEWrapper only works with the MobileGL renderer. Switch this profile to MobileGL?" preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+            __weak typeof(self) weakSelf = self;
+            [alert addAction:[UIAlertAction actionWithTitle:@"Switch to MobileGL" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+                [weakSelf setProfileValue:@ RENDERER_NAME_MOBILEGL forKey:@"renderer"];
+                [weakSelf setProfileValue:@"1" forKey:@"simplefpe"];
+                [PLProfiles.current save];
+                [weakSelf.overviewTable reloadData];
+                [HapticManager.shared play:HapticTypeMedium];
+            }]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+    }
+    [self setProfileValue:(sender.on ? @"1" : @"0") forKey:item[@"key"]];
+    [PLProfiles.current save];
 }
 
 - (void)showPickerForSetting:(NSDictionary *)item {
@@ -1417,6 +1504,35 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
         [weakSelf installWithDependenciesForItem:item isUpdate:NO];
     }]];
     [self presentViewController:confirm animated:YES completion:nil];
+}
+
+- (void)toggleAllTapped {
+    NSString *category = [self currentCategory];
+    NSArray *items = [[InstalledModsManager shared] allInstalledForCategory:category];
+    if (items.count == 0) {
+        [ErrorPresenter showInfo:@"Nothing to toggle" message:@"No managed files in this tab."];
+        return;
+    }
+    [HapticManager.shared play:HapticTypeLight];
+    __weak typeof(self) weakSelf = self;
+    NSString *sheetTitle = [category isEqualToString:InstalledItemCategoryMod] ? @"All mods" : @"All items";
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:sheetTitle message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Enable all" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [[InstalledModsManager shared] setEnabledForAll:YES category:category];
+        [weakSelf loadItemsIfNeeded];
+        [weakSelf updateTabCounts];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Disable all" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        [[InstalledModsManager shared] setEnabledForAll:NO category:category];
+        [weakSelf loadItemsIfNeeded];
+        [weakSelf updateTabCounts];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:localize(@"Cancel", nil) style:UIAlertActionStyleCancel handler:nil]];
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        sheet.popoverPresentationController.sourceView = self.view;
+        sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)updateAllTapped {

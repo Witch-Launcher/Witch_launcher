@@ -104,4 +104,10 @@ extern NSString * const InstalledItemCategoryResourcePack;
 - (BOOL)setEnabled:(BOOL)enabled forFilename:(NSString *)filename category:(NSString *)category;
 - (BOOL)setEnabled:(BOOL)enabled forFilename:(NSString *)filename category:(NSString *)category profile:(NSDictionary *)profile;
 
+// Bulk on/off for every manifest item in a category. Moves only the files
+// whose state actually changes, posts one InstalledModsDidChangeNotification
+// when anything moved, and returns the number of files changed.
+- (NSInteger)setEnabledForAll:(BOOL)enabled category:(NSString *)category;
+- (NSInteger)setEnabledForAll:(BOOL)enabled category:(NSString *)category profile:(NSDictionary *)profile;
+
 @end

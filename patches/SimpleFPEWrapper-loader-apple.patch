@@ -1,0 +1,33 @@
+diff --git a/SimpleFPEWrapper/backend/loader.cpp b/SimpleFPEWrapper/backend/loader.cpp
+index 3156750..9669f67 100644
+--- a/SimpleFPEWrapper/backend/loader.cpp
++++ b/SimpleFPEWrapper/backend/loader.cpp
+@@ -15,7 +15,18 @@
+ 
+ namespace SFPEW::Utils::BackendLoader {
+     static void* OpenLib(const std::vector<std::string>& names) {
+-#if !defined(__WIN32) && !defined(_WIN32) && !defined(__APPLE__)
++#if defined(__APPLE__)
++        // Apple platforms have no LD_LIBRARY_PATH search path and the
++        // launcher always passes an absolute path (SFPEW_EGL), so try the
++        // names exactly as given.
++        void* lib = nullptr;
++        int flags = RTLD_LOCAL | RTLD_NOW;
++        for (const auto& name : names) {
++            if ((lib = dlopen(name.c_str(), flags))) {
++                return lib;
++            }
++        }
++#elif !defined(__WIN32) && !defined(_WIN32)
+         static const std::string LibPathPrefixes[] = {
+             "/opt/vc/lib/", "/usr/local/lib/", "/usr/lib/", "/usr/lib/x86_64-linux-gnu/",
+             "" // We should put this to the end of the list to avoid breaking `LD_LIBRARY_PATH` usage
+@@ -37,7 +48,7 @@ namespace SFPEW::Utils::BackendLoader {
+     }
+ 
+     inline void* ProcAddress(void* lib, const char* name) {
+-#if !defined(__WIN32) && !defined(_WIN32) && !defined(__APPLE__)
++#if !defined(__WIN32) && !defined(_WIN32)
+         return dlsym(lib, name);
+ #else
+         return nullptr;

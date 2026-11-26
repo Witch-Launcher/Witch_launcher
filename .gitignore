@@ -76,3 +76,5 @@ examples/plugins/**/*.dylib
 # (no sources in-tree; MetalCompatTransformer injects them into mod jars).
 !JavaApp/src/patchjna_agent/patched/
 !JavaApp/src/patchjna_agent/patched/**/*.class
+
+/Natives/external/MobileGL-backup/

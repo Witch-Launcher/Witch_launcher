@@ -332,6 +332,7 @@ add_executable(Witch
 egl_bridge.m
     ZinkConfig.m
     MobileGLConfig.m
+    SimpleFPEConfig.m
     TGLMTConfig.m
     input_bridge_v3.m
     ios_uikit_bridge.m
