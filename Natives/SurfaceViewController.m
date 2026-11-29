@@ -31,6 +31,7 @@
 #import "touchcontroller_launcher.h"
 #import "CursorManager.h"
 #import "CursorTypeManager.h"
+#import "TapIndicatorView.h"
 
 #include "glfw_keycodes.h"
 #include "utils.h"
@@ -113,6 +114,8 @@ static GameSurfaceView* pojavWindow;
 
 @property(nonatomic) UILongPressGestureRecognizer* longPressGesture, *longPressTwoGesture;
 @property(nonatomic) UITapGestureRecognizer *tapGesture, *doubleTapGesture;
+@property(nonatomic) TapIndicatorView *tapIndicatorView;
+@property(nonatomic) TapObserverGestureRecognizer *tapObserverGesture;
 
 @property(nonatomic) id mouseConnectCallback, mouseDisconnectCallback;
 @property(nonatomic) id controllerConnectCallback, controllerDisconnectCallback;
@@ -236,6 +239,7 @@ static GameSurfaceView* pojavWindow;
 
     [self.rootView addSubview:self.touchView];
     [self.rootView addSubview:self.ctrlView];
+    [self installTapIndicator];
 
     [self performSelector:@selector(setupCategory_Navigation)];
 
@@ -444,6 +448,22 @@ static GameSurfaceView* pojavWindow;
     [self launchMinecraft];
 }
 
+- (void)installTapIndicator {
+    if (self.tapIndicatorView) return;
+    self.rootView.multipleTouchEnabled = YES;
+    TapIndicatorView *overlay = [[TapIndicatorView alloc] initWithFrame:self.rootView.bounds];
+    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    overlay.styleIdentifier = getPrefObject(@"control.show_taps_style");
+    [self.rootView addSubview:overlay];
+    self.tapIndicatorView = overlay;
+
+    TapObserverGestureRecognizer *observer =
+        [[TapObserverGestureRecognizer alloc] initWithTarget:nil action:nil];
+    observer.overlay = overlay;
+    [self.rootView addGestureRecognizer:observer];
+    self.tapObserverGesture = observer;
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     if (self.surfaceView.superview == nil) return;
@@ -478,6 +498,11 @@ static GameSurfaceView* pojavWindow;
         [staleTouchSweepTimer invalidate];
         staleTouchSweepTimer = nil;
     }
+    [self.tapIndicatorView endAllTouches];
+    [self.tapIndicatorView removeFromSuperview];
+    [self.tapObserverGesture.view removeGestureRecognizer:self.tapObserverGesture];
+    self.tapIndicatorView = nil;
+    self.tapObserverGesture = nil;
     [self performSelector:@selector(widgetStopTimer)];
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];

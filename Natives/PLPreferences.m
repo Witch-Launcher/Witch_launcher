@@ -93,6 +93,8 @@
             @"disable_haptics": @NO,
             @"slideable_hotbar": @YES,
             @"press_duration": @(400),
+            @"show_taps": @NO,
+            @"show_taps_style": @"dot",
             @"button_scale": @(100),
             @"mouse_scale": @(100),
             @"mouse_speed": @(100),

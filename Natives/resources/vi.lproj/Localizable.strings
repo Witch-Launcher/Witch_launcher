@@ -317,6 +317,13 @@
 "preference.detail.virtmouse_enable" = "Bật tùy chọn này để khởi động trò chơi với chuột ảo được bật sẵn";
 "preference.title.slideable_hotbar" = "Thanh vật phẩm có thể trượt";
 "preference.detail.slideable_hotbar" = "Làm thanh vật phẩm có thể trượt, hoạt động như cuộn nút giữa chuột";
+"preference.title.show_taps" = "Hiển thị lần chạm";
+"preference.title.show_taps_style" = "Kiểu dấu chạm";
+"preference.show_taps_style.dot" = "Chấm trắng (kiểu Android)";
+"preference.show_taps_style.ring" = "Vòng tròn";
+"preference.show_taps_style.crosshair" = "Tâm ngắm";
+"preference.show_taps_style.ripple" = "Gợn sóng";
+"preference.show_taps_style.glow" = "Phát sáng";
 
 "preference.title.gyroscope_enable" = "Bật con quay hồi chuyển";
 "preference.detail.gyroscope_enable" = "Kích hoạt tính năng này sẽ cho phép bạn tham gia trò chơi bằng cách xoay thiết bị của mình";

@@ -317,6 +317,7 @@ add_executable(Witch
   SceneDelegate.m
   SceneExternalDelegate.m
   SurfaceViewController.m
+  TapIndicatorView.m
   SurfaceViewController+HangDetect.m
   SurfaceViewController+LaunchSplash.m
   LaunchSplashView.m

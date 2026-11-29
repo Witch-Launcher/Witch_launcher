@@ -436,6 +436,13 @@
 "preference.title.disable_haptics" = "Disable on-screen haptics";
 "preference.title.press_duration" = "Long-press duration (ms)";
 "preference.detail.press_duration" = "Trigger press duration for destroying blocks and dropping items.";
+"preference.title.show_taps" = "Show taps";
+"preference.title.show_taps_style" = "Tap marker style";
+"preference.show_taps_style.dot" = "White dot (Android style)";
+"preference.show_taps_style.ring" = "Ring";
+"preference.show_taps_style.crosshair" = "Crosshair";
+"preference.show_taps_style.ripple" = "Ripple";
+"preference.show_taps_style.glow" = "Glow";
 "preference.title.button_scale" = "On-screen button scale (%)";
 "preference.detail.button_scale" = "Upscale them if buttons are too small, usually needed for iPad users.";
 "preference.title.mouse_scale" = "Mouse scaling (%)";
