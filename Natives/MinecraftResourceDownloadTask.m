@@ -20,6 +20,10 @@
 // soon as a slot frees up.
 @property NSMutableArray<NSURLSessionDownloadTask*>* pendingDownloads;
 @property NSUInteger activeDownloads;
+
+- (void)ensureAncestorVersionsForJson:(NSMutableDictionary *)json completion:(void (^)())completion visited:(NSMutableSet<NSString *> *)visited;
+- (BOOL)versionJsonInheritsFromItself:(NSDictionary *)json;
+- (void)repairSelfInheritingVersionJson:(NSDictionary *)json path:(NSString *)path completion:(void (^)(BOOL repaired))completion;
 @end
 
 // Transfers that may run at the same time. The per-host limit of
@@ -231,7 +235,7 @@ static BOOL isRetryableDownloadError(NSError *error) {
     NSMutableSet *seen = [NSMutableSet set];
     NSString *currentId = self.metadata[@"id"];
     while (self.metadata[@"inheritsFrom"]) {
-        [seen addObject:currentId];
+        if ([currentId isKindOfClass:[NSString class]]) [seen addObject:currentId];
         NSString *parentId = self.metadata[@"inheritsFrom"];
         if ([seen containsObject:parentId]) break;
         currentId = parentId;
@@ -244,19 +248,39 @@ static BOOL isRetryableDownloadError(NSError *error) {
 }
 
 - (void)ensureAncestorVersionsForJson:(NSMutableDictionary *)json completion:(void (^)())completion {
-    if (!json[@"inheritsFrom"]) {
+    [self ensureAncestorVersionsForJson:json completion:completion visited:[NSMutableSet set]];
+}
+
+// Witch patch: a self-referencing or cyclic "inheritsFrom" chain (for example
+// a modpack profile whose id equals the loader profile it inherits from) used
+// to recurse until the main thread stack overflowed and the launcher crashed
+// right after tapping Play. Remember the ancestors already walked and stop at
+// the first repeat instead of following the loop forever.
+- (void)ensureAncestorVersionsForJson:(NSMutableDictionary *)json completion:(void (^)())completion visited:(NSMutableSet<NSString *> *)visited {
+    NSString *parentId = json[@"inheritsFrom"];
+    if (![parentId isKindOfClass:[NSString class]] || parentId.length == 0) {
         completion();
         return;
     }
 
-    NSString *parentId = json[@"inheritsFrom"];
+    id ownId = json[@"id"];
+    if ([ownId isKindOfClass:[NSString class]]) {
+        [visited addObject:ownId];
+    }
+    if ([visited containsObject:parentId]) {
+        NSLog(@"[MCDL] Warning: inheritsFrom cycle at %@, stopping ancestor lookup", parentId);
+        completion();
+        return;
+    }
+    [visited addObject:parentId];
+
     NSString *parentPath = [NSString stringWithFormat:@"%1$s/versions/%2$@/%2$@.json", getenv("POJAV_GAME_DIR"), parentId];
 
     // Check if parent already exists on disk
     NSMutableDictionary *parentJson = parseJSONFromFile(parentPath);
     if (parentJson && !parentJson[@"NSErrorObject"]) {
         // Parent exists; check further up the chain
-        [self ensureAncestorVersionsForJson:parentJson completion:completion];
+        [self ensureAncestorVersionsForJson:parentJson completion:completion visited:visited];
         return;
     }
 
@@ -271,7 +295,7 @@ static BOOL isRetryableDownloadError(NSError *error) {
         NSURLSessionDownloadTask *task = [self createDownloadTask:url size:size sha:sha altName:nil toPath:parentPath success:^{
             NSMutableDictionary *downloadedParent = parseJSONFromFile(parentPath);
             if (downloadedParent && !downloadedParent[@"NSErrorObject"]) {
-                [weakSelf ensureAncestorVersionsForJson:downloadedParent completion:completion];
+                [weakSelf ensureAncestorVersionsForJson:downloadedParent completion:completion visited:visited];
             } else {
                 completion();
             }
@@ -282,12 +306,83 @@ static BOOL isRetryableDownloadError(NSError *error) {
         // Read from disk if it exists, otherwise just proceed.
         NSMutableDictionary *existingParent = parseJSONFromFile(parentPath);
         if (existingParent && !existingParent[@"NSErrorObject"]) {
-            [self ensureAncestorVersionsForJson:existingParent completion:completion];
+            [self ensureAncestorVersionsForJson:existingParent completion:completion visited:visited];
         } else {
             NSLog(@"[MCDL] Warning: ancestor version %@ not found locally or remotely", parentId);
             completion();
         }
     }
+}
+
+- (BOOL)versionJsonInheritsFromItself:(NSDictionary *)json {
+    id inherits = json[@"inheritsFrom"];
+    id ownId = json[@"id"];
+    return [inherits isKindOfClass:[NSString class]] &&
+           [ownId isKindOfClass:[NSString class]] &&
+           [inherits isEqual:ownId];
+}
+
+// Older modpack installs could write the pack JSON over the loader (or
+// Minecraft) profile it inherits from, leaving "inheritsFrom" pointing at the
+// same id. The file is unusable as-is, so restore the canonical profile from
+// the Mojang manifest or the loader metadata instead of only failing later.
+- (void)repairSelfInheritingVersionJson:(NSDictionary *)json path:(NSString *)path completion:(void (^)(BOOL repaired))completion {
+    NSString *versionId = json[@"id"];
+    NSString *urlString = nil;
+
+    NSDictionary *remoteVersion = (id)[MinecraftResourceUtils findVersion:versionId inList:remoteVersionList];
+    if (remoteVersion[@"url"]) {
+        urlString = remoteVersion[@"url"];
+    } else {
+        NSString *loaderType = nil;
+        NSString *loaderVersion = nil;
+        NSString *mcVersion = nil;
+        NSString *prefix = nil;
+        if ([versionId hasPrefix:@"fabric-loader-"]) {
+            loaderType = @"fabric";
+            prefix = @"fabric-loader-";
+        } else if ([versionId hasPrefix:@"quilt-loader-"]) {
+            loaderType = @"quilt";
+            prefix = @"quilt-loader-";
+        }
+        if (prefix) {
+            NSString *rest = [versionId substringFromIndex:prefix.length];
+            NSRange dash = [rest rangeOfString:@"-"];
+            if (dash.location != NSNotFound) {
+                loaderVersion = [rest substringToIndex:dash.location];
+                mcVersion = [rest substringFromIndex:dash.location + 1];
+            }
+        }
+        if (loaderVersion.length > 0 && mcVersion.length > 0) {
+            urlString = [loaderType isEqualToString:@"fabric"]
+                ? [NSString stringWithFormat:@"https://meta.fabricmc.net/v2/versions/loader/%@/%@/profile/json", mcVersion, loaderVersion]
+                : [NSString stringWithFormat:@"https://meta.quiltmc.org/v3/versions/loader/%@/%@/profile/json", mcVersion, loaderVersion];
+        }
+    }
+
+    if (urlString.length == 0) {
+        NSLog(@"[MCDL] Warning: %@ inherits from itself and cannot be repaired automatically", versionId);
+        completion(NO);
+        return;
+    }
+
+    NSLog(@"[MCDL] Repairing self-inheriting version %@ from %@", versionId, urlString);
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:urlString]];
+        NSDictionary *profile = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        BOOL valid = [profile isKindOfClass:[NSDictionary class]] &&
+                     [profile[@"id"] isEqual:versionId] &&
+                     [profile[@"mainClass"] isKindOfClass:[NSString class]];
+        BOOL repaired = valid && [data writeToFile:path atomically:YES];
+        if (repaired) {
+            NSLog(@"[MCDL] Restored version profile %@", versionId);
+        } else {
+            NSLog(@"[MCDL] Warning: could not restore version profile %@", versionId);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(repaired);
+        });
+    });
 }
 
 - (void)downloadVersionMetadata:(NSDictionary *)version success:(void (^)())success {
@@ -326,6 +421,19 @@ static BOOL isRetryableDownloadError(NSError *error) {
             [self finishDownloadWithErrorString:[json[@"NSErrorObject"] localizedDescription]];
             return;
         } else if (json[@"inheritsFrom"]) {
+            if ([self versionJsonInheritsFromItself:json]) {
+                // A pack JSON overwrote the profile it inherits from. Try to
+                // restore the real profile first so the instance still works.
+                [self repairSelfInheritingVersionJson:json path:path completion:^(BOOL repaired) {
+                    NSMutableDictionary *usableJson = json;
+                    if (repaired) {
+                        NSMutableDictionary *restored = parseJSONFromFile(path);
+                        if (restored && !restored[@"NSErrorObject"]) usableJson = restored;
+                    }
+                    [self ensureAncestorVersionsForJson:usableJson completion:completionBlock];
+                }];
+                return;
+            }
             // Ensure all ancestor versions in the inheritance chain exist on disk.
             // This handles cases like modpack -> fabric-loader -> base MC version.
             [self ensureAncestorVersionsForJson:json completion:completionBlock];

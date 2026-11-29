@@ -101,6 +101,45 @@ static NSString *ModpackVersionNameForTitle(NSString *title) {
     return [trimmed lowercaseString];
 }
 
+// The pack version and the version it inherits from are two separate profiles.
+// When the sanitized pack name matches the loader (or Minecraft) id — e.g. the
+// fabric-loader profile itself is exported and installed back — the pack JSON
+// is written over the parent JSON with "inheritsFrom" pointing at itself.
+// Launching that profile then resolves the chain forever. Give the pack its own
+// version id instead.
+static NSString *ModpackVersionNameAvoidingInheritanceCycle(NSString *versionName,
+                                                            NSString *loaderType,
+                                                            NSString *loaderVer,
+                                                            NSString *mcVersion) {
+    NSString *parentId = nil;
+    BOOL hasLoader = loaderType.length > 0 && loaderVer.length > 0 && mcVersion.length > 0;
+    if (hasLoader) {
+        if ([loaderType isEqualToString:@"fabric"] || [loaderType isEqualToString:@"quilt"]) {
+            parentId = [NSString stringWithFormat:@"%@-loader-%@-%@", loaderType, loaderVer, mcVersion];
+        } else if ([loaderType isEqualToString:@"neoforge"]) {
+            parentId = [mcVersion hasPrefix:@"1.20.1"]
+                ? [NSString stringWithFormat:@"%@-forge-%@", mcVersion, loaderVer]
+                : [NSString stringWithFormat:@"neoforge-%@", loaderVer];
+        } else if ([loaderType isEqualToString:@"forge"]) {
+            parentId = [NSString stringWithFormat:@"%@-forge-%@", mcVersion, loaderVer];
+        }
+    } else {
+        parentId = mcVersion;
+    }
+    if (parentId.length == 0 || [versionName caseInsensitiveCompare:parentId] != NSOrderedSame) {
+        return versionName;
+    }
+
+    NSString *base = [versionName stringByAppendingString:@"-pack"];
+    NSString *candidate = base;
+    NSUInteger suffix = 2;
+    while ([[NSFileManager defaultManager] fileExistsAtPath:[VersionDirectoryManager.shared versionPathForVersion:candidate]]) {
+        candidate = [NSString stringWithFormat:@"%@-%lu", base, (unsigned long)suffix++];
+    }
+    NSLog(@"[Mrpack] Pack version \"%@\" collides with its parent version; installing as \"%@\"", versionName, candidate);
+    return candidate;
+}
+
 static BOOL ModpackRelativePathIsSafe(NSString *path) {
     if (![path isKindOfClass:[NSString class]] || path.length == 0) return NO;
     if ([path hasPrefix:@"/"] || [path hasPrefix:@"~"]) return NO;
@@ -278,7 +317,26 @@ static void ModpackFinishWithError(DownloadProgressOverlay *overlay, NSString *a
                           overlay:(DownloadProgressOverlay *)overlay {
     NSString *rawName = indexDict[@"name"] ?: [dlPath.lastPathComponent stringByDeletingPathExtension];
     NSString *displayTitle = title.length > 0 ? title : ([rawName isKindOfClass:[NSString class]] ? rawName : @"modpack");
+
+    NSDictionary *deps = [indexDict[@"dependencies"] isKindOfClass:[NSDictionary class]] ? indexDict[@"dependencies"] : @{};
+    NSString *currentMC = VersionDirectoryManager.shared.currentVersion.length > 0
+        ? VersionDirectoryManager.shared.currentVersion : @"1.21.4";
+    NSString *packMcVersion = [deps[@"minecraft"] isKindOfClass:[NSString class]] && [deps[@"minecraft"] length] > 0
+        ? deps[@"minecraft"] : currentMC;
+
+    NSString *loaderType = nil, *loaderVer = nil;
+    if ([deps[@"fabric-loader"] isKindOfClass:[NSString class]]) {
+        loaderType = @"fabric"; loaderVer = deps[@"fabric-loader"];
+    } else if ([deps[@"quilt-loader"] isKindOfClass:[NSString class]]) {
+        loaderType = @"quilt"; loaderVer = deps[@"quilt-loader"];
+    } else if ([deps[@"forge"] isKindOfClass:[NSString class]]) {
+        loaderType = @"forge"; loaderVer = deps[@"forge"];
+    } else if ([deps[@"neoforge"] isKindOfClass:[NSString class]]) {
+        loaderType = @"neoforge"; loaderVer = deps[@"neoforge"];
+    }
+
     NSString *versionName = ModpackVersionNameForTitle(displayTitle);
+    versionName = ModpackVersionNameAvoidingInheritanceCycle(versionName, loaderType, loaderVer, packMcVersion);
 
     NSString *versionDir = [VersionDirectoryManager.shared versionPathForVersion:versionName];
     [[NSFileManager defaultManager] createDirectoryAtPath:versionDir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -340,23 +398,6 @@ static void ModpackFinishWithError(DownloadProgressOverlay *overlay, NSString *a
         if (removeOnCompletion) [[NSFileManager defaultManager] removeItemAtPath:dlPath error:nil];
 
         [overlay updateProgress:0.8 message:localize(@"progress.msg.setup_version", nil)];
-        NSDictionary *deps = [indexDict[@"dependencies"] isKindOfClass:[NSDictionary class]] ? indexDict[@"dependencies"] : @{};
-        NSString *currentMC = VersionDirectoryManager.shared.currentVersion.length > 0
-            ? VersionDirectoryManager.shared.currentVersion : @"1.21.4";
-        NSString *packMcVersion = [deps[@"minecraft"] isKindOfClass:[NSString class]] && [deps[@"minecraft"] length] > 0
-            ? deps[@"minecraft"] : currentMC;
-
-        NSString *loaderType = nil, *loaderVer = nil;
-        if ([deps[@"fabric-loader"] isKindOfClass:[NSString class]]) {
-            loaderType = @"fabric"; loaderVer = deps[@"fabric-loader"];
-        } else if ([deps[@"quilt-loader"] isKindOfClass:[NSString class]]) {
-            loaderType = @"quilt"; loaderVer = deps[@"quilt-loader"];
-        } else if ([deps[@"forge"] isKindOfClass:[NSString class]]) {
-            loaderType = @"forge"; loaderVer = deps[@"forge"];
-        } else if ([deps[@"neoforge"] isKindOfClass:[NSString class]]) {
-            loaderType = @"neoforge"; loaderVer = deps[@"neoforge"];
-        }
-
         [self finishInstallForVersion:versionName
                                 title:displayTitle
                             mcVersion:packMcVersion
@@ -387,12 +428,14 @@ static void ModpackFinishWithError(DownloadProgressOverlay *overlay, NSString *a
     NSString *rawName = [manifest[@"name"] isKindOfClass:[NSString class]] ? manifest[@"name"] : nil;
     if (rawName.length == 0) rawName = [dlPath.lastPathComponent stringByDeletingPathExtension];
     NSString *displayTitle = title.length > 0 ? title : rawName;
-    NSString *versionName = ModpackVersionNameForTitle(displayTitle);
 
     NSString *loaderType = nil, *loaderVer = nil;
     ModpackParseLoaders(mcSection, manifestMc, &loaderType, &loaderVer);
     NSLog(@"[Mrpack] CurseForge pack \"%@\": MC %@, loader %@ %@, %lu files",
           displayTitle, manifestMc, loaderType ?: @"(none)", loaderVer ?: @"", (unsigned long)[manifest[@"files"] count]);
+
+    NSString *versionName = ModpackVersionNameForTitle(displayTitle);
+    versionName = ModpackVersionNameAvoidingInheritanceCycle(versionName, loaderType, loaderVer, manifestMc);
 
     NSString *versionDir = [VersionDirectoryManager.shared versionPathForVersion:versionName];
     [[NSFileManager defaultManager] createDirectoryAtPath:versionDir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -612,15 +655,23 @@ static void ModpackFinishWithError(DownloadProgressOverlay *overlay, NSString *a
         modpackJson[@"modLoader"] = loaderLabel;
         modpackJson[@"libraries"] = @[];
         modpackJson[@"minecraftVersion"] = packMcVersion;
+        NSString *parentId = nil;
         if (hasLoader) {
             if ([loaderType isEqualToString:@"fabric"] || [loaderType isEqualToString:@"quilt"]) {
-                modpackJson[@"inheritsFrom"] = [NSString stringWithFormat:@"%@-loader-%@-%@", loaderType, loaderVer, packMcVersion];
+                parentId = [NSString stringWithFormat:@"%@-loader-%@-%@", loaderType, loaderVer, packMcVersion];
             } else {
-                modpackJson[@"inheritsFrom"] = loaderInheritsFrom ?: packMcVersion;
+                parentId = loaderInheritsFrom ?: packMcVersion;
             }
         } else {
-            modpackJson[@"inheritsFrom"] = packMcVersion;
+            parentId = packMcVersion;
         }
+        if (parentId.length > 0 && [parentId caseInsensitiveCompare:versionName] == NSOrderedSame) {
+            // A profile that inherits from itself makes the launcher resolve the
+            // chain forever (stack overflow on launch), so never write it.
+            NSLog(@"[Mrpack] Refusing self-referencing inheritsFrom for %@", versionName);
+            parentId = nil;
+        }
+        if (parentId.length > 0) modpackJson[@"inheritsFrom"] = parentId;
         NSData *jsonData = [NSJSONSerialization dataWithJSONObject:modpackJson options:NSJSONWritingPrettyPrinted error:nil];
         if (jsonData) [jsonData writeToFile:versionJsonPath atomically:YES];
 
