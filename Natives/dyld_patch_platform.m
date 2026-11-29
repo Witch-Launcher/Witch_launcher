@@ -235,10 +235,11 @@ static uint8_t *PLBuildAdHocSignature(const uint8_t *file, uint32_t codeLimit,
 
 // Rewrites the embedded ad-hoc signature of the (already patched) file so the
 // patched bytes stay covered by a valid signature.
-// `sliceBase` is the offset of the Mach-O slice inside the file (0 for a thin
-// binary), the load commands of the slice live at that offset.
+// `sliceBase`/`sliceSize` describe the Mach-O slice inside the file (0/fileSize
+// for a thin binary); all offsets in `info` are relative to the slice.
 static BOOL PLSignAdHocInPlace(const char *path, int fd, uint8_t **ioMap, size_t *ioFileSize,
-                               const PLMachOInfo *info, const char *ident, uint32_t sliceBase) {
+                               const PLMachOInfo *info, const char *ident, uint32_t sliceBase,
+                               uint32_t sliceSize) {
     if (info->codeSignatureCmdOff == 0) {
         // No signature area to update - the file stays unsigned and dyld will
         // have to fall back to its own handling.
@@ -246,12 +247,12 @@ static BOOL PLSignAdHocInPlace(const char *path, int fd, uint8_t **ioMap, size_t
     }
 
     uint8_t *map = *ioMap;
-    size_t fileSize = *ioFileSize;
+    uint8_t *slice = map + sliceBase;
     uint32_t dataoff = info->sigDataoff;
     uint32_t datasize = info->sigDatasize;
-    if (dataoff > fileSize) return NO;
-    if ((uint64_t)dataoff + datasize < fileSize) {
-        // Something follows the signature - leave such a file alone.
+    if (dataoff > sliceSize) return NO;
+    if ((uint64_t)dataoff + datasize > sliceSize) {
+        // The signature area cannot extend past the end of the slice.
         return NO;
     }
 
@@ -276,20 +277,20 @@ static BOOL PLSignAdHocInPlace(const char *path, int fd, uint8_t **ioMap, size_t
     }
 
     // The load command has to be final before the hashes are computed.
-    PLPutHost32(map + sliceBase + info->codeSignatureCmdOff + 8, dataoff);
-    PLPutHost32(map + sliceBase + info->codeSignatureCmdOff + 12, newSigSize);
+    PLPutHost32(slice + info->codeSignatureCmdOff + 8, dataoff);
+    PLPutHost32(slice + info->codeSignatureCmdOff + 12, newSigSize);
 
     uint32_t sigSize = 0;
-    uint8_t *sig = PLBuildAdHocSignature(map, dataoff, info->textVmsize, ident, &sigSize);
+    uint8_t *sig = PLBuildAdHocSignature(slice, dataoff, info->textVmsize, ident, &sigSize);
     if (sig == NULL) return NO;
     if (sigSize > newSigSize) {
         free(sig);
         return NO;
     }
-    memcpy(map + dataoff, sig, sigSize);
+    memcpy(slice + dataoff, sig, sigSize);
     // Wipe the rest of the old signature area so no stale blob is left behind.
     if (datasize > sigSize) {
-        memset(map + dataoff + sigSize, 0, datasize - sigSize);
+        memset(slice + dataoff + sigSize, 0, datasize - sigSize);
     }
     free(sig);
     return YES;
@@ -385,7 +386,7 @@ BOOL PLPatchMachOPlatformForFile(const char *path) {
     uint8_t *mutableMap = (uint8_t *)map;
     size_t mutableSize = size;
     uint32_t sliceBase = (uint32_t)(slice - (uint8_t *)map);
-    BOOL didSign = PLSignAdHocInPlace(path, fd, &mutableMap, &mutableSize, &info, ident, sliceBase);
+    BOOL didSign = PLSignAdHocInPlace(path, fd, &mutableMap, &mutableSize, &info, ident, sliceBase, sliceSize);
     if (didSign) {
         NSLog(@"[Witch] Re-signed %s after the platform patch (ad-hoc)", path);
     } else {

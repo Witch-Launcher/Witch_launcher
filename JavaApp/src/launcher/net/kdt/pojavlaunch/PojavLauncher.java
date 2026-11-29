@@ -303,6 +303,86 @@ public class PojavLauncher {
                 + " (MacosUtil rewritten in " + macosUtilPatched + ")");
     }
 
+    // Anubis (and other mods using imgui-java) bundle imgui-java's macOS
+    // natives. That dylib is a fat binary with platform macOS; dyld rejects
+    // it before the launcher's dyld_mmap hook can rewrite it, so the game dies
+    // in imgui.ImGui.<clinit> with "incompatible platform". Rewrite the dylib
+    // inside the mod jar(s) before Fabric loads them: platform 1 -> 2 plus a
+    // fresh ad-hoc signature (the platform byte is covered by the old one).
+    private static void patchImguiNativeJars() {
+        List<File> jars = new ArrayList<File>();
+        try {
+            Files.walk(new File(Tools.DIR_GAME_NEW).toPath())
+                .filter(p -> p.toString().endsWith(".jar"))
+                .forEach(p -> jars.add(p.toFile()));
+        } catch (IOException e) {
+            System.err.println("[ImGuiFix] walk failed: " + e);
+            return;
+        }
+        int patched = 0;
+        for (File jar : jars) {
+            try {
+                Map<String, byte[]> replacements = new HashMap<String, byte[]>();
+                try (ZipFile zip = new ZipFile(jar)) {
+                    Enumeration<? extends ZipEntry> entries = zip.entries();
+                    while (entries.hasMoreElements()) {
+                        ZipEntry entry = entries.nextElement();
+                        String name = entry.getName();
+                        if (name.startsWith("META-INF/jars/") && name.endsWith(".jar")
+                                && name.contains("imgui-java-natives-macos")) {
+                            byte[] nested = readZipEntry(zip, entry);
+                            byte[] patchedNested = patchNestedImguiJar(nested);
+                            if (patchedNested != null) replacements.put(name, patchedNested);
+                        } else if (name.endsWith("libimgui-java64.dylib")) {
+                            byte[] dylib = readZipEntry(zip, entry);
+                            byte[] patchedDylib = MachOPlatformPatcher.patchIfNeeded(dylib);
+                            if (patchedDylib != null) replacements.put(name, patchedDylib);
+                        }
+                    }
+                }
+                if (!replacements.isEmpty() && replaceJarEntries(jar, replacements)) patched++;
+            } catch (Exception e) {
+                System.err.println("[ImGuiFix] failed on " + jar + ": " + e);
+            }
+        }
+        System.out.println("[ImGuiFix] patched " + patched + " jar(s) under " + Tools.DIR_GAME_NEW);
+    }
+
+    private static byte[] patchNestedImguiJar(byte[] nestedJar) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(nestedJar.length);
+        boolean patched = false;
+        try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(nestedJar));
+             ZipOutputStream zout = new ZipOutputStream(out)) {
+            ZipEntry in;
+            while ((in = zin.getNextEntry()) != null) {
+                String name = in.getName();
+                if (isJarSignatureFile(name)) continue;
+                byte[] data = readAll(zin);
+                if (name.endsWith("libimgui-java64.dylib")) {
+                    byte[] patchedDylib = MachOPlatformPatcher.patchIfNeeded(data);
+                    if (patchedDylib != null) {
+                        data = patchedDylib;
+                        patched = true;
+                    }
+                }
+                ZipEntry outEntry = new ZipEntry(name);
+                if (in.getTime() != -1) outEntry.setTime(in.getTime());
+                zout.putNextEntry(outEntry);
+                zout.write(data);
+                zout.closeEntry();
+            }
+        }
+        return patched ? out.toByteArray() : null;
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return out.toByteArray();
+    }
+
     private static final String MACOS_UTIL_ENTRY = "com/mojang/blaze3d/platform/MacosUtil.class";
 
     // MC 26.x's NativeLibrariesBootstrap extracts every LWJGL native jar it
@@ -916,6 +996,11 @@ public class PojavLauncher {
             patchMacPlatformShims();
         } catch (Throwable t) {
             System.err.println("[MacShims] patch failed: " + t);
+        }
+        try {
+            patchImguiNativeJars();
+        } catch (Throwable t) {
+            System.err.println("[ImGuiFix] patch failed: " + t);
         }
         try {
             patchInstanceLwjglNatives();
