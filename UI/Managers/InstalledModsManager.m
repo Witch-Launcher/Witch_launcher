@@ -495,4 +495,35 @@ static NSString * const kResourceManifestName = @"installed_resourcepacks.json";
     return changed;
 }
 
+- (NSInteger)setEnabledForAllFiles:(BOOL)enabled category:(NSString *)category {
+    return [self setEnabledForAllFiles:enabled category:category profile:nil];
+}
+
+- (NSInteger)setEnabledForAllFiles:(BOOL)enabled category:(NSString *)category profile:(NSDictionary *)profile {
+    NSString *cat = [self normalizedCategory:category];
+    NSString *dir = profile ? [self dirForCategory:cat profile:profile] : [self dirForCategory:cat];
+    NSString *offDir = [self offDirForCategory:cat profile:profile];
+    NSString *ext = [cat isEqualToString:InstalledItemCategoryMod] ? @".jar" : @".zip";
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableOrderedSet<NSString *> *names = [NSMutableOrderedSet orderedSet];
+    for (NSString *path in @[dir ?: @"", offDir ?: @""]) {
+        for (NSString *f in [fm contentsOfDirectoryAtPath:path error:nil] ?: @[]) {
+            if ([f hasPrefix:@"."]) continue;
+            BOOL isDir = NO;
+            if (![fm fileExistsAtPath:[path stringByAppendingPathComponent:f] isDirectory:&isDir] || isDir) continue;
+            if ([f hasSuffix:ext]) [names addObject:f];
+            else if ([f hasSuffix:[ext stringByAppendingString:@".off"]]) [names addObject:[self baseNameForFilename:f]];
+        }
+    }
+    NSInteger changed = 0;
+    _suppressChangeNotifications = YES;
+    for (NSString *filename in names) {
+        if ([self isEnabledForFilename:filename category:cat profile:profile] == enabled) continue;
+        if ([self setEnabled:enabled forFilename:filename category:cat profile:profile]) changed++;
+    }
+    _suppressChangeNotifications = NO;
+    if (changed > 0) [self postChangeWithReason:@"enabled"];
+    return changed;
+}
+
 @end

@@ -9,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) NSMutableDictionary *profile;
 @property (nonatomic) BOOL isNewProfile;
 @property (nonatomic, copy, nullable) NSString *originalName;
+@property (nonatomic, copy, nullable) void (^onUpdateAllMods)(void); // set by the tab host
 
 - (instancetype)initWithProfile:(NSMutableDictionary *)profile isNew:(BOOL)isNew;
 - (void)refreshHeader;

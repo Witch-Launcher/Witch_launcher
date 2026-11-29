@@ -131,6 +131,15 @@
     ProfileWorldsVC *worldsVC = [[ProfileWorldsVC alloc] initWithProfile:self.profile];
     _tabs = @[_overviewVC, modsVC, shadersVC, resVC, worldsVC];
 
+    // The overview's "Update all outdated mods" row switches to the Mods tab
+    // and starts the same update flow as its bottom-bar Update all button.
+    __weak typeof(self) weakSelf = self;
+    __weak ProfileContentListVC *weakModsVC = modsVC;
+    _overviewVC.onUpdateAllMods = ^{
+        [weakSelf selectTab:1];
+        [weakModsVC updateAllOutdated];
+    };
+
     // Floating content card
     _cardHost = [[UIView alloc] init];
     _cardHost.translatesAutoresizingMaskIntoConstraints = NO;

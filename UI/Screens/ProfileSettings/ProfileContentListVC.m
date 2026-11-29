@@ -36,6 +36,7 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 @property (nonatomic) NSArray<NSDictionary *> *visibleItems;
 @property (nonatomic) NSArray<NSDictionary *> *checkResults;
 @property (nonatomic) BOOL checking;
+@property (nonatomic) BOOL pendingUpdateAllOutdated;
 @end
 
 @implementation ProfileContentListVC
@@ -214,9 +215,15 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
     UIBarButtonItem *browseItem = [[UIBarButtonItem alloc] initWithTitle:@"Files" style:UIBarButtonItemStylePlain target:self action:@selector(browseTapped)];
     browseItem.image = [UIImage systemImageNamed:@"folder"];
     UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+    UIBarButtonItem *enableAll = [[UIBarButtonItem alloc] initWithTitle:@"All on" style:UIBarButtonItemStylePlain target:self action:@selector(enableAllTapped)];
+    enableAll.image = [UIImage systemImageNamed:@"checkmark.circle"];
+    enableAll.accessibilityLabel = @"Enable all";
+    UIBarButtonItem *disableAll = [[UIBarButtonItem alloc] initWithTitle:@"All off" style:UIBarButtonItemStylePlain target:self action:@selector(disableAllTapped)];
+    disableAll.image = [UIImage systemImageNamed:@"xmark.circle"];
+    disableAll.accessibilityLabel = @"Disable all";
     UIBarButtonItem *updateAll = [[UIBarButtonItem alloc] initWithTitle:@"Update all" style:UIBarButtonItemStylePlain target:self action:@selector(updateAllTapped)];
     updateAll.image = [UIImage systemImageNamed:@"arrow.triangle.2.circlepath"];
-    _bottomBar.items = @[importItem, flex, browseItem, flex, updateAll];
+    _bottomBar.items = @[importItem, flex, browseItem, flex, enableAll, disableAll, updateAll];
 }
 
 - (void)onTheme {
@@ -392,6 +399,10 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
         [weakSelf.tableView.refreshControl endRefreshing];
         weakSelf.checkResults = results ?: @[];
         [weakSelf applyFilter];
+        if (weakSelf.pendingUpdateAllOutdated) {
+            weakSelf.pendingUpdateAllOutdated = NO;
+            [weakSelf updateAllTapped];
+        }
     }];
 }
 
@@ -506,6 +517,30 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
     }
     // setEnabled posts InstalledModsDidChangeNotification (reason "enabled")
     // -> onExternalChange skips the heavy reload and just re-applies the filter.
+}
+
+- (void)enableAllTapped {
+    [self setEnabledForAllItems:YES];
+}
+
+- (void)disableAllTapped {
+    [self setEnabledForAllItems:NO];
+}
+
+- (void)setEnabledForAllItems:(BOOL)enabled {
+    if (_manifestItems.count + _orphanItems.count == 0) {
+        [ErrorPresenter showInfo:@"Nothing to toggle" message:@"No files in this tab."];
+        return;
+    }
+    NSInteger changed = [[InstalledModsManager shared] setEnabledForAllFiles:enabled category:self.category profile:self.profile];
+    if (changed == 0) {
+        [ErrorPresenter showInfo:@"Nothing changed" message:enabled ? @"All files are already enabled." : @"All files are already disabled."];
+        return;
+    }
+    [HapticManager.shared play:HapticTypeSuccess];
+    [ErrorPresenter showToast:enabled ? @"All files enabled" : @"All files disabled"];
+    // The manager posts one "enabled" notification -> onExternalChange
+    // re-applies the filter without re-parsing every archive.
 }
 
 #pragma mark - Import / share / rename / delete / browse
@@ -697,6 +732,22 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
     [AppSheet showConfirmWithTitle:@"Reinstall?" message:item[@"title"] confirmTitle:@"Reinstall" destructive:NO onConfirm:^{
         [weakSelf installWithDependenciesForItem:item isUpdate:NO done:nil];
     }];
+}
+
+- (void)updateAllOutdated {
+    if (!_manifestItems) [self reloadContent];
+    if (_manifestItems.count == 0) {
+        [ErrorPresenter showInfo:@"Nothing to update" message:@"No managed files in this tab."];
+        return;
+    }
+    _pendingUpdateAllOutdated = YES;
+    if (_checking) return; // the running check finishes, then starts the update
+    if (!_checkResults) {
+        [self checkForUpdatesForce:YES];
+        return;
+    }
+    _pendingUpdateAllOutdated = NO;
+    [self updateAllTapped];
 }
 
 - (void)updateAllTapped {

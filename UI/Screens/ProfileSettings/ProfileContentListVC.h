@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithProfile:(NSMutableDictionary *)profile category:(NSString *)category;
 - (void)reloadContent;
+- (void)updateAllOutdated; // checks for updates, then updates every outdated item
 
 @end
 
