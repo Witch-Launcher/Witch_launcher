@@ -11,6 +11,8 @@
 #import "PLProfiles.h"
 #import "WitchPluginRuntime.h"
 #import "WitchRootHost.h"
+#import "WitchIntroViewController.h"
+#import "WitchLegalViewController.h"
 #import "MemSampler.h"
 
 #include <objc/runtime.h>
@@ -213,11 +215,42 @@ static UIViewController<WitchRootHost> *WitchRootHostForLaunch(void) {
     return (UIViewController<WitchRootHost> *)[[AmethystRootViewController alloc] init];
 }
 
+static BOOL WitchIntroShownThisProcess = NO;
+
+static void WitchPresentPostLaunchGates(UIViewController *rootVC) {
+    [WitchLegalViewController presentIfNeededFromViewController:rootVC];
+}
+
 void launchInitialViewController(UIWindow *window) {
     UIViewController<WitchRootHost> *rootVC = WitchRootHostForLaunch();
     MainCoordinator *coordinator = [[MainCoordinator alloc] initWithRootVC:rootVC];
     rootVC.coordinator = coordinator;
+
+    if (!WitchIntroShownThisProcess && [WitchIntroViewController shouldShowIntro]) {
+        WitchIntroShownThisProcess = YES;
+        WitchIntroViewController *introVC = [[WitchIntroViewController alloc] init];
+        __weak UIWindow *weakWindow = window;
+        introVC.completion = ^{
+            [WitchIntroViewController markIntroShown];
+            UIWindow *strongWindow = weakWindow;
+            if (!strongWindow) return;
+            [UIView transitionWithView:strongWindow duration:0.35
+                               options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{
+                strongWindow.rootViewController = rootVC;
+            } completion:^(BOOL finished) {
+                [strongWindow makeKeyAndVisible];
+                WitchPresentPostLaunchGates(rootVC);
+            }];
+        };
+        window.rootViewController = introVC;
+        [window makeKeyAndVisible];
+        [ThemeManager.shared applyThemeToAllWindows];
+        return;
+    }
+
     window.rootViewController = rootVC;
     [window makeKeyAndVisible];
     [ThemeManager.shared applyThemeToAllWindows];
+    WitchPresentPostLaunchGates(rootVC);
 }

@@ -53,6 +53,9 @@ include_directories(
    "../UI/Screens/JITMemory"
    "../UI/Screens/ProfileSettings"
    "../UI/Screens/AI"
+   "../UI/Screens/Legal"
+   "../UI/Screens/Changelog"
+   "../UI/Screens/Intro"
   "installer/modpack"
 )
 
@@ -403,6 +406,10 @@ egl_bridge.m
    ../UI/Managers/WitchJITCoordinator.m
    ../UI/Managers/WitchVPNHelper.m
    ../UI/Screens/JITMemory/WitchJITSettingsViewController.m
+   ../UI/Screens/Legal/WitchLegalService.m
+   ../UI/Screens/Legal/WitchLegalViewController.m
+   ../UI/Screens/Changelog/WitchChangelogService.m
+   ../UI/Screens/Intro/WitchIntroViewController.m
     ../UI/Screens/MainMenu/MainMenuViewController.m
      WitchAIService.m
      WitchLogReporter.m
