@@ -1,9 +1,12 @@
 #import "CustomControlsViewController.h"
-#import "DBNumberedSlider.h"
 #import "FileListViewController.h"
 #import "LauncherPreferences.h"
 #import "ios_uikit_bridge.h"
 #import "AppSheet.h"
+#import "AmethystBlurView.h"
+#import "CustomButton.h"
+#import "HapticManager.h"
+#import "ThemeManager.h"
 
 #import "customcontrols/ControlDrawer.h"
 #import "customcontrols/ControlJoystick.h"
@@ -838,15 +841,6 @@
 
 @end
 
-#define TAG_SLIDER_STROKEWIDTH 10
-#define TAG_SLIDER_DEADZONE 11
-#define TAG_SLIDER_SPRINT_THRESHOLD 12
-#define TAG_SLIDER_CAMERA_SENSITIVITY 13
-
-#define VISIBILITY_ALWAYS 0
-#define VISIBILITY_IN_GAME 1
-#define VISIBILITY_IN_MENU 2
-
 #pragma mark - Key picker
 
 @class CCKeyPickerViewController;
@@ -864,11 +858,19 @@
 
 @implementation CCKeyPickerViewController {
     UIPickerView *_picker;
+    UILabel *_pickerTitleLabel;
+    UIToolbar *_pickerToolbar;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+
+    _pickerTitleLabel = [[UILabel alloc] init];
+    _pickerTitleLabel.text = localize(@"custom_controls.key_picker.title", nil);
+    _pickerTitleLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
+    _pickerTitleLabel.textAlignment = NSTextAlignmentCenter;
+    _pickerTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_pickerTitleLabel];
 
     _picker = [[UIPickerView alloc] init];
     _picker.dataSource = self;
@@ -876,23 +878,27 @@
     _picker.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_picker];
 
-    UIToolbar *toolbar = [[UIToolbar alloc] init];
-    toolbar.translatesAutoresizingMaskIntoConstraints = NO;
+    _pickerToolbar = [[UIToolbar alloc] init];
+    _pickerToolbar.translatesAutoresizingMaskIntoConstraints = NO;
+    _pickerToolbar.translucent = NO;
     UIBarButtonItem *cancel = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(actionCancel)];
     UIBarButtonItem *flexible = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(actionDone)];
-    toolbar.items = @[cancel, flexible, done];
-    [self.view addSubview:toolbar];
+    _pickerToolbar.items = @[cancel, flexible, done];
+    [self.view addSubview:_pickerToolbar];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_picker.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [_pickerTitleLabel.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12.0],
+        [_pickerTitleLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16.0],
+        [_pickerTitleLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16.0],
+        [_picker.topAnchor constraintEqualToAnchor:_pickerTitleLabel.bottomAnchor constant:8.0],
         [_picker.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_picker.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [toolbar.topAnchor constraintEqualToAnchor:_picker.bottomAnchor],
-        [toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [toolbar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
-        [toolbar.heightAnchor constraintEqualToConstant:44.0],
+        [_pickerToolbar.topAnchor constraintEqualToAnchor:_picker.bottomAnchor],
+        [_pickerToolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_pickerToolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_pickerToolbar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
+        [_pickerToolbar.heightAnchor constraintEqualToConstant:44.0],
     ]];
 
     if (self.keyCodes.count > 0) {
@@ -901,6 +907,28 @@
             [_picker selectRow:row inComponent:0 animated:NO];
         }
     }
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(applyPickerTheme)
+                                                 name:ThemeDidChangeNotification
+                                               object:nil];
+    [self applyPickerTheme];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)applyPickerTheme {
+    ThemeManager *theme = ThemeManager.shared;
+    self.overrideUserInterfaceStyle = theme.interfaceStyle;
+    self.view.backgroundColor = theme.backgroundColor;
+    _pickerTitleLabel.textColor = theme.primaryTextColor;
+    _picker.overrideUserInterfaceStyle = theme.interfaceStyle;
+    _picker.backgroundColor = UIColor.clearColor;
+    _pickerToolbar.barTintColor = theme.topBarBackgroundColor;
+    _pickerToolbar.tintColor = theme.accentColor;
+    [_picker reloadAllComponents];
 }
 
 - (void)actionCancel {
@@ -929,38 +957,184 @@
     return self.keyTitles[row];
 }
 
+- (UIView *)pickerView:(UIPickerView *)pickerView viewForRow:(NSInteger)row forComponent:(NSInteger)component reusingView:(UIView *)view {
+    UILabel *label = (UILabel *)view;
+    if (![label isKindOfClass:UILabel.class]) {
+        label = [[UILabel alloc] init];
+        label.adjustsFontSizeToFitWidth = YES;
+        label.minimumScaleFactor = 0.5;
+        label.textAlignment = NSTextAlignmentCenter;
+    }
+    label.textColor = ThemeManager.shared.primaryTextColor;
+    label.text = [self pickerView:pickerView titleForRow:row forComponent:component];
+    return label;
+}
+
+@end
+
+#pragma mark - Stacked setting cell
+
+@interface CCStackedCell : UITableViewCell
+@property(nonatomic, readonly) UILabel *titleLabel;
+@property(nonatomic, readonly) UILabel *valueLabel;
+- (void)setControl:(UIView *)control;
+- (void)applyTheme;
+@end
+
+@implementation CCStackedCell {
+    UIView *_control;
+}
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+    if (self) {
+        _titleLabel = [[UILabel alloc] init];
+        _titleLabel.font = [UIFont systemFontOfSize:15.0];
+        _titleLabel.numberOfLines = 1;
+        _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.contentView addSubview:_titleLabel];
+
+        _valueLabel = [[UILabel alloc] init];
+        _valueLabel.font = [UIFont monospacedDigitSystemFontOfSize:13.0 weight:UIFontWeightMedium];
+        _valueLabel.textAlignment = NSTextAlignmentRight;
+        _valueLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.contentView addSubview:_valueLabel];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [_titleLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:12.0],
+            [_titleLabel.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16.0],
+            [_titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_valueLabel.leadingAnchor constant:-8.0],
+            [_valueLabel.centerYAnchor constraintEqualToAnchor:_titleLabel.centerYAnchor],
+            [_valueLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16.0],
+        ]];
+    }
+    return self;
+}
+
+- (void)setControl:(UIView *)control {
+    if (_control) {
+        [_control removeFromSuperview];
+        _control = nil;
+    }
+    if (!control) return;
+    _control = control;
+    control.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.contentView addSubview:control];
+    [NSLayoutConstraint activateConstraints:@[
+        [control.topAnchor constraintEqualToAnchor:_titleLabel.bottomAnchor constant:8.0],
+        [control.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16.0],
+        [control.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16.0],
+        [control.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-12.0],
+    ]];
+}
+
+- (void)applyTheme {
+    ThemeManager *theme = ThemeManager.shared;
+    self.backgroundColor = theme.cardBackgroundColor;
+    self.titleLabel.textColor = theme.primaryTextColor;
+    self.valueLabel.textColor = theme.accentColor;
+}
+
 @end
 
 #pragma mark - CCMenuViewController
 
-CGFloat currentY;
+typedef NS_ENUM(NSInteger, CCMenuSection) {
+    CCMenuSectionGeneral,
+    CCMenuSectionMapping,
+    CCMenuSectionBehavior,
+    CCMenuSectionAppearance,
+    CCMenuSectionVisibility,
+    CCMenuSectionJoystick,
+    CCMenuSectionJoystickKeys,
+};
 
-@interface CCMenuViewController () <UIPickerViewDataSource, UIPickerViewDelegate, CCKeyPickerDelegate> {
-}
+typedef NS_ENUM(NSInteger, CCGeneralRow) {
+    CCGeneralRowName,
+    CCGeneralRowSize,
+    CCGeneralRowOrientation,
+};
+
+typedef NS_ENUM(NSInteger, CCBehaviorRow) {
+    CCBehaviorRowToggleable,
+    CCBehaviorRowMousePass,
+    CCBehaviorRowSwipeable,
+};
+
+typedef NS_ENUM(NSInteger, CCAppearanceRow) {
+    CCAppearanceRowBackground,
+    CCAppearanceRowStrokeWidth,
+    CCAppearanceRowStrokeColor,
+    CCAppearanceRowCornerRadius,
+    CCAppearanceRowOpacity,
+};
+
+typedef NS_ENUM(NSInteger, CCJoystickRow) {
+    CCJoystickRowMode,
+    CCJoystickRowDeadzone,
+    CCJoystickRowSprintThreshold,
+    CCJoystickRowSprintKey,
+    CCJoystickRowForwardLock,
+    CCJoystickRowCameraSensitivity,
+    CCJoystickRowInvertY,
+};
+
+typedef NS_ENUM(NSInteger, CCSwitchTag) {
+    CCSwitchTagToggleable = 100,
+    CCSwitchTagMousePass,
+    CCSwitchTagSwipeable,
+    CCSwitchTagForwardLock,
+    CCSwitchTagInvertY,
+};
+
+typedef NS_ENUM(NSInteger, CCSegmentTag) {
+    CCSegmentTagOrientation = 200,
+    CCSegmentTagVisibility,
+    CCSegmentTagJoystickMode,
+};
+
+typedef NS_ENUM(NSInteger, CCTextFieldTag) {
+    CCTextFieldTagName = 300,
+    CCTextFieldTagWidth,
+    CCTextFieldTagHeight,
+};
+
+typedef NS_ENUM(NSInteger, CCSliderTag) {
+    CCSliderTagStrokeWidth = 400,
+    CCSliderTagCornerRadius,
+    CCSliderTagOpacity,
+    CCSliderTagDeadzone,
+    CCSliderTagSprintThreshold,
+    CCSliderTagCameraSensitivity,
+};
+
+typedef NS_ENUM(NSInteger, CCColorWellTag) {
+    CCColorWellTagBackground = 500,
+    CCColorWellTagStroke,
+};
+
+#define VISIBILITY_ALWAYS 0
+#define VISIBILITY_IN_GAME 1
+#define VISIBILITY_IN_MENU 2
+
+@interface CCMenuViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate, CCKeyPickerDelegate>
 
 @property(nonatomic) NSMutableArray *keyCodeMap, *keyValueMap;
-@property(nonatomic) NSArray *arrOrientation, *arrVisibility;
-@property(nonatomic) NSMutableDictionary* oldProperties;
+@property(nonatomic) NSMutableDictionary *oldProperties;
+@property(nonatomic) NSArray<NSNumber *> *sections;
+@property(nonatomic) NSArray<NSString *> *orientationValues;
 
-@property UITextField *activeField;
-@property(nonatomic) UIScrollView* scrollView;
-@property(nonatomic) UITextField *editName, *editSizeWidth, *editSizeHeight;
-@property(nonatomic) UITextView* editMapping;
-@property(nonatomic) UIPickerView* pickerMapping;
-@property(nonatomic) UISegmentedControl *ctrlOrientation, *ctrlVisibility;
-@property(nonatomic) UISwitch *switchFwdLock, *switchToggleable, *switchMousePass, *switchSwipeable;
-@property(nonatomic) UIColorWell *colorWellBackground, *colorWellStroke;
-@property(nonatomic) DBNumberedSlider *sliderStrokeWidth, *sliderCornerRadius, *sliderOpacity;
-
-@property(nonatomic) UISegmentedControl *ctrlJoystickMode;
-@property(nonatomic) UIStackView *joystickSectionStack, *joystickMovementStack, *joystickCameraStack;
-@property(nonatomic) CGFloat joystickSectionTop, joystickSectionWidth;
+@property(nonatomic) UITableView *tableView;
+@property(nonatomic) UIView *cardView;
+@property(nonatomic) UILabel *titleLabel;
+@property(nonatomic) UILabel *subtitleLabel;
+@property(nonatomic) UIView *headerSeparator;
+@property(nonatomic) UITextField *activeTextField;
+@property(nonatomic) NSString *activeJoystickKeyProperty;
+@property(nonatomic) NSInteger activeMappingSlot;
+@property(nonatomic) NSString *oldOrientation;
 @property(nonatomic) NSArray<NSString *> *joystickKeyTitles;
 @property(nonatomic) NSArray<NSNumber *> *joystickKeyCodes;
-@property(nonatomic) NSMutableArray<UIButton *> *joystickKeyButtons;
-@property(nonatomic) NSString *activeJoystickKeyProperty;
-@property(nonatomic) DBNumberedSlider *sliderDeadzone, *sliderSprintThreshold, *sliderCameraSensitivity;
-@property(nonatomic) UISwitch *switchInvertY;
 
 @end
 
@@ -984,307 +1158,701 @@ CGFloat currentY;
 // The keycodes are always indexed from 0 to 3, so the array must hold at
 // least 4 entries.
 - (NSMutableArray *)targetKeycodes {
-    NSMutableArray *keycodes = self.targetButton.properties[@"keycodes"];
-    if (![keycodes isKindOfClass:NSMutableArray.class]) {
-        keycodes = [[keycodes isKindOfClass:NSArray.class] ? keycodes : @[] mutableCopy];
-        self.targetButton.properties[@"keycodes"] = keycodes;
+    id raw = self.targetButton.properties[@"keycodes"];
+    NSMutableArray *keycodes;
+    if ([raw isKindOfClass:NSMutableArray.class]) {
+        keycodes = raw;
+    } else if ([raw isKindOfClass:NSArray.class]) {
+        keycodes = [raw mutableCopy];
+    } else {
+        keycodes = [NSMutableArray array];
     }
+    self.targetButton.properties[@"keycodes"] = keycodes;
     while (keycodes.count < 4) {
         [keycodes addObject:@0];
     }
     return keycodes;
 }
 
-- (UILabel*)addLabel:(NSString *)name {
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(0.0, currentY, 0.0, 0.0)];
-    label.text = name;
-    label.numberOfLines = 0;
-    [label sizeToFit];
-    [self.scrollView addSubview:label];
-    return label;
-}
+#pragma mark - View lifecycle
 
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.keyCodeMap = [[NSMutableArray alloc] init];
-    self.keyValueMap = [[NSMutableArray alloc] init];
+    self.modalPresentationCapturesStatusBarAppearance = YES;
+    self.view.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.4];
+
+    self.keyCodeMap = [NSMutableArray array];
+    self.keyValueMap = [NSMutableArray array];
     initKeycodeTable(self.keyCodeMap, self.keyValueMap);
+    self.orientationValues = @[@"DOWN", @"LEFT", @"UP", @"RIGHT", @"FREE"];
 
+    NSMutableArray<NSString *> *joystickTitles = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *joystickCodes = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.keyCodeMap.count && i < self.keyValueMap.count; i++) {
+        NSNumber *code = self.keyValueMap[i];
+        if (code.intValue < 0) continue;
+        [joystickTitles addObject:self.keyCodeMap[i]];
+        [joystickCodes addObject:code];
+    }
+    self.joystickKeyTitles = joystickTitles;
+    self.joystickKeyCodes = joystickCodes;
+
+    if (![self isDrawer] && ![self isJoystick]) {
+        [self targetKeycodes];
+    }
     self.oldProperties = [self snapshotOfProperties:self.targetButton.properties];
-    currentY = 6.0;
-
-    CGFloat shortest = MIN(self.view.frame.size.width, self.view.frame.size.height);
-    CGFloat tempW = MIN(self.view.frame.size.width * 0.75, shortest);
-    CGFloat tempH = MIN(self.view.frame.size.height * 0.6, shortest);
-
-    UIBlurEffectStyle blurStyle = UIBlurEffectStyleSystemMaterial;
-    UIVisualEffectView *blurView;
-    blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:blurStyle]];
-    blurView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
-    blurView.frame = CGRectMake(
-        (self.view.frame.size.width - MAX(tempW, tempH))/2,
-        (self.view.frame.size.height - MIN(tempW, tempH))/2,
-        MAX(tempW, tempH), MIN(tempW, tempH));
-    blurView.layer.cornerRadius = 10.0;
-    blurView.clipsToBounds = YES;
-    [self.view addSubview:blurView];
-
-    UIBarButtonItem *btnFlexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:self action:nil];
-
-    UIToolbar *popoverToolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0.0, 0.0,   blurView.frame.size.width, 44.0)];
-    UIPanGestureRecognizer *dragVCGesture = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragViewController:)];
-    dragVCGesture.minimumNumberOfTouches = 1;
-    dragVCGesture.maximumNumberOfTouches = 1;
-    [popoverToolbar addGestureRecognizer:dragVCGesture];
-    
-    UIBarButtonItem *popoverCancelButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(actionEditCancel)];
-    UIBarButtonItem *popoverDoneButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(actionEditFinish)];
-    popoverToolbar.items = @[popoverCancelButton, btnFlexibleSpace, popoverDoneButton]; 
-    [blurView.contentView addSubview:popoverToolbar];
-
-    self.scrollView = [[UIScrollView alloc] initWithFrame:CGRectMake(5.0, popoverToolbar.frame.size.height, blurView.frame.size.width - 10.0, blurView.frame.size.height - popoverToolbar.frame.size.height)];
-    self.scrollView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
-    [blurView.contentView addSubview:self.scrollView];
-
-    UIToolbar *editPickToolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0.0, 0.0, blurView.frame.size.width, 44.0)];
- 
-    UIBarButtonItem *editDoneButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(closeTextField)];
-    editPickToolbar.items = @[btnFlexibleSpace, editDoneButton];
-
-    CGFloat width = blurView.frame.size.width - 10.0;
-    CGFloat height = blurView.frame.size.height - 10.0;
-
-
-    // Property: Name
-    if (![self.targetButton isKindOfClass:ControlJoystick.class]) {
-        UILabel *labelName = [self addLabel:localize(@"custom_controls.button_edit.name", nil)];
-        self.editName = [[UITextField alloc] initWithFrame:CGRectMake(labelName.frame.size.width + 5.0, currentY, width - labelName.frame.size.width - 5.0, labelName.frame.size.height)];
-        [self.editName addTarget:self action:@selector(textFieldEditingChanged) forControlEvents:UIControlEventEditingChanged];
-        [self.editName addTarget:self.editName action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
-        self.editName.placeholder = localize(@"custom_controls.button_edit.name", nil);
-        self.editName.returnKeyType = UIReturnKeyDone;
-        self.editName.text = self.targetButton.properties[@"name"];
-        [self.scrollView addSubview:self.editName];
-        currentY += labelName.frame.size.height + 15.0;
+    self.activeMappingSlot = NSNotFound;
+    if ([self isDrawer]) {
+        self.oldOrientation = ((ControlDrawer *)self.targetButton).drawerData[@"orientation"];
     }
 
-    if (![self.targetButton isKindOfClass:ControlSubButton.class] ||
-    [((ControlSubButton *)self.targetButton).parentDrawer.drawerData[@"orientation"] isEqualToString:@"FREE"]) {
-        // Property: Size
-        UILabel *labelSize = [self addLabel:localize(@"custom_controls.button_edit.size", nil)];
-        // width / 2.0 + (labelSize.frame.size.width + 4.0) / 2.0
-        CGFloat editSizeWidthValue = (width - labelSize.frame.size.width) / 2 - labelSize.frame.size.height / 2;
-        UILabel *labelSizeX = [[UILabel alloc] initWithFrame:CGRectMake(labelSize.frame.size.width + editSizeWidthValue, labelSize.frame.origin.y, labelSize.frame.size.height, labelSize.frame.size.height)];
-        labelSizeX.text = @"x";
-        [self.scrollView addSubview:labelSizeX];
-        self.editSizeWidth = [[UITextField alloc] initWithFrame:CGRectMake(labelSize.frame.size.width, labelSize.frame.origin.y, editSizeWidthValue, labelSize.frame.size.height)];
-        [self.editSizeWidth addTarget:self action:@selector(textFieldEditingChanged) forControlEvents:UIControlEventEditingChanged];
-        [self.editSizeWidth addTarget:self.editSizeWidth action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
-        self.editSizeWidth.keyboardType = UIKeyboardTypeDecimalPad;
-        self.editSizeWidth.placeholder = @"width";
-        self.editSizeWidth.returnKeyType = UIReturnKeyDone;
-        self.editSizeWidth.text = [self.targetButton.properties[@"width"] stringValue];
-        self.editSizeWidth.textAlignment = NSTextAlignmentCenter;
-        [self.scrollView addSubview:self.editSizeWidth];
-        self.editSizeHeight = [[UITextField alloc] initWithFrame:CGRectMake(labelSizeX.frame.origin.x + labelSizeX.frame.size.width, labelSize.frame.origin.y, editSizeWidthValue, labelSize.frame.size.height)];
-        [self.editSizeHeight addTarget:self action:@selector(textFieldEditingChanged) forControlEvents:UIControlEventEditingChanged];
-        [self.editSizeHeight addTarget:self.editSizeHeight action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
-        self.editSizeHeight.keyboardType = UIKeyboardTypeDecimalPad;
-        self.editSizeHeight.placeholder = @"height";
-        self.editSizeHeight.returnKeyType = UIReturnKeyDone;
-        self.editSizeHeight.text = [self.targetButton.properties[@"height"] stringValue];
-        self.editSizeHeight.textAlignment = NSTextAlignmentCenter;
-        [self.scrollView addSubview:self.editSizeHeight];
-        currentY += labelSize.frame.size.height + 15.0;
+    [self rebuildSections];
+    [self buildCard];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(themeDidChange)
+                                                 name:ThemeDidChangeNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(keyboardWillChangeFrame:)
+                                                 name:UIKeyboardWillChangeFrameNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(keyboardWillHide:)
+                                                 name:UIKeyboardWillHideNotification
+                                               object:nil];
+
+    [self applyTheme];
+    [self updateSubtitle];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.cardView.alpha = 0.0;
+    self.cardView.transform = CGAffineTransformMakeScale(0.96, 0.96);
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [UIView animateWithDuration:0.25 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0.4 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        self.cardView.alpha = 1.0;
+        self.cardView.transform = CGAffineTransformIdentity;
+    } completion:nil];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    return ThemeManager.shared.isDarkMode ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
+}
+
+#pragma mark - UI construction
+
+- (void)buildCard {
+    self.cardView = [[UIView alloc] init];
+    self.cardView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.cardView.layer.cornerRadius = 22.0;
+    self.cardView.layer.borderWidth = 1.0;
+    self.cardView.clipsToBounds = YES;
+    [self.view addSubview:self.cardView];
+    [AmethystBlurView installInView:self.cardView];
+
+    UIView *header = [[UIView alloc] init];
+    header.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.cardView addSubview:header];
+
+    self.titleLabel = [[UILabel alloc] init];
+    self.titleLabel.text = localize(@"custom_controls.settings.title", nil);
+    self.titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+    self.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:self.titleLabel];
+
+    self.subtitleLabel = [[UILabel alloc] init];
+    self.subtitleLabel.font = [UIFont systemFontOfSize:13.0];
+    self.subtitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:self.subtitleLabel];
+
+    CustomButton *cancelButton = [[CustomButton alloc] initWithStyle:CustomButtonStyleGhost title:localize(@"Cancel", nil)];
+    cancelButton.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
+    [cancelButton addTarget:self action:@selector(actionEditCancel) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:cancelButton];
+
+    CustomButton *doneButton = [[CustomButton alloc] initWithStyle:CustomButtonStylePrimary title:localize(@"Done", nil)];
+    doneButton.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
+    [doneButton addTarget:self action:@selector(actionEditFinish) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:doneButton];
+
+    self.headerSeparator = [[UIView alloc] init];
+    self.headerSeparator.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.cardView addSubview:self.headerSeparator];
+
+    self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.tableView.dataSource = self;
+    self.tableView.delegate = self;
+    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 16, 0, 16);
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 52.0;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [self.cardView addSubview:self.tableView];
+
+    NSLayoutConstraint *cardWidth = [self.cardView.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-32.0];
+    cardWidth.priority = 999;
+    NSLayoutConstraint *cardHeight = [self.cardView.heightAnchor constraintEqualToAnchor:self.view.heightAnchor constant:-96.0];
+    cardHeight.priority = 750;
+
+    [NSLayoutConstraint activateConstraints:@[
+        [self.cardView.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.cardView.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        cardWidth,
+        [self.cardView.widthAnchor constraintLessThanOrEqualToConstant:560.0],
+        [self.cardView.widthAnchor constraintGreaterThanOrEqualToConstant:280.0],
+        cardHeight,
+        [self.cardView.heightAnchor constraintLessThanOrEqualToConstant:720.0],
+        [self.cardView.heightAnchor constraintGreaterThanOrEqualToConstant:280.0],
+
+        [header.topAnchor constraintEqualToAnchor:self.cardView.topAnchor],
+        [header.leadingAnchor constraintEqualToAnchor:self.cardView.leadingAnchor],
+        [header.trailingAnchor constraintEqualToAnchor:self.cardView.trailingAnchor],
+
+        [self.titleLabel.topAnchor constraintEqualToAnchor:header.topAnchor constant:16.0],
+        [self.titleLabel.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20.0],
+        [self.titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:cancelButton.leadingAnchor constant:-12.0],
+        [self.subtitleLabel.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:2.0],
+        [self.subtitleLabel.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20.0],
+        [self.subtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:cancelButton.leadingAnchor constant:-12.0],
+        [self.subtitleLabel.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-16.0],
+
+        [cancelButton.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [cancelButton.heightAnchor constraintEqualToConstant:34.0],
+        [cancelButton.widthAnchor constraintGreaterThanOrEqualToConstant:64.0],
+        [doneButton.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [doneButton.heightAnchor constraintEqualToConstant:34.0],
+        [doneButton.widthAnchor constraintGreaterThanOrEqualToConstant:64.0],
+        [doneButton.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16.0],
+        [cancelButton.trailingAnchor constraintEqualToAnchor:doneButton.leadingAnchor constant:-8.0],
+
+        [self.headerSeparator.topAnchor constraintEqualToAnchor:header.bottomAnchor],
+        [self.headerSeparator.leadingAnchor constraintEqualToAnchor:self.cardView.leadingAnchor],
+        [self.headerSeparator.trailingAnchor constraintEqualToAnchor:self.cardView.trailingAnchor],
+        [self.headerSeparator.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
+
+        [self.tableView.topAnchor constraintEqualToAnchor:self.headerSeparator.bottomAnchor],
+        [self.tableView.leadingAnchor constraintEqualToAnchor:self.cardView.leadingAnchor],
+        [self.tableView.trailingAnchor constraintEqualToAnchor:self.cardView.trailingAnchor],
+        [self.tableView.bottomAnchor constraintEqualToAnchor:self.cardView.bottomAnchor],
+    ]];
+}
+
+- (void)applyTheme {
+    ThemeManager *theme = ThemeManager.shared;
+    self.overrideUserInterfaceStyle = theme.interfaceStyle;
+    self.cardView.backgroundColor = theme.backgroundColor;
+    self.cardView.layer.borderColor = [theme.separatorColor colorWithAlphaComponent:0.6].CGColor;
+    self.titleLabel.textColor = theme.primaryTextColor;
+    self.subtitleLabel.textColor = theme.secondaryTextColor;
+    self.headerSeparator.backgroundColor = theme.separatorColor;
+    self.tableView.separatorColor = theme.separatorColor;
+    self.tableView.backgroundColor = UIColor.clearColor;
+    self.view.tintColor = theme.accentColor;
+    [self.tableView reloadData];
+}
+
+- (void)themeDidChange {
+    [self applyTheme];
+}
+
+- (void)updateSubtitle {
+    self.subtitleLabel.text = [self controlDisplayName];
+}
+
+- (NSString *)controlDisplayName {
+    NSString *name = self.targetButton.properties[@"name"];
+    if (![self isJoystick] && [name isKindOfClass:NSString.class] && name.length > 0) {
+        return name;
     }
+    if ([self isJoystick]) {
+        return localize(@"custom_controls.settings.type.joystick", nil);
+    }
+    if ([self isDrawer]) {
+        return localize(@"custom_controls.settings.type.drawer", nil);
+    }
+    return localize(@"custom_controls.settings.type.button", nil);
+}
 
+- (BOOL)isJoystick {
+    return [self.targetButton isKindOfClass:ControlJoystick.class];
+}
 
-    if ([self.targetButton isKindOfClass:ControlDrawer.class]) {
-        // Property: Orientation
-        self.arrOrientation = @[@"DOWN", @"LEFT", @"UP", @"RIGHT", @"FREE"];
-        UILabel *labelOrientation = [self addLabel:localize(@"custom_controls.button_edit.orientation", nil)];
-        self.ctrlOrientation = [[UISegmentedControl alloc] initWithItems:self.arrOrientation];
-        [self.ctrlOrientation addTarget:self action:@selector(orientationValueChanged:) forControlEvents:UIControlEventValueChanged];
-        self.ctrlOrientation.frame = CGRectMake(labelOrientation.frame.size.width + 5.0, currentY - 5.0, width - labelOrientation.frame.size.width - 5.0, 30.0);
-        self.ctrlOrientation.selectedSegmentIndex = [self.arrOrientation indexOfObject:
-            ((ControlDrawer *)self.targetButton).drawerData[@"orientation"]];
-        [self.scrollView addSubview:self.ctrlOrientation];
-        currentY += labelOrientation.frame.size.height + 15.0;
-    } else if (![self.targetButton isKindOfClass:ControlJoystick.class]) {
-        // Property: Mapping
-        UILabel *labelMapping = [self addLabel:localize(@"custom_controls.button_edit.mapping", nil)];
+- (BOOL)isDrawer {
+    return [self.targetButton isKindOfClass:ControlDrawer.class];
+}
 
-        self.editMapping = [[UITextView alloc] initWithFrame:CGRectMake(0,0,1,1)];
-        self.editMapping.text = @"\n\n\n";
-        [self.editMapping sizeToFit];
-        self.editMapping.scrollEnabled = NO;
-        self.editMapping.frame = CGRectMake(labelMapping.frame.size.width + 5.0, labelMapping.frame.origin.y, width - labelMapping.frame.size.width - 5.0, self.editMapping.frame.size.height);
+- (BOOL)isSubButton {
+    return [self.targetButton isKindOfClass:ControlSubButton.class];
+}
 
-        self.pickerMapping = [[UIPickerView alloc] init];
-        self.pickerMapping.delegate = self;
-        self.pickerMapping.dataSource = self;
-        [self.pickerMapping reloadAllComponents];
-        NSArray *keycodes = [self targetKeycodes];
-        for (int i = 0; i < 4; i++) {
-            NSUInteger row = [self.keyValueMap indexOfObject:keycodes[i]];
-            if (row != NSNotFound) {
-                [self.pickerMapping selectRow:row inComponent:i animated:NO];
-            }
+- (BOOL)showsSize {
+    if (![self isSubButton]) return YES;
+    ControlSubButton *subButton = (ControlSubButton *)self.targetButton;
+    return [subButton.parentDrawer.drawerData[@"orientation"] isEqualToString:@"FREE"];
+}
+
+- (void)rebuildSections {
+    NSMutableArray<NSNumber *> *sections = [NSMutableArray array];
+    if ([self rowsForSectionId:CCMenuSectionGeneral].count > 0) {
+        [sections addObject:@(CCMenuSectionGeneral)];
+    }
+    if (![self isDrawer] && ![self isJoystick]) {
+        [sections addObject:@(CCMenuSectionMapping)];
+    }
+    if (![self isJoystick]) {
+        [sections addObject:@(CCMenuSectionBehavior)];
+    }
+    [sections addObject:@(CCMenuSectionAppearance)];
+    [sections addObject:@(CCMenuSectionVisibility)];
+    if ([self isJoystick]) {
+        [sections addObject:@(CCMenuSectionJoystick)];
+        if (![ControlJoystick isCameraMode:self.targetButton.properties]) {
+            [sections addObject:@(CCMenuSectionJoystickKeys)];
         }
-        [self pickerView:self.pickerMapping didSelectRow:0 inComponent:0];
+    }
+    self.sections = sections;
+}
 
-        self.editMapping.inputAccessoryView = editPickToolbar;
-        self.editMapping.inputView = self.pickerMapping;
-        [self.scrollView addSubview:self.editMapping];
-        currentY += self.editMapping.frame.size.height + 15.0;
+#pragma mark - Table model
+
+- (CCMenuSection)sectionIdForIndex:(NSInteger)index {
+    return [self.sections[index] integerValue];
+}
+
+- (NSArray<NSNumber *> *)rowsForSectionId:(CCMenuSection)section {
+    switch (section) {
+        case CCMenuSectionGeneral: {
+            NSMutableArray<NSNumber *> *rows = [NSMutableArray array];
+            if (![self isJoystick]) {
+                [rows addObject:@(CCGeneralRowName)];
+            }
+            if ([self showsSize]) {
+                [rows addObject:@(CCGeneralRowSize)];
+            }
+            if ([self isDrawer]) {
+                [rows addObject:@(CCGeneralRowOrientation)];
+            }
+            return rows;
+        }
+        case CCMenuSectionMapping:
+            return @[@0, @1, @2, @3];
+        case CCMenuSectionBehavior:
+            return @[@(CCBehaviorRowToggleable), @(CCBehaviorRowMousePass), @(CCBehaviorRowSwipeable)];
+        case CCMenuSectionAppearance: {
+            NSMutableArray<NSNumber *> *rows = [NSMutableArray arrayWithObjects:
+                @(CCAppearanceRowBackground),
+                @(CCAppearanceRowStrokeWidth),
+                @(CCAppearanceRowStrokeColor), nil];
+            if (![self isJoystick]) {
+                [rows addObject:@(CCAppearanceRowCornerRadius)];
+            }
+            [rows addObject:@(CCAppearanceRowOpacity)];
+            return rows;
+        }
+        case CCMenuSectionVisibility:
+            return @[@0];
+        case CCMenuSectionJoystick: {
+            NSMutableArray<NSNumber *> *rows = [NSMutableArray arrayWithObject:@(CCJoystickRowMode)];
+            if ([ControlJoystick isCameraMode:self.targetButton.properties]) {
+                [rows addObject:@(CCJoystickRowCameraSensitivity)];
+                [rows addObject:@(CCJoystickRowInvertY)];
+            } else {
+                [rows addObject:@(CCJoystickRowDeadzone)];
+                [rows addObject:@(CCJoystickRowSprintThreshold)];
+                [rows addObject:@(CCJoystickRowSprintKey)];
+                [rows addObject:@(CCJoystickRowForwardLock)];
+            }
+            return rows;
+        }
+        case CCMenuSectionJoystickKeys:
+            return @[@0, @1, @2, @3];
+    }
+    return @[];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return self.sections.count;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)sectionIndex {
+    return [self rowsForSectionId:[self sectionIdForIndex:sectionIndex]].count;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)sectionIndex {
+    switch ([self sectionIdForIndex:sectionIndex]) {
+        case CCMenuSectionGeneral:
+            return localize(@"custom_controls.section.general", nil);
+        case CCMenuSectionMapping:
+            return localize(@"custom_controls.button_edit.mapping", nil);
+        case CCMenuSectionBehavior:
+            return localize(@"custom_controls.section.behavior", nil);
+        case CCMenuSectionAppearance:
+            return localize(@"custom_controls.section.appearance", nil);
+        case CCMenuSectionVisibility:
+            return localize(@"custom_controls.button_edit.visibility", nil);
+        case CCMenuSectionJoystick:
+            return localize(@"custom_controls.section.joystick", nil);
+        case CCMenuSectionJoystickKeys:
+            return localize(@"custom_controls.button_edit.joystick_direction_keys", nil);
+    }
+    return nil;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
+    return 32.0;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
+    return 10.0;
+}
+
+- (void)tableView:(UITableView *)tableView willDisplayHeaderView:(UIView *)view forSection:(NSInteger)section {
+    if ([view isKindOfClass:UITableViewHeaderFooterView.class]) {
+        UITableViewHeaderFooterView *header = (UITableViewHeaderFooterView *)view;
+        header.textLabel.textColor = ThemeManager.shared.secondaryTextColor;
+        header.textLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+    }
+}
+
+#pragma mark - Cells
+
+- (void)styleInlineCell:(UITableViewCell *)cell {
+    ThemeManager *theme = ThemeManager.shared;
+    cell.backgroundColor = theme.cardBackgroundColor;
+    cell.textLabel.font = [UIFont systemFontOfSize:15.0];
+    cell.textLabel.textColor = theme.primaryTextColor;
+    cell.detailTextLabel.font = [UIFont monospacedDigitSystemFontOfSize:13.0 weight:UIFontWeightMedium];
+    cell.detailTextLabel.textColor = theme.accentColor;
+    cell.tintColor = theme.accentColor;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UIView *selected = [[UIView alloc] init];
+    selected.backgroundColor = [theme.accentColor colorWithAlphaComponent:0.12];
+    cell.selectedBackgroundView = selected;
+}
+
+- (UITableViewCell *)inlineCellInTableView:(UITableView *)tableView {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"inline"];
+    if (cell == nil) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"inline"];
+    }
+    cell.accessoryView = nil;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.detailTextLabel.text = nil;
+    [self styleInlineCell:cell];
+    return cell;
+}
+
+- (CCStackedCell *)stackedCellInTableView:(UITableView *)tableView {
+    CCStackedCell *cell = [tableView dequeueReusableCellWithIdentifier:@"stacked"];
+    if (cell == nil) {
+        cell = [[CCStackedCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"stacked"];
+    }
+    [cell applyTheme];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    return cell;
+}
+
+- (void)styleTextField:(UITextField *)field {
+    ThemeManager *theme = ThemeManager.shared;
+    field.font = [UIFont systemFontOfSize:15.0];
+    field.textColor = theme.primaryTextColor;
+    field.tintColor = theme.accentColor;
+    field.backgroundColor = [theme.separatorColor colorWithAlphaComponent:0.35];
+    field.layer.cornerRadius = 8.0;
+    field.clipsToBounds = YES;
+    field.keyboardAppearance = theme.isDarkMode ? UIKeyboardAppearanceDark : UIKeyboardAppearanceLight;
+    field.delegate = self;
+    UIView *pad = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8, 34)];
+    field.rightView = pad;
+    field.rightViewMode = UITextFieldViewModeAlways;
+}
+
+- (void)styleSegmentedControl:(UISegmentedControl *)control {
+    ThemeManager *theme = ThemeManager.shared;
+    control.selectedSegmentTintColor = theme.accentColor;
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: theme.buttonTextColor} forState:UIControlStateSelected];
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: theme.primaryTextColor} forState:UIControlStateNormal];
+}
+
+- (UIToolbar *)keyboardToolbar {
+    ThemeManager *theme = ThemeManager.shared;
+    UIToolbar *toolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
+    toolbar.barTintColor = theme.topBarBackgroundColor;
+    toolbar.tintColor = theme.accentColor;
+    toolbar.translucent = NO;
+    UIBarButtonItem *flexible = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(dismissKeyboard)];
+    toolbar.items = @[flexible, done];
+    return toolbar;
+}
+
+- (void)dismissKeyboard {
+    [self.view endEditing:YES];
+}
+
+- (UITableViewCell *)nameCellInTableView:(UITableView *)tableView {
+    UITableViewCell *cell = [self inlineCellInTableView:tableView];
+    cell.textLabel.text = localize(@"custom_controls.button_edit.name", nil);
+
+    UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 170, 34)];
+    field.tag = CCTextFieldTagName;
+    NSString *name = self.targetButton.properties[@"name"];
+    field.text = [name isKindOfClass:NSString.class] ? name : @"";
+    field.placeholder = localize(@"custom_controls.button_edit.name", nil);
+    field.textAlignment = NSTextAlignmentRight;
+    field.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    field.returnKeyType = UIReturnKeyDone;
+    [self styleTextField:field];
+    [field addTarget:self action:@selector(textFieldEditingChanged:) forControlEvents:UIControlEventEditingChanged];
+    cell.accessoryView = field;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+
+- (UITableViewCell *)sizeCellInTableView:(UITableView *)tableView {
+    CCStackedCell *cell = [self stackedCellInTableView:tableView];
+    cell.titleLabel.text = localize(@"custom_controls.button_edit.size", nil);
+    cell.valueLabel.text = nil;
+
+    UITextField *widthField = [[UITextField alloc] init];
+    widthField.tag = CCTextFieldTagWidth;
+    widthField.text = [NSString stringWithFormat:@"%g", [self.targetButton.properties[@"width"] doubleValue]];
+    widthField.placeholder = @"W";
+    widthField.accessibilityLabel = localize(@"custom_controls.button_edit.width", nil);
+    widthField.textAlignment = NSTextAlignmentCenter;
+    widthField.keyboardType = UIKeyboardTypeDecimalPad;
+    widthField.inputAccessoryView = [self keyboardToolbar];
+    widthField.font = [UIFont monospacedDigitSystemFontOfSize:14.0 weight:UIFontWeightMedium];
+    widthField.adjustsFontSizeToFitWidth = YES;
+    widthField.minimumFontSize = 10.0;
+    [self styleTextField:widthField];
+    widthField.rightView = nil;
+    [widthField addTarget:self action:@selector(textFieldEditingChanged:) forControlEvents:UIControlEventEditingChanged];
+
+    UILabel *times = [[UILabel alloc] init];
+    times.text = @"×";
+    times.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+    times.textAlignment = NSTextAlignmentCenter;
+    times.textColor = ThemeManager.shared.secondaryTextColor;
+    [times.widthAnchor constraintEqualToConstant:16.0].active = YES;
+
+    UITextField *heightField = [[UITextField alloc] init];
+    heightField.tag = CCTextFieldTagHeight;
+    heightField.text = [NSString stringWithFormat:@"%g", [self.targetButton.properties[@"height"] doubleValue]];
+    heightField.placeholder = @"H";
+    heightField.accessibilityLabel = localize(@"custom_controls.button_edit.height", nil);
+    heightField.textAlignment = NSTextAlignmentCenter;
+    heightField.keyboardType = UIKeyboardTypeDecimalPad;
+    heightField.inputAccessoryView = [self keyboardToolbar];
+    heightField.font = [UIFont monospacedDigitSystemFontOfSize:14.0 weight:UIFontWeightMedium];
+    heightField.adjustsFontSizeToFitWidth = YES;
+    heightField.minimumFontSize = 10.0;
+    [self styleTextField:heightField];
+    heightField.rightView = nil;
+    [heightField addTarget:self action:@selector(textFieldEditingChanged:) forControlEvents:UIControlEventEditingChanged];
+
+    [widthField.heightAnchor constraintEqualToConstant:34.0].active = YES;
+    [heightField.heightAnchor constraintEqualToConstant:34.0].active = YES;
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[widthField, times, heightField]];
+    [widthField.widthAnchor constraintEqualToAnchor:heightField.widthAnchor].active = YES;
+    stack.axis = UILayoutConstraintAxisHorizontal;
+    stack.spacing = 8.0;
+    stack.alignment = UIStackViewAlignmentFill;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIView *container = [[UIView alloc] init];
+    [container addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:container.topAnchor],
+        [stack.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
+        [stack.trailingAnchor constraintEqualToAnchor:container.trailingAnchor],
+        [stack.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
+        [container.heightAnchor constraintEqualToConstant:34.0],
+    ]];
+    [cell setControl:container];
+    return cell;
+}
+
+- (UITableViewCell *)orientationCellInTableView:(UITableView *)tableView {
+    CCStackedCell *cell = [self stackedCellInTableView:tableView];
+    cell.titleLabel.text = localize(@"custom_controls.button_edit.orientation", nil);
+    cell.valueLabel.text = nil;
+
+    UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:self.orientationValues];
+    control.tag = CCSegmentTagOrientation;
+    NSString *current = ((ControlDrawer *)self.targetButton).drawerData[@"orientation"];
+    NSInteger index = [self.orientationValues indexOfObject:current];
+    control.selectedSegmentIndex = index == NSNotFound ? 0 : index;
+    [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
+    [self styleSegmentedControl:control];
+    [cell setControl:control];
+    return cell;
+}
+
+- (UITableViewCell *)mappingCellForRow:(NSInteger)row tableView:(UITableView *)tableView {
+    UITableViewCell *cell = [self inlineCellInTableView:tableView];
+    int code = [[self targetKeycodes][row] intValue];
+    cell.textLabel.text = [NSString stringWithFormat:localize(@"custom_controls.button_edit.slot_format", nil), (int)row + 1];
+    cell.detailTextLabel.text = [ControlJoystick displayNameForKeycode:code];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+
+- (UITableViewCell *)behaviorCellForRow:(CCBehaviorRow)row tableView:(UITableView *)tableView {
+    NSString *title = @"";
+    NSString *key = @"";
+    CCSwitchTag tag = CCSwitchTagToggleable;
+    switch (row) {
+        case CCBehaviorRowToggleable:
+            title = localize(@"custom_controls.button_edit.toggleable", nil);
+            key = @"isToggle";
+            tag = CCSwitchTagToggleable;
+            break;
+        case CCBehaviorRowMousePass:
+            title = localize(@"custom_controls.button_edit.mouse_pass", nil);
+            key = @"passThruEnabled";
+            tag = CCSwitchTagMousePass;
+            break;
+        case CCBehaviorRowSwipeable:
+            title = localize(@"custom_controls.button_edit.swipeable", nil);
+            key = @"isSwipeable";
+            tag = CCSwitchTagSwipeable;
+            break;
     }
 
+    UITableViewCell *cell = [self inlineCellInTableView:tableView];
+    cell.textLabel.text = title;
+    UISwitch *toggle = [[UISwitch alloc] init];
+    toggle.tag = tag;
+    toggle.onTintColor = ThemeManager.shared.accentColor;
+    [toggle setOn:[self.targetButton.properties[key] boolValue] animated:NO];
+    [toggle addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = toggle;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
 
-    if (![self.targetButton isKindOfClass:ControlJoystick.class]) {
-        // Property: Toggleable
-        UILabel *labelToggleable = [self addLabel:localize(@"custom_controls.button_edit.toggleable", nil)];
-        self.switchToggleable = [[UISwitch alloc] initWithFrame:CGRectMake(width - 62.0, currentY - 5.0, 50.0, 30)];
-        [self.switchToggleable setOn:[self.targetButton.properties[@"isToggle"] boolValue] animated:NO];
-        [self.scrollView addSubview:self.switchToggleable];
-        currentY += labelToggleable.frame.size.height + 15.0;
+- (UIColorWell *)colorWellWithTag:(CCColorWellTag)tag color:(int)argb {
+    UIColorWell *well = [[UIColorWell alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
+    well.tag = tag;
+    well.selectedColor = convertARGB2UIColor(argb);
+    [well addTarget:self action:@selector(colorWellChanged:) forControlEvents:UIControlEventValueChanged];
+    return well;
+}
 
+- (CCStackedCell *)sliderCellWithTitle:(NSString *)title
+                                   tag:(CCSliderTag)tag
+                              minValue:(CGFloat)minValue
+                              maxValue:(CGFloat)maxValue
+                                 value:(CGFloat)value
+                            valueLabel:(NSString *)valueLabel
+                             tableView:(UITableView *)tableView {
+    CCStackedCell *cell = [self stackedCellInTableView:tableView];
+    cell.titleLabel.text = title;
+    cell.valueLabel.text = valueLabel;
 
-        // Property: Mouse pass
-        UILabel *labelMousePass = [self addLabel:localize(@"custom_controls.button_edit.mouse_pass", nil)];
-        self.switchMousePass = [[UISwitch alloc] initWithFrame:CGRectMake(width - 62.0, currentY - 5.0, 50.0, 30)];
-        [self.switchMousePass setOn:[self.targetButton.properties[@"passThruEnabled"] boolValue]];
-        [self.scrollView addSubview:self.switchMousePass];
-        currentY += labelMousePass.frame.size.height + 15.0;
+    UISlider *slider = [[UISlider alloc] init];
+    slider.tag = tag;
+    slider.minimumValue = minValue;
+    slider.maximumValue = MAX(maxValue, minValue + 1.0);
+    slider.value = value;
+    slider.continuous = YES;
+    slider.minimumTrackTintColor = ThemeManager.shared.accentColor;
+    [slider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
+    [cell setControl:slider];
+    return cell;
+}
 
-
-        // Property: Swipeable
-        UILabel *labelSwipeable = [self addLabel:localize(@"custom_controls.button_edit.swipeable", nil)];
-        self.switchSwipeable = [[UISwitch alloc] initWithFrame:CGRectMake(width - 62.0, currentY - 5.0, 50.0, 30)];
-        [self.switchSwipeable setOn:[self.targetButton.properties[@"isSwipeable"] boolValue]];
-        [self.scrollView addSubview:self.switchSwipeable];
-        currentY += labelSwipeable.frame.size.height + 15.0;
+- (UITableViewCell *)appearanceCellForRow:(CCAppearanceRow)row tableView:(UITableView *)tableView {
+    NSMutableDictionary *properties = self.targetButton.properties;
+    switch (row) {
+        case CCAppearanceRowBackground: {
+            UITableViewCell *cell = [self inlineCellInTableView:tableView];
+            cell.textLabel.text = localize(@"custom_controls.button_edit.bg_color", nil);
+            cell.accessoryView = [self colorWellWithTag:CCColorWellTagBackground color:[properties[@"bgColor"] intValue]];
+            return cell;
+        }
+        case CCAppearanceRowStrokeWidth: {
+            CGFloat maxValue = MAX([properties[@"width"] doubleValue], [properties[@"height"] doubleValue]) / 2.0;
+            return [self sliderCellWithTitle:localize(@"custom_controls.button_edit.stroke_width", nil)
+                                         tag:CCSliderTagStrokeWidth
+                                    minValue:0.0
+                                    maxValue:maxValue
+                                       value:[properties[@"strokeWidth"] intValue]
+                                  valueLabel:[NSString stringWithFormat:@"%d", [properties[@"strokeWidth"] intValue]]
+                                   tableView:tableView];
+        }
+        case CCAppearanceRowStrokeColor: {
+            UITableViewCell *cell = [self inlineCellInTableView:tableView];
+            cell.textLabel.text = localize(@"custom_controls.button_edit.stroke_color", nil);
+            cell.accessoryView = [self colorWellWithTag:CCColorWellTagStroke color:[properties[@"strokeColor"] intValue]];
+            return cell;
+        }
+        case CCAppearanceRowCornerRadius: {
+            return [self sliderCellWithTitle:localize(@"custom_controls.button_edit.corner_radius", nil)
+                                         tag:CCSliderTagCornerRadius
+                                    minValue:0.0
+                                    maxValue:100.0
+                                       value:[properties[@"cornerRadius"] intValue]
+                                  valueLabel:[NSString stringWithFormat:@"%d%%", [properties[@"cornerRadius"] intValue]]
+                                   tableView:tableView];
+        }
+        case CCAppearanceRowOpacity: {
+            return [self sliderCellWithTitle:localize(@"custom_controls.button_edit.opacity", nil)
+                                         tag:CCSliderTagOpacity
+                                    minValue:1.0
+                                    maxValue:100.0
+                                       value:[properties[@"opacity"] doubleValue] * 100.0
+                                  valueLabel:[NSString stringWithFormat:@"%d%%", (int)round([properties[@"opacity"] doubleValue] * 100.0)]
+                                   tableView:tableView];
+        }
     }
+    return [self inlineCellInTableView:tableView];
+}
 
+- (UITableViewCell *)visibilityCellInTableView:(UITableView *)tableView {
+    CCStackedCell *cell = [self stackedCellInTableView:tableView];
+    cell.titleLabel.text = localize(@"custom_controls.button_edit.visibility", nil);
+    cell.valueLabel.text = nil;
 
-    // Property: Background color
-    UILabel *labelBGColor = [self addLabel:localize(@"custom_controls.button_edit.bg_color", nil)];
-    self.colorWellBackground = [[UIColorWell alloc] initWithFrame:CGRectMake(width - 42.0, currentY - 5.0, 30.0, 30.0)];
-    [self.colorWellBackground addTarget:self action:@selector(colorWellChanged) forControlEvents:UIControlEventValueChanged];
-    self.colorWellBackground.selectedColor = convertARGB2UIColor([self.targetButton.properties[@"bgColor"] intValue]);
-    [self.scrollView addSubview:self.colorWellBackground];
-    currentY += labelBGColor.frame.size.height + 15.0;
-
-    // Property: Stroke width
-    UILabel *labelStrokeWidth = [self addLabel:localize(@"custom_controls.button_edit.stroke_width", nil)];
-    self.sliderStrokeWidth = [[DBNumberedSlider alloc] initWithFrame:CGRectMake(labelStrokeWidth.frame.size.width + 5.0, currentY - 5.0, width - labelStrokeWidth.frame.size.width - 5.0, 30.0)];
-    self.sliderStrokeWidth.continuous = YES;
-    self.sliderStrokeWidth.maximumValue = MAX([self.targetButton.properties[@"width"] intValue], [self.targetButton.properties[@"height"] intValue]) / 2;
-    self.sliderStrokeWidth.tag = TAG_SLIDER_STROKEWIDTH;
-    self.sliderStrokeWidth.value = [self.targetButton.properties[@"strokeWidth"] intValue];
-    [self.sliderStrokeWidth addTarget:self action:@selector(sliderValueChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.scrollView addSubview:self.sliderStrokeWidth];
-    currentY += labelStrokeWidth.frame.size.height + 15.0;
-
-
-    // Property: Stroke color
-    UILabel *labelStrokeColor = [self addLabel:localize(@"custom_controls.button_edit.stroke_color", nil)];
-    self.colorWellStroke = [[UIColorWell alloc] initWithFrame:CGRectMake(width - 42.0, currentY - 5.0, 30.0, 30.0)];
-    [self.colorWellStroke addTarget:self action:@selector(colorWellChanged) forControlEvents:UIControlEventValueChanged];
-    self.colorWellStroke.selectedColor = convertARGB2UIColor([self.targetButton.properties[@"strokeColor"] intValue]);
-    [self.scrollView addSubview:self.colorWellStroke];
-    currentY += labelStrokeColor.frame.size.height + 15.0;
-
-
-    // Property: Corner radius
-    if (![self.targetButton isKindOfClass:ControlJoystick.class]) {
-        UILabel *labelCornerRadius = [self addLabel:localize(@"custom_controls.button_edit.corner_radius", nil)];
-        self.sliderCornerRadius = [[DBNumberedSlider alloc] initWithFrame:CGRectMake(labelCornerRadius.frame.size.width + 5.0, currentY - 5.0, width - labelCornerRadius.frame.size.width - 5.0, 30.0)];
-        self.sliderCornerRadius.continuous = YES;
-        self.sliderCornerRadius.maximumValue = 100;
-        self.sliderCornerRadius.value = [self.targetButton.properties[@"cornerRadius"] intValue];
-        [self.sliderCornerRadius addTarget:self action:@selector(sliderValueChanged:) forControlEvents:UIControlEventValueChanged];
-        [self.scrollView addSubview:self.sliderCornerRadius];
-        currentY += labelCornerRadius.frame.size.height + 15.0;
-    }
-
-
-    // Property: Button Opacity
-    UILabel *labelOpacity = [self addLabel:localize(@"custom_controls.button_edit.opacity", nil)];
-    self.sliderOpacity = [[DBNumberedSlider alloc] initWithFrame:CGRectMake(labelOpacity.frame.size.width + 5.0, currentY - 5.0, width - labelOpacity.frame.size.width - 5.0, 30.0)];
-    self.sliderOpacity.continuous = YES;
-    self.sliderOpacity.minimumValue = 1;
-    self.sliderOpacity.maximumValue = 100;
-    self.sliderOpacity.value = [self.targetButton.properties[@"opacity"] floatValue] * 100.0;
-    [self.sliderOpacity addTarget:self action:@selector(sliderValueChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.scrollView addSubview:self.sliderOpacity];
-    currentY += labelOpacity.frame.size.height + 15.0;
-
-
-    // Property: Visibility
-    self.arrVisibility = @[localize(@"Always", nil), localize(@"In game", nil), localize(@"In menu", nil)];
-    UILabel *labelVisibility = [self addLabel:localize(@"custom_controls.button_edit.visibility", nil)];
-    self.ctrlVisibility = [[UISegmentedControl alloc] initWithItems:self.arrVisibility];
-    [self.ctrlVisibility addTarget:self action:@selector(visibilityValueChanged:) forControlEvents:UIControlEventValueChanged];
-    self.ctrlVisibility.frame = CGRectMake(labelVisibility.frame.size.width + 5.0, currentY - 5.0, width - labelVisibility.frame.size.width - 5.0, 30.0);
+    UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[
+        localize(@"Always", nil),
+        localize(@"In game", nil),
+        localize(@"In menu", nil)]];
+    control.tag = CCSegmentTagVisibility;
     BOOL displayInGame = [self.targetButton.properties[@"displayInGame"] boolValue];
     BOOL displayInMenu = [self.targetButton.properties[@"displayInMenu"] boolValue];
     if (displayInGame && displayInMenu) {
-        self.ctrlVisibility.selectedSegmentIndex = VISIBILITY_ALWAYS;
+        control.selectedSegmentIndex = VISIBILITY_ALWAYS;
     } else if (displayInGame) {
-        self.ctrlVisibility.selectedSegmentIndex = VISIBILITY_IN_GAME;
+        control.selectedSegmentIndex = VISIBILITY_IN_GAME;
     } else if (displayInMenu) {
-        self.ctrlVisibility.selectedSegmentIndex = VISIBILITY_IN_MENU;
-    } // else the segment is not chosen
-    [self.scrollView addSubview:self.ctrlVisibility];
-    currentY += labelVisibility.frame.size.height + 15.0;
-
-    if ([self.targetButton isKindOfClass:ControlJoystick.class]) {
-        [self buildJoystickSettingsWithWidth:width];
+        control.selectedSegmentIndex = VISIBILITY_IN_MENU;
+    } else {
+        control.selectedSegmentIndex = UISegmentedControlNoSegment;
     }
-
-    self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width, currentY);
-}
-
-#pragma mark - Joystick settings
-
-- (UIStackView *)joystickRowWithTitle:(NSString *)title control:(UIView *)control {
-    UILabel *label = [[UILabel alloc] init];
-    label.text = title;
-    label.numberOfLines = 0;
-    [label setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-
-    BOOL stretchy = [control isKindOfClass:UISlider.class] || [control isKindOfClass:UIButton.class];
-    [label setContentHuggingPriority:stretchy ? UILayoutPriorityDefaultHigh : UILayoutPriorityDefaultLow
-                             forAxis:UILayoutConstraintAxisHorizontal];
-    [control setContentHuggingPriority:stretchy ? UILayoutPriorityDefaultLow : UILayoutPriorityDefaultHigh
-                               forAxis:UILayoutConstraintAxisHorizontal];
-
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, control]];
-    row.axis = UILayoutConstraintAxisHorizontal;
-    row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = 8.0;
-    return row;
-}
-
-- (UILabel *)joystickHeaderLabel:(NSString *)title {
-    UILabel *label = [[UILabel alloc] init];
-    label.text = title;
-    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
-    label.textColor = UIColor.secondaryLabelColor;
-    return label;
-}
-
-- (DBNumberedSlider *)joystickSliderWithMax:(CGFloat)maxValue value:(CGFloat)value tag:(NSInteger)tag {
-    DBNumberedSlider *slider = [[DBNumberedSlider alloc] initWithFrame:CGRectZero];
-    slider.continuous = YES;
-    slider.minimumValue = 0;
-    slider.maximumValue = maxValue;
-    slider.value = value;
-    slider.tag = tag;
-    [slider addTarget:self action:@selector(sliderValueChanged:) forControlEvents:UIControlEventValueChanged];
-    [slider setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    return slider;
+    [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
+    [self styleSegmentedControl:control];
+    [cell setControl:control];
+    return cell;
 }
 
 - (int)joystickFallbackKeycodeForProperty:(NSString *)property {
@@ -1296,305 +1864,529 @@ CGFloat currentY;
     return 0;
 }
 
-- (UIButton *)joystickKeyButtonWithProperty:(NSString *)property {
+- (UITableViewCell *)switchCellWithTitle:(NSString *)title tag:(CCSwitchTag)tag key:(NSString *)key tableView:(UITableView *)tableView {
+    UITableViewCell *cell = [self inlineCellInTableView:tableView];
+    cell.textLabel.text = title;
+    UISwitch *toggle = [[UISwitch alloc] init];
+    toggle.tag = tag;
+    toggle.onTintColor = ThemeManager.shared.accentColor;
+    [toggle setOn:[ControlJoystick boolForProperties:self.targetButton.properties key:key fallback:NO] animated:NO];
+    [toggle addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = toggle;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+
+- (UITableViewCell *)keyCellWithTitle:(NSString *)title code:(int)code tableView:(UITableView *)tableView {
+    UITableViewCell *cell = [self inlineCellInTableView:tableView];
+    cell.textLabel.text = title;
+    cell.detailTextLabel.text = [ControlJoystick displayNameForKeycode:code];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+
+- (UITableViewCell *)joystickCellForRow:(CCJoystickRow)row tableView:(UITableView *)tableView {
+    NSMutableDictionary *properties = self.targetButton.properties;
+    switch (row) {
+        case CCJoystickRowMode: {
+            CCStackedCell *cell = [self stackedCellInTableView:tableView];
+            cell.titleLabel.text = localize(@"custom_controls.button_edit.joystick_mode", nil);
+            cell.valueLabel.text = nil;
+            UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[
+                localize(@"custom_controls.button_edit.joystick_mode.movement", nil),
+                localize(@"custom_controls.button_edit.joystick_mode.camera", nil)]];
+            control.tag = CCSegmentTagJoystickMode;
+            control.selectedSegmentIndex = [ControlJoystick isCameraMode:properties] ? 1 : 0;
+            [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
+            [self styleSegmentedControl:control];
+            [cell setControl:control];
+            return cell;
+        }
+        case CCJoystickRowDeadzone: {
+            CGFloat value = [ControlJoystick floatForProperties:properties key:@"deadzone" fallback:0.35] * 100.0;
+            return [self sliderCellWithTitle:localize(@"custom_controls.button_edit.joystick_deadzone", nil)
+                                         tag:CCSliderTagDeadzone
+                                    minValue:0.0
+                                    maxValue:95.0
+                                       value:value
+                                  valueLabel:[NSString stringWithFormat:@"%d%%", (int)round(value)]
+                                   tableView:tableView];
+        }
+        case CCJoystickRowSprintThreshold: {
+            CGFloat value = [ControlJoystick floatForProperties:properties key:@"sprintThreshold" fallback:0.8] * 100.0;
+            return [self sliderCellWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_threshold", nil)
+                                         tag:CCSliderTagSprintThreshold
+                                    minValue:0.0
+                                    maxValue:100.0
+                                       value:value
+                                  valueLabel:[NSString stringWithFormat:@"%d%%", (int)round(value)]
+                                   tableView:tableView];
+        }
+        case CCJoystickRowSprintKey: {
+            int code = [ControlJoystick keycodeForProperties:properties key:@"sprintKey" fallback:GLFW_KEY_LEFT_CONTROL];
+            return [self keyCellWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_key", nil)
+                                      code:code
+                                 tableView:tableView];
+        }
+        case CCJoystickRowForwardLock: {
+            return [self switchCellWithTitle:localize(@"custom_controls.button_edit.forward_lock", nil)
+                                         tag:CCSwitchTagForwardLock
+                                         key:@"forwardLock"
+                                   tableView:tableView];
+        }
+        case CCJoystickRowCameraSensitivity: {
+            CGFloat value = [ControlJoystick floatForProperties:properties key:@"cameraSensitivity" fallback:100.0];
+            return [self sliderCellWithTitle:localize(@"custom_controls.button_edit.joystick_camera_sensitivity", nil)
+                                         tag:CCSliderTagCameraSensitivity
+                                    minValue:1.0
+                                    maxValue:300.0
+                                       value:value
+                                  valueLabel:[NSString stringWithFormat:@"%d", (int)round(value)]
+                                   tableView:tableView];
+        }
+        case CCJoystickRowInvertY: {
+            return [self switchCellWithTitle:localize(@"custom_controls.button_edit.joystick_invert_y", nil)
+                                         tag:CCSwitchTagInvertY
+                                         key:@"invertY"
+                                   tableView:tableView];
+        }
+    }
+    return [self inlineCellInTableView:tableView];
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    CCMenuSection section = [self sectionIdForIndex:indexPath.section];
+    NSInteger row = indexPath.row;
+
+    switch (section) {
+        case CCMenuSectionGeneral: {
+            CCGeneralRow rowId = [[self rowsForSectionId:section][row] integerValue];
+            switch (rowId) {
+                case CCGeneralRowName:
+                    return [self nameCellInTableView:tableView];
+                case CCGeneralRowSize:
+                    return [self sizeCellInTableView:tableView];
+                case CCGeneralRowOrientation:
+                    return [self orientationCellInTableView:tableView];
+            }
+        }
+        case CCMenuSectionMapping:
+            return [self mappingCellForRow:row tableView:tableView];
+        case CCMenuSectionBehavior: {
+            CCBehaviorRow rowId = [[self rowsForSectionId:section][row] integerValue];
+            return [self behaviorCellForRow:rowId tableView:tableView];
+        }
+        case CCMenuSectionAppearance: {
+            CCAppearanceRow rowId = [[self rowsForSectionId:section][row] integerValue];
+            return [self appearanceCellForRow:rowId tableView:tableView];
+        }
+        case CCMenuSectionVisibility:
+            return [self visibilityCellInTableView:tableView];
+        case CCMenuSectionJoystick: {
+            CCJoystickRow rowId = [[self rowsForSectionId:section][row] integerValue];
+            return [self joystickCellForRow:rowId tableView:tableView];
+        }
+        case CCMenuSectionJoystickKeys: {
+            NSArray<NSString *> *titles = @[
+                localize(@"custom_controls.button_edit.joystick_key_up", nil),
+                localize(@"custom_controls.button_edit.joystick_key_down", nil),
+                localize(@"custom_controls.button_edit.joystick_key_left", nil),
+                localize(@"custom_controls.button_edit.joystick_key_right", nil)];
+            NSArray<NSString *> *keys = @[@"keyUp", @"keyDown", @"keyLeft", @"keyRight"];
+            int fallback = [self joystickFallbackKeycodeForProperty:keys[row]];
+            int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:keys[row] fallback:fallback];
+            return [self keyCellWithTitle:titles[row] code:code tableView:tableView];
+        }
+    }
+    return [self inlineCellInTableView:tableView];
+}
+
+#pragma mark - Table delegate
+
+- (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)indexPath {
+    CCMenuSection section = [self sectionIdForIndex:indexPath.section];
+    if (section == CCMenuSectionMapping || section == CCMenuSectionJoystickKeys) {
+        return YES;
+    }
+    if (section == CCMenuSectionJoystick) {
+        CCJoystickRow rowId = [[self rowsForSectionId:section][indexPath.row] integerValue];
+        if (rowId == CCJoystickRowSprintKey) {
+            return YES;
+        }
+    }
+    if (section == CCMenuSectionGeneral) {
+        CCGeneralRow rowId = [[self rowsForSectionId:section][indexPath.row] integerValue];
+        if (rowId == CCGeneralRowSize) {
+            return YES;
+        }
+    }
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    return [cell.accessoryView isKindOfClass:UISwitch.class] || [cell.accessoryView isKindOfClass:UITextField.class];
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    [self.view endEditing:YES];
+
+    CCMenuSection section = [self sectionIdForIndex:indexPath.section];
+    NSInteger row = indexPath.row;
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+
+    if (section == CCMenuSectionMapping) {
+        [HapticManager.shared play:HapticTypeSelection];
+        [self presentKeyPickerForMappingSlot:row sourceView:cell];
+        return;
+    }
+    if (section == CCMenuSectionJoystickKeys) {
+        NSArray<NSString *> *keys = @[@"keyUp", @"keyDown", @"keyLeft", @"keyRight"];
+        [HapticManager.shared play:HapticTypeSelection];
+        [self presentKeyPickerForProperty:keys[row] sourceView:cell];
+        return;
+    }
+    if (section == CCMenuSectionJoystick) {
+        CCJoystickRow rowId = [[self rowsForSectionId:section][row] integerValue];
+        if (rowId == CCJoystickRowSprintKey) {
+            [HapticManager.shared play:HapticTypeSelection];
+            [self presentKeyPickerForProperty:@"sprintKey" sourceView:cell];
+            return;
+        }
+    }
+    if (section == CCMenuSectionGeneral) {
+        CCGeneralRow rowId = [[self rowsForSectionId:section][row] integerValue];
+        if (rowId == CCGeneralRowSize) {
+            UITextField *field = [self firstTextFieldInView:cell.contentView];
+            [field becomeFirstResponder];
+            return;
+        }
+    }
+    if ([cell.accessoryView isKindOfClass:UISwitch.class]) {
+        UISwitch *toggle = (UISwitch *)cell.accessoryView;
+        [toggle setOn:!toggle.isOn animated:YES];
+        [self switchChanged:toggle];
+    } else if ([cell.accessoryView isKindOfClass:UITextField.class]) {
+        [cell.accessoryView becomeFirstResponder];
+    }
+}
+
+- (UITextField *)firstTextFieldInView:(UIView *)view {
+    if ([view isKindOfClass:UITextField.class]) {
+        return (UITextField *)view;
+    }
+    for (UIView *subview in view.subviews) {
+        UITextField *field = [self firstTextFieldInView:subview];
+        if (field) return field;
+    }
+    return nil;
+}
+
+#pragma mark - Actions
+
+- (void)textFieldEditingChanged:(UITextField *)sender {
+    switch (sender.tag) {
+        case CCTextFieldTagName:
+            self.targetButton.properties[@"name"] = sender.text ?: @"";
+            [self updateSubtitle];
+            break;
+        case CCTextFieldTagWidth:
+            self.targetButton.properties[@"width"] = @(sender.text.floatValue);
+            [self updateStrokeWidthSliderMax];
+            break;
+        case CCTextFieldTagHeight:
+            self.targetButton.properties[@"height"] = @(sender.text.floatValue);
+            [self updateStrokeWidthSliderMax];
+            break;
+        default:
+            return;
+    }
+    [self.targetButton update];
+}
+
+- (void)updateStrokeWidthSliderMax {
+    CGFloat maxValue = MAX([self.targetButton.properties[@"width"] doubleValue], [self.targetButton.properties[@"height"] doubleValue]) / 2.0;
+    maxValue = MAX(maxValue, 1.0);
+    for (UITableViewCell *cell in self.tableView.visibleCells) {
+        if (![cell isKindOfClass:CCStackedCell.class]) continue;
+        for (UIView *subview in cell.contentView.subviews) {
+            if ([subview isKindOfClass:UISlider.class] && subview.tag == CCSliderTagStrokeWidth) {
+                UISlider *slider = (UISlider *)subview;
+                slider.maximumValue = maxValue;
+                if (slider.value > maxValue) {
+                    slider.value = maxValue;
+                    self.targetButton.properties[@"strokeWidth"] = @((NSInteger)maxValue);
+                }
+            }
+        }
+    }
+}
+
+- (void)colorWellChanged:(UIColorWell *)sender {
+    UIColor *color = sender.selectedColor ?: UIColor.clearColor;
+    if (sender.tag == CCColorWellTagBackground) {
+        self.targetButton.properties[@"bgColor"] = @(convertUIColor2ARGB(color));
+    } else if (sender.tag == CCColorWellTagStroke) {
+        self.targetButton.properties[@"strokeColor"] = @(convertUIColor2ARGB(color));
+    }
+    [self.targetButton update];
+}
+
+- (void)sliderChanged:(UISlider *)sender {
+    CGFloat value = round(sender.value);
+    sender.value = value;
+    switch (sender.tag) {
+        case CCSliderTagStrokeWidth:
+            self.targetButton.properties[@"strokeWidth"] = @((NSInteger)value);
+            break;
+        case CCSliderTagCornerRadius:
+            self.targetButton.properties[@"cornerRadius"] = @((NSInteger)value);
+            break;
+        case CCSliderTagOpacity:
+            self.targetButton.properties[@"opacity"] = @(value / 100.0);
+            break;
+        case CCSliderTagDeadzone:
+            self.targetButton.properties[@"deadzone"] = @(value / 100.0);
+            break;
+        case CCSliderTagSprintThreshold:
+            self.targetButton.properties[@"sprintThreshold"] = @(value / 100.0);
+            break;
+        case CCSliderTagCameraSensitivity:
+            self.targetButton.properties[@"cameraSensitivity"] = @((NSInteger)value);
+            break;
+        default:
+            break;
+    }
+    [self updateValueLabelForSlider:sender];
+    [self.targetButton update];
+}
+
+- (void)updateValueLabelForSlider:(UISlider *)slider {
+    UIView *view = slider;
+    while (view && ![view isKindOfClass:CCStackedCell.class]) {
+        view = view.superview;
+    }
+    if (![view isKindOfClass:CCStackedCell.class]) return;
+    CCStackedCell *cell = (CCStackedCell *)view;
+    CGFloat value = round(slider.value);
+    switch (slider.tag) {
+        case CCSliderTagStrokeWidth:
+        case CCSliderTagCameraSensitivity:
+            cell.valueLabel.text = [NSString stringWithFormat:@"%d", (int)value];
+            break;
+        case CCSliderTagCornerRadius:
+        case CCSliderTagOpacity:
+        case CCSliderTagDeadzone:
+        case CCSliderTagSprintThreshold:
+            cell.valueLabel.text = [NSString stringWithFormat:@"%d%%", (int)value];
+            break;
+        default:
+            break;
+    }
+}
+
+- (void)switchChanged:(UISwitch *)sender {
+    NSString *key = nil;
+    switch (sender.tag) {
+        case CCSwitchTagToggleable:
+            key = @"isToggle";
+            break;
+        case CCSwitchTagMousePass:
+            key = @"passThruEnabled";
+            break;
+        case CCSwitchTagSwipeable:
+            key = @"isSwipeable";
+            break;
+        case CCSwitchTagForwardLock:
+            key = @"forwardLock";
+            break;
+        case CCSwitchTagInvertY:
+            key = @"invertY";
+            break;
+        default:
+            break;
+    }
+    if (key) {
+        self.targetButton.properties[key] = @(sender.isOn);
+        [self.targetButton update];
+    }
+}
+
+- (void)segmentChanged:(UISegmentedControl *)sender {
+    switch (sender.tag) {
+        case CCSegmentTagOrientation: {
+            if (![self isDrawer]) return;
+            NSInteger index = sender.selectedSegmentIndex;
+            if (index < 0 || index >= (NSInteger)self.orientationValues.count) return;
+            ControlDrawer *drawer = (ControlDrawer *)self.targetButton;
+            drawer.drawerData[@"orientation"] = self.orientationValues[index];
+            [drawer syncButtons];
+            break;
+        }
+        case CCSegmentTagVisibility: {
+            NSInteger index = sender.selectedSegmentIndex;
+            if (index < 0) return;
+            self.targetButton.properties[@"displayInGame"] = @(index != VISIBILITY_IN_MENU);
+            self.targetButton.properties[@"displayInMenu"] = @(index != VISIBILITY_IN_GAME);
+            [self.targetButton update];
+            break;
+        }
+        case CCSegmentTagJoystickMode: {
+            self.targetButton.properties[@"mode"] = sender.selectedSegmentIndex == 1 ? @"camera" : @"movement";
+            [self.targetButton update];
+            [self rebuildSections];
+            [self.tableView reloadData];
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+#pragma mark - Key picker
+
+- (void)presentKeyPickerForMappingSlot:(NSInteger)slot sourceView:(UIView *)sourceView {
+    self.activeMappingSlot = slot;
+    self.activeJoystickKeyProperty = nil;
+    int code = [[self targetKeycodes][slot] intValue];
+    [self presentKeyPickerWithCode:code sourceView:sourceView joystick:NO];
+}
+
+- (void)presentKeyPickerForProperty:(NSString *)property sourceView:(UIView *)sourceView {
+    self.activeMappingSlot = NSNotFound;
+    self.activeJoystickKeyProperty = property;
     int fallback = [self joystickFallbackKeycodeForProperty:property];
     int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:property fallback:fallback];
-
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    [button setTitle:[ControlJoystick displayNameForKeycode:code] forState:UIControlStateNormal];
-    button.accessibilityIdentifier = property;
-    button.backgroundColor = UIColor.tertiarySystemFillColor;
-    button.layer.cornerRadius = 6.0;
-    button.contentEdgeInsets = UIEdgeInsetsMake(4.0, 12.0, 4.0, 12.0);
-    [button addTarget:self action:@selector(joystickKeyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [button setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    [self.joystickKeyButtons addObject:button];
-    return button;
+    [self presentKeyPickerWithCode:code sourceView:sourceView joystick:YES];
 }
 
-- (void)buildJoystickSettingsWithWidth:(CGFloat)width {
-    self.joystickSectionTop = currentY;
-    self.joystickSectionWidth = width;
-    self.joystickKeyButtons = [NSMutableArray array];
-
-    NSMutableArray<NSString *> *keyTitles = [NSMutableArray array];
-    NSMutableArray<NSNumber *> *keyCodes = [NSMutableArray array];
-    for (NSUInteger i = 0; i < self.keyCodeMap.count && i < self.keyValueMap.count; i++) {
-        NSNumber *code = self.keyValueMap[i];
-        if (code.intValue < 0) continue;
-        [keyTitles addObject:self.keyCodeMap[i]];
-        [keyCodes addObject:code];
-    }
-    self.joystickKeyTitles = keyTitles;
-    self.joystickKeyCodes = keyCodes;
-
-    self.ctrlJoystickMode = [[UISegmentedControl alloc] initWithItems:@[
-        localize(@"custom_controls.button_edit.joystick_mode.movement", nil),
-        localize(@"custom_controls.button_edit.joystick_mode.camera", nil)]];
-    self.ctrlJoystickMode.selectedSegmentIndex = [ControlJoystick isCameraMode:self.targetButton.properties] ? 1 : 0;
-    [self.ctrlJoystickMode addTarget:self action:@selector(joystickModeChanged:) forControlEvents:UIControlEventValueChanged];
-
-    NSMutableDictionary *properties = self.targetButton.properties;
-
-    NSMutableArray<UIView *> *movementRows = [NSMutableArray array];
-    self.sliderDeadzone = [self joystickSliderWithMax:95.0
-        value:[ControlJoystick floatForProperties:properties key:@"deadzone" fallback:0.35] * 100.0
-        tag:TAG_SLIDER_DEADZONE];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_deadzone", nil) control:self.sliderDeadzone]];
-
-    self.sliderSprintThreshold = [self joystickSliderWithMax:100.0
-        value:[ControlJoystick floatForProperties:properties key:@"sprintThreshold" fallback:0.8] * 100.0
-        tag:TAG_SLIDER_SPRINT_THRESHOLD];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_threshold", nil) control:self.sliderSprintThreshold]];
-
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_key", nil)
-        control:[self joystickKeyButtonWithProperty:@"sprintKey"]]];
-
-    [movementRows addObject:[self joystickHeaderLabel:localize(@"custom_controls.button_edit.joystick_direction_keys", nil)]];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_up", nil)
-        control:[self joystickKeyButtonWithProperty:@"keyUp"]]];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_down", nil)
-        control:[self joystickKeyButtonWithProperty:@"keyDown"]]];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_left", nil)
-        control:[self joystickKeyButtonWithProperty:@"keyLeft"]]];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_right", nil)
-        control:[self joystickKeyButtonWithProperty:@"keyRight"]]];
-
-    self.switchFwdLock = [[UISwitch alloc] init];
-    [self.switchFwdLock setOn:[properties[@"forwardLock"] boolValue] animated:NO];
-    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.forward_lock", nil) control:self.switchFwdLock]];
-
-    self.joystickMovementStack = [[UIStackView alloc] initWithArrangedSubviews:movementRows];
-    self.joystickMovementStack.axis = UILayoutConstraintAxisVertical;
-    self.joystickMovementStack.spacing = 10.0;
-
-    NSMutableArray<UIView *> *cameraRows = [NSMutableArray array];
-    self.sliderCameraSensitivity = [self joystickSliderWithMax:300.0
-        value:[ControlJoystick floatForProperties:properties key:@"cameraSensitivity" fallback:100.0]
-        tag:TAG_SLIDER_CAMERA_SENSITIVITY];
-    self.sliderCameraSensitivity.minimumValue = 1.0;
-    [cameraRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_camera_sensitivity", nil) control:self.sliderCameraSensitivity]];
-
-    self.switchInvertY = [[UISwitch alloc] init];
-    [self.switchInvertY setOn:[ControlJoystick boolForProperties:properties key:@"invertY" fallback:NO] animated:NO];
-    [cameraRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_invert_y", nil) control:self.switchInvertY]];
-
-    self.joystickCameraStack = [[UIStackView alloc] initWithArrangedSubviews:cameraRows];
-    self.joystickCameraStack.axis = UILayoutConstraintAxisVertical;
-    self.joystickCameraStack.spacing = 10.0;
-
-    self.joystickSectionStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_mode", nil) control:self.ctrlJoystickMode],
-        self.joystickMovementStack,
-        self.joystickCameraStack,
-    ]];
-    self.joystickSectionStack.axis = UILayoutConstraintAxisVertical;
-    self.joystickSectionStack.spacing = 10.0;
-
-    [self.scrollView addSubview:self.joystickSectionStack];
-    [self updateJoystickSectionLayout];
-    currentY = CGRectGetMaxY(self.joystickSectionStack.frame) + 10.0;
-}
-
-- (void)updateJoystickSectionLayout {
-    BOOL cameraMode = [ControlJoystick isCameraMode:self.targetButton.properties];
-    self.joystickMovementStack.hidden = cameraMode;
-    self.joystickCameraStack.hidden = !cameraMode;
-
-    CGSize fittingSize = [self.joystickSectionStack systemLayoutSizeFittingSize:CGSizeMake(self.joystickSectionWidth, 0)
-        withHorizontalFittingPriority:UILayoutPriorityRequired
-        verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-    self.joystickSectionStack.frame = CGRectMake(0, self.joystickSectionTop, self.joystickSectionWidth, fittingSize.height);
-    self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width, self.joystickSectionTop + fittingSize.height + 10.0);
-}
-
-- (void)joystickModeChanged:(UISegmentedControl *)sender {
-    self.targetButton.properties[@"mode"] = sender.selectedSegmentIndex == 1 ? @"camera" : @"movement";
-    [self updateJoystickSectionLayout];
-}
-
-- (void)joystickKeyButtonTapped:(UIButton *)sender {
-    self.activeJoystickKeyProperty = sender.accessibilityIdentifier;
-    int fallback = [self joystickFallbackKeycodeForProperty:self.activeJoystickKeyProperty];
-    int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:self.activeJoystickKeyProperty fallback:fallback];
-
+- (void)presentKeyPickerWithCode:(int)code sourceView:(UIView *)sourceView joystick:(BOOL)joystick {
     CCKeyPickerViewController *picker = [[CCKeyPickerViewController alloc] init];
     picker.delegate = self;
-    picker.keyTitles = self.joystickKeyTitles;
-    picker.keyCodes = self.joystickKeyCodes;
+    picker.keyTitles = joystick ? self.joystickKeyTitles : self.keyCodeMap;
+    picker.keyCodes = joystick ? self.joystickKeyCodes : self.keyValueMap;
     picker.selectedCode = code;
     picker.modalPresentationStyle = UIModalPresentationPopover;
-    picker.preferredContentSize = CGSizeMake(320.0, 300.0);
+    picker.preferredContentSize = CGSizeMake(340.0, 340.0);
 
     UIPopoverPresentationController *popover = picker.popoverPresentationController;
-    popover.sourceView = sender;
-    popover.sourceRect = sender.bounds;
+    popover.sourceView = sourceView ?: self.view;
+    popover.sourceRect = sourceView ? sourceView.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1.0, 1.0);
     popover.permittedArrowDirections = UIPopoverArrowDirectionAny;
     [self presentViewController:picker animated:YES completion:nil];
 }
 
 - (void)keyPicker:(CCKeyPickerViewController *)picker didPickCode:(int)code {
-    if (self.activeJoystickKeyProperty.length == 0) return;
-    self.targetButton.properties[self.activeJoystickKeyProperty] = @(code);
-
-    for (UIButton *button in self.joystickKeyButtons) {
-        if ([button.accessibilityIdentifier isEqualToString:self.activeJoystickKeyProperty]) {
-            [button setTitle:[ControlJoystick displayNameForKeycode:code] forState:UIControlStateNormal];
+    if (self.activeJoystickKeyProperty.length > 0) {
+        self.targetButton.properties[self.activeJoystickKeyProperty] = @(code);
+        [self.targetButton update];
+    } else if (self.activeMappingSlot != NSNotFound) {
+        NSMutableArray *keycodes = [self targetKeycodes];
+        if (self.activeMappingSlot < (NSInteger)keycodes.count) {
+            keycodes[self.activeMappingSlot] = @(code);
         }
     }
-    [self.targetButton update];
+    self.activeJoystickKeyProperty = nil;
+    self.activeMappingSlot = NSNotFound;
+    [self.tableView reloadData];
 }
 
-#pragma mark - Gesture callback
-- (void)dragViewController:(UIPanGestureRecognizer *)sender {
-    static CGPoint lastPoint;
-    CGPoint point = [sender translationInView:self.view];
-    if (sender.state != UIGestureRecognizerStateBegan) {
-        CGRect rect = self.view.subviews[0].frame;
-        rect.origin.x = clamp(rect.origin.x - lastPoint.x + point.x, -self.view.frame.size.width/2, self.view.frame.size.width - sender.view.frame.size.width/2);
-        rect.origin.y = clamp(rect.origin.y - lastPoint.y + point.y, 0, self.view.frame.size.height - sender.view.frame.size.height);
-        self.view.subviews[0].frame = rect;
-    }
-    lastPoint = point;
-}
+#pragma mark - Finish / cancel
 
-#pragma mark - Color picker functions
-
-- (void)colorWellChanged {
-    self.targetButton.properties[@"bgColor"] = @(convertUIColor2ARGB(self.colorWellBackground.selectedColor));
-    self.targetButton.properties[@"strokeColor"] = @(convertUIColor2ARGB(self.colorWellStroke.selectedColor));
-    [self.targetButton update];
-}
-
- - (void)textFieldEditingChanged {
-    self.targetButton.properties[@"name"] = self.editName.text;
-    self.targetButton.properties[@"width"]  = @([self.editSizeWidth.text floatValue]);
-    self.targetButton.properties[@"height"] = @([self.editSizeHeight.text floatValue]);
-    [self.targetButton update];
-}
-
-#pragma mark - Control editor
 - (void)actionEditCancel {
-    // The properties dictionary is the one stored in the layout, so its
-    // content is restored in place instead of replacing the dictionary.
+    [self.view endEditing:YES];
+    [HapticManager.shared play:HapticTypeLight];
     NSMutableDictionary *properties = self.targetButton.properties;
     if (self.oldProperties && properties) {
         [properties removeAllObjects];
-        for (NSString *key in self.oldProperties) {
-            properties[key] = self.oldProperties[key];
-        }
+        [properties addEntriesFromDictionary:self.oldProperties];
+    }
+    if ([self isDrawer] && self.oldOrientation != nil) {
+        ControlDrawer *drawer = (ControlDrawer *)self.targetButton;
+        drawer.drawerData[@"orientation"] = self.oldOrientation;
+        [drawer syncButtons];
     }
     [self.targetButton update];
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)actionEditFinish {
-    if (self.switchFwdLock) {
-        self.targetButton.properties[@"forwardLock"] = @(self.switchFwdLock.isOn);
-    }
-    if (self.switchInvertY) {
-        self.targetButton.properties[@"invertY"] = @(self.switchInvertY.isOn);
-    }
-    self.targetButton.properties[@"isToggle"] = @(self.switchToggleable.isOn);
-    self.targetButton.properties[@"passThruEnabled"] = @(self.switchMousePass.isOn);
-    self.targetButton.properties[@"isSwipeable"] = @(self.switchSwipeable.isOn);
+    [self.view endEditing:YES];
+    [HapticManager.shared play:HapticTypeLight];
 
     NSMutableDictionary *newProperties = self.targetButton.properties.mutableCopy;
-
-    for (NSString *key in self.oldProperties) {
-        if ([self.oldProperties[key] isEqual:newProperties[key]]) {
-            [newProperties removeObjectForKey:key];
+    NSArray *newKeycodes = newProperties[@"keycodes"];
+    if ([newKeycodes isKindOfClass:NSArray.class]) {
+        newProperties[@"keycodes"] = [newKeycodes copy];
+    }
+    if (self.oldProperties) {
+        for (NSString *key in self.oldProperties) {
+            if ([self.oldProperties[key] isEqual:newProperties[key]]) {
+                [newProperties removeObjectForKey:key];
+            }
         }
     }
 
-    [(CustomControlsViewController *)self.presentingViewController
-        doUpdateButton:self.targetButton from:self.oldProperties to:newProperties];
+    if ([self.presentingViewController respondsToSelector:@selector(doUpdateButton:from:to:)]) {
+        [(CustomControlsViewController *)self.presentingViewController
+            doUpdateButton:self.targetButton from:self.oldProperties to:newProperties];
+    }
     self.oldProperties = nil;
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
-- (void)orientationValueChanged:(UISegmentedControl *)sender {
-    ((ControlDrawer *)self.targetButton).drawerData[@"orientation"] =
-        self.arrOrientation[sender.selectedSegmentIndex];
-    [(ControlDrawer *)self.targetButton syncButtons];
+#pragma mark - Text field delegate
+
+- (void)textFieldDidBeginEditing:(UITextField *)textField {
+    self.activeTextField = textField;
+    [self scrollActiveFieldVisible];
 }
 
-- (void)sliderValueChanged:(DBNumberedSlider *)sender {
-    if (sender.tag == TAG_SLIDER_STROKEWIDTH) {
-        self.colorWellStroke.enabled = sender.value != 0;
-        self.targetButton.properties[@"strokeWidth"] = @((NSInteger) self.sliderStrokeWidth.value);
-    } else if (sender.tag == TAG_SLIDER_DEADZONE) {
-        [sender setValue:(NSInteger)sender.value animated:NO];
-        self.targetButton.properties[@"deadzone"] = @(sender.value / 100.0);
-    } else if (sender.tag == TAG_SLIDER_SPRINT_THRESHOLD) {
-        [sender setValue:(NSInteger)sender.value animated:NO];
-        self.targetButton.properties[@"sprintThreshold"] = @(sender.value / 100.0);
-    } else if (sender.tag == TAG_SLIDER_CAMERA_SENSITIVITY) {
-        [sender setValue:(NSInteger)sender.value animated:NO];
-        self.targetButton.properties[@"cameraSensitivity"] = @((NSInteger)sender.value);
-    } else {
-        [sender setValue:(NSInteger)sender.value animated:NO];
-        self.targetButton.properties[@"cornerRadius"] = @((NSInteger) self.sliderCornerRadius.value);
-        self.targetButton.properties[@"opacity"] = @(self.sliderOpacity.value / 100.0);
+- (void)textFieldDidEndEditing:(UITextField *)textField {
+    self.activeTextField = nil;
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+
+- (void)scrollActiveFieldVisible {
+    UITextField *field = self.activeTextField;
+    if (field == nil) return;
+    UIView *view = field;
+    while (view && ![view isKindOfClass:UITableViewCell.class]) {
+        view = view.superview;
     }
-    [self.targetButton update];
-}
-
-- (void)visibilityValueChanged:(UISegmentedControl *)sender {
-    self.targetButton.properties[@"displayInGame"] = [NSNumber numberWithBool:sender.selectedSegmentIndex != VISIBILITY_IN_MENU];
-    self.targetButton.properties[@"displayInMenu"] = [NSNumber numberWithBool:sender.selectedSegmentIndex != VISIBILITY_IN_GAME];
-}
-
-#pragma mark - UIPickerView stuff
-- (UIView *)pickerView:(UIPickerView *)pickerView viewForRow:(NSInteger)row forComponent:(NSInteger)component reusingView:(UIView *)view
-{
-    UILabel *label = (UILabel *)view;
-    if (label == nil) {
-        label = [UILabel new];
-        label.adjustsFontSizeToFitWidth = YES;
-        label.minimumScaleFactor = 0.5;
-        label.textAlignment = NSTextAlignmentCenter;
+    if (![view isKindOfClass:UITableViewCell.class]) return;
+    NSIndexPath *indexPath = [self.tableView indexPathForCell:(UITableViewCell *)view];
+    if (indexPath) {
+        [self.tableView scrollToRowAtIndexPath:indexPath atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
     }
-    label.text = [self pickerView:pickerView titleForRow:row forComponent:component];
-
-    return label;
 }
 
-- (void)pickerView:(UIPickerView *)pickerView didSelectRow:(NSInteger)row inComponent:(NSInteger)component {
-    NSMutableArray *keycodes = [self targetKeycodes];
-    NSMutableArray *names = [NSMutableArray array];
-    for (int i = 0; i < 4; i++) {
-        NSInteger selectedRow = [self.pickerMapping selectedRowInComponent:i];
-        if (selectedRow < 0 || selectedRow >= (NSInteger)self.keyValueMap.count) {
-            [names addObject:@""];
-            continue;
-        }
-        [names addObject:self.keyCodeMap[selectedRow]];
-        keycodes[i] = self.keyValueMap[selectedRow];
-    }
+#pragma mark - Keyboard
 
-    self.editMapping.text = [NSString stringWithFormat:@"1: %@\n2: %@\n3: %@\n4: %@",
-        names[0],
-        names[1],
-        names[2],
-        names[3]
-    ];
+- (void)keyboardWillChangeFrame:(NSNotification *)notification {
+    CGRect keyboardFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGRect keyboardFrameInView = [self.view convertRect:keyboardFrame fromView:nil];
+    CGFloat overlap = MAX(0.0, CGRectGetMaxY(self.cardView.frame) - CGRectGetMinY(keyboardFrameInView));
+    NSTimeInterval duration = [notification.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationCurve curve = [notification.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue];
+
+    [UIView animateWithDuration:duration delay:0 options:(UIViewAnimationOptions)(curve << 16) animations:^{
+        self.tableView.contentInset = UIEdgeInsetsMake(0, 0, overlap + 12.0, 0);
+        self.tableView.scrollIndicatorInsets = UIEdgeInsetsMake(0, 0, overlap, 0);
+    } completion:^(BOOL finished) {
+        [self scrollActiveFieldVisible];
+    }];
 }
 
-- (NSInteger)numberOfComponentsInPickerView:(UIPickerView *)thePickerView {
-    return 4;
-}
-
-- (NSInteger)pickerView:(UIPickerView *)pickerView numberOfRowsInComponent:(NSInteger)component {
-    return self.keyCodeMap.count;
-}
-
-- (NSString *)pickerView:(UIPickerView *)pickerView titleForRow:(NSInteger)row forComponent:(NSInteger)component {
-    return self.keyCodeMap[row];
-}
-
-- (void)closeTextField {
-    [self.editMapping endEditing:YES];
+- (void)keyboardWillHide:(NSNotification *)notification {
+    NSTimeInterval duration = [notification.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    UIViewAnimationCurve curve = [notification.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue];
+    [UIView animateWithDuration:duration delay:0 options:(UIViewAnimationOptions)(curve << 16) animations:^{
+        self.tableView.contentInset = UIEdgeInsetsZero;
+        self.tableView.scrollIndicatorInsets = UIEdgeInsetsZero;
+    } completion:nil];
 }
 
 @end

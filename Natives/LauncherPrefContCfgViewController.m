@@ -9,6 +9,9 @@
 #import "LauncherPreferences.h"
 #import "LauncherPrefContCfgViewController.h"
 #import "PickTextField.h"
+#import "AmethystBlurView.h"
+#import "ThemeManager.h"
+#import "HapticManager.h"
 #import "ios_uikit_bridge.h"
 #import "utils.h"
 
@@ -45,6 +48,21 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     self.tableView.sectionFooterHeight = 50;
+    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    self.tableView.rowHeight = 52;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 16, 0, 16);
+    self.view.backgroundColor = ThemeManager.shared.contentBackgroundColor;
+    AmethystBlurView *backgroundBlur = [[AmethystBlurView alloc] initWithFrame:self.tableView.bounds];
+    backgroundBlur.translatesAutoresizingMaskIntoConstraints = YES;
+    backgroundBlur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.tableView.backgroundView = backgroundBlur;
+    [self applyTheme];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(themeDidChange)
+                                                 name:ThemeDidChangeNotification
+                                               object:nil];
     
     [self loadGamepadConfigurationFile];
     self.prefControllerTypes = @[@{@"name": @"xbox"}, @{@"name": @"playstation"}];
@@ -59,17 +77,67 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
     self.editPickMapping = [[UIPickerView alloc] init];
     self.editPickMapping.delegate = self;
     self.editPickMapping.dataSource = self;
+    self.editPickMapping.backgroundColor = ThemeManager.shared.cardBackgroundColor;
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)applyTheme {
+    ThemeManager *theme = ThemeManager.shared;
+    self.view.backgroundColor = theme.contentBackgroundColor;
+    self.view.tintColor = theme.accentColor;
+    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.separatorColor = theme.separatorColor;
+    self.editPickMapping.backgroundColor = theme.cardBackgroundColor;
+    self.editPickMapping.overrideUserInterfaceStyle = theme.interfaceStyle;
+    [self.tableView reloadData];
+}
+
+- (void)themeDidChange {
+    [self applyTheme];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableView reloadData];
 }
 
 - (void)loadGamepadConfigurationFile {
     NSString *gamepadPath = amethyst_control_path([NSString stringWithFormat:@"gamepads/%@", getPrefObject(@"control.default_gamepad_ctrl")]);
-    self.currentMappings = parseJSONFromFile(gamepadPath);
+    NSMutableDictionary *mappings = parseJSONFromFile(gamepadPath);
+    if (mappings[@"NSErrorObject"] != nil || ![mappings isKindOfClass:NSMutableDictionary.class]) {
+        mappings = [NSMutableDictionary dictionary];
+    }
+    self.currentMappings = mappings;
     self.currentFileName = [getPrefObject(@"control.default_gamepad_ctrl") stringByDeletingPathExtension];
-    NSPredicate *filterPredicate = [NSPredicate predicateWithBlock:^BOOL(id obj, NSDictionary *dict) {
-        return ![obj[@"name"] hasPrefix:@"mouse_"];
-    }];
-    [self.currentMappings[@"mGameMappingList"] filterUsingPredicate:filterPredicate];
-    [self.currentMappings[@"mMenuMappingList"] filterUsingPredicate:filterPredicate];
+
+    NSArray *gameList = self.currentMappings[@"mGameMappingList"];
+    if ([gameList isKindOfClass:NSArray.class]) {
+        NSMutableArray *filtered = [NSMutableArray arrayWithCapacity:gameList.count];
+        for (NSDictionary *item in gameList) {
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            if ([item[@"name"] hasPrefix:@"mouse_"]) continue;
+            [filtered addObject:item];
+        }
+        self.currentMappings[@"mGameMappingList"] = filtered;
+    } else {
+        self.currentMappings[@"mGameMappingList"] = [NSMutableArray array];
+    }
+
+    NSArray *menuList = self.currentMappings[@"mMenuMappingList"];
+    if ([menuList isKindOfClass:NSArray.class]) {
+        NSMutableArray *filtered = [NSMutableArray arrayWithCapacity:menuList.count];
+        for (NSDictionary *item in menuList) {
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            if ([item[@"name"] hasPrefix:@"mouse_"]) continue;
+            [filtered addObject:item];
+        }
+        self.currentMappings[@"mMenuMappingList"] = filtered;
+    } else {
+        self.currentMappings[@"mMenuMappingList"] = [NSMutableArray array];
+    }
 
     if (self.currentMappings[@"mKeyboardGameMappingList"] == nil) {
         self.currentMappings[@"mKeyboardGameMappingList"] = [self defaultKeyboardGameMappings];
@@ -85,8 +153,16 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
     }
 }
 
+- (NSMutableArray *)mutableMappingsFromList:(NSArray<NSDictionary *> *)list {
+    NSMutableArray *mappings = [NSMutableArray arrayWithCapacity:list.count];
+    for (NSDictionary *mapping in list) {
+        [mappings addObject:[mapping mutableCopy]];
+    }
+    return mappings;
+}
+
 - (NSMutableArray *)defaultKeyboardGameMappings {
-    return [NSMutableArray arrayWithArray:@[
+    return [self mutableMappingsFromList:@[
         @{@"name": @"key_w", @"keycode": @(GLFW_KEY_W)},
         @{@"name": @"key_a", @"keycode": @(GLFW_KEY_A)},
         @{@"name": @"key_s", @"keycode": @(GLFW_KEY_S)},
@@ -113,7 +189,7 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
 }
 
 - (NSMutableArray *)defaultKeyboardMenuMappings {
-    return [NSMutableArray arrayWithArray:@[
+    return [self mutableMappingsFromList:@[
         @{@"name": @"key_w", @"keycode": @(GLFW_KEY_DPAD_UP)},
         @{@"name": @"key_s", @"keycode": @(GLFW_KEY_DPAD_DOWN)},
         @{@"name": @"key_a", @"keycode": @(GLFW_KEY_DPAD_LEFT)},
@@ -126,7 +202,7 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
 }
 
 - (NSMutableArray *)defaultMouseGameMappings {
-    return [NSMutableArray arrayWithArray:@[
+    return [self mutableMappingsFromList:@[
         @{@"name": @"mouse_left", @"keycode": @(SPECIALBTN_MOUSEPRI)},
         @{@"name": @"mouse_right", @"keycode": @(SPECIALBTN_MOUSESEC)},
         @{@"name": @"mouse_middle", @"keycode": @(SPECIALBTN_MOUSEMID)},
@@ -136,16 +212,12 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
 }
 
 - (NSMutableArray *)defaultMouseMenuMappings {
-    return [NSMutableArray arrayWithArray:@[
+    return [self mutableMappingsFromList:@[
         @{@"name": @"mouse_left", @"keycode": @(SPECIALBTN_MOUSEPRI)},
         @{@"name": @"mouse_right", @"keycode": @(SPECIALBTN_MOUSESEC)},
         @{@"name": @"mouse_scroll_up", @"keycode": @(SPECIALBTN_SCROLLUP)},
         @{@"name": @"mouse_scroll_down", @"keycode": @(SPECIALBTN_SCROLLDOWN)},
     ]];
-}
-
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
 }
 
 #pragma mark External UITableView functions
@@ -176,6 +248,46 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
     }
 }
 
+- (BOOL)isMappingSection:(NSInteger)section {
+    return section == 1 || section == 2 || section == 4 || section == 5 || section == 6 || section == 7;
+}
+
+- (NSString *)controllerStyle {
+    NSString *type = getPrefObject(@"control.controller_type");
+    if ([type hasPrefix:@"ps"] || [type isEqualToString:@"playstation"]) {
+        return @"playstation";
+    }
+    return @"xbox";
+}
+
+- (PickTextField *)makePickFieldForCell:(UITableViewCell *)cell section:(NSInteger)section {
+    PickTextField *view = [[PickTextField alloc] initWithFrame:CGRectMake(0, 0, cell.bounds.size.width / 2.1, cell.bounds.size.height)];
+    [view addTarget:view action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
+    view.autocorrectionType = UITextAutocorrectionTypeNo;
+    view.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleLeftMargin;
+    view.delegate = self;
+    view.returnKeyType = UIReturnKeyDone;
+    view.tag = section;
+    view.textAlignment = NSTextAlignmentRight;
+    view.tintColor = UIColor.clearColor;
+    view.adjustsFontSizeToFitWidth = YES;
+    view.inputView = self.editPickMapping;
+    view.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightMedium];
+    [view setupDoneButtonWithTarget:self action:@selector(closeTextField:)];
+    return view;
+}
+
+- (void)styleCell:(UITableViewCell *)cell {
+    ThemeManager *theme = ThemeManager.shared;
+    cell.backgroundColor = theme.cardBackgroundColor;
+    cell.textLabel.font = [UIFont systemFontOfSize:15];
+    cell.textLabel.textColor = theme.primaryTextColor;
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:13];
+    cell.detailTextLabel.textColor = theme.accentColor;
+    cell.tintColor = theme.accentColor;
+}
+
 - (UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSMutableDictionary *item = [self prefContentForIndex:indexPath.section][indexPath.row];
     NSString *cellID = [NSString stringWithFormat:@"cellValue%ld", indexPath.section];
@@ -185,89 +297,43 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
         cell = [[UITableViewCell alloc] initWithStyle:cellStyle reuseIdentifier:cellID];
         cell.detailTextLabel.numberOfLines = 0;
         cell.detailTextLabel.lineBreakMode = NSLineBreakByWordWrapping;
-        cell.selectionStyle = UITableViewCellSelectionStyleGray;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
+    [self styleCell:cell];
 
     if(indexPath.section == 0) {
         cell.textLabel.text = localize(@"controller_configurator.title.current", nil);
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         cell.detailTextLabel.text = getPrefObject(@"control.default_gamepad_ctrl");
-    } else if(indexPath.section == 1 || indexPath.section == 2) {
+        cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
+    } else if([self isMappingSection:indexPath.section]) {
         NSNumber *keycode = (NSNumber *)item[@"keycode"];
-        cell.textLabel.text = localize(([NSString stringWithFormat:@"controller_configurator.%@.title.%@", getPrefObject(@"control.controller_type"), item[@"name"]]), nil);
+        if (indexPath.section == 1 || indexPath.section == 2) {
+            cell.textLabel.text = localize(([NSString stringWithFormat:@"controller_configurator.%@.title.%@", [self controllerStyle], item[@"name"]]), nil);
+        } else if (indexPath.section == 4 || indexPath.section == 5) {
+            cell.textLabel.text = localize(([NSString stringWithFormat:@"controller_configurator.keyboard.title.%@", item[@"name"]]), nil);
+        } else {
+            cell.textLabel.text = localize(([NSString stringWithFormat:@"controller_configurator.mouse.title.%@", item[@"name"]]), nil);
+        }
         PickTextField *view = (id)cell.accessoryView;
         if (view == nil) {
-            view = [[PickTextField alloc] initWithFrame:CGRectMake(0, 0, cell.bounds.size.width / 2.1, cell.bounds.size.height)];
-            [view addTarget:view action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
-            view.autocorrectionType = UITextAutocorrectionTypeNo;
-            view.autocapitalizationType = UITextAutocapitalizationTypeNone;
-            view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleLeftMargin;
-            view.delegate = self;
-            view.returnKeyType = UIReturnKeyDone;
-            view.tag = indexPath.section;
-            view.textAlignment = NSTextAlignmentRight;
-            view.tintColor = UIColor.clearColor;
-            view.adjustsFontSizeToFitWidth = YES;
-            view.inputView = self.editPickMapping;
-            [view setupDoneButtonWithTarget:self action:@selector(closeTextField:)];
+            view = [self makePickFieldForCell:cell section:indexPath.section];
             cell.accessoryView = view;
         }
-        view.text = self.keyCodeMap[[self.keyValueMap indexOfObject:keycode]];
-        objc_setAssociatedObject(view, @"gamepad_button", item[@"name"], OBJC_ASSOCIATION_ASSIGN);
-        objc_setAssociatedObject(view, @"item", item, OBJC_ASSOCIATION_ASSIGN);
+        view.textColor = ThemeManager.shared.accentColor;
+        view.keyboardAppearance = ThemeManager.shared.isDarkMode ? UIKeyboardAppearanceDark : UIKeyboardAppearanceLight;
+        NSUInteger keyIndex = [self.keyValueMap indexOfObject:keycode];
+        view.text = keyIndex == NSNotFound ? @"NONE" : self.keyCodeMap[keyIndex];
+        objc_setAssociatedObject(view, @"item", item, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     } else if(indexPath.section == 3) {
         cell.textLabel.text = localize([NSString stringWithFormat:@"controller_configurator.title.type.%@", item[@"name"]], nil);
-        if ([getPrefObject(@"control.controller_type") isEqualToString:item[@"name"]]) {
+        cell.detailTextLabel.text = nil;
+        if ([[self controllerStyle] isEqualToString:item[@"name"]]) {
             cell.accessoryType = UITableViewCellAccessoryCheckmark;
         } else {
             cell.accessoryType = UITableViewCellAccessoryNone;
         }
-    } else if(indexPath.section == 4 || indexPath.section == 5) {
-        NSNumber *keycode = (NSNumber *)item[@"keycode"];
-        cell.textLabel.text = localize(([NSString stringWithFormat:@"controller_configurator.keyboard.title.%@", item[@"name"]]), nil);
-        PickTextField *view = (id)cell.accessoryView;
-        if (view == nil) {
-            view = [[PickTextField alloc] initWithFrame:CGRectMake(0, 0, cell.bounds.size.width / 2.1, cell.bounds.size.height)];
-            [view addTarget:view action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
-            view.autocorrectionType = UITextAutocorrectionTypeNo;
-            view.autocapitalizationType = UITextAutocapitalizationTypeNone;
-            view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleLeftMargin;
-            view.delegate = self;
-            view.returnKeyType = UIReturnKeyDone;
-            view.tag = indexPath.section;
-            view.textAlignment = NSTextAlignmentRight;
-            view.tintColor = UIColor.clearColor;
-            view.adjustsFontSizeToFitWidth = YES;
-            view.inputView = self.editPickMapping;
-            [view setupDoneButtonWithTarget:self action:@selector(closeTextField:)];
-            cell.accessoryView = view;
-        }
-        view.text = self.keyCodeMap[[self.keyValueMap indexOfObject:keycode]];
-        objc_setAssociatedObject(view, @"gamepad_button", item[@"name"], OBJC_ASSOCIATION_ASSIGN);
-        objc_setAssociatedObject(view, @"item", item, OBJC_ASSOCIATION_ASSIGN);
-    } else if(indexPath.section == 6 || indexPath.section == 7) {
-        NSNumber *keycode = (NSNumber *)item[@"keycode"];
-        cell.textLabel.text = localize(([NSString stringWithFormat:@"controller_configurator.mouse.title.%@", item[@"name"]]), nil);
-        PickTextField *view = (id)cell.accessoryView;
-        if (view == nil) {
-            view = [[PickTextField alloc] initWithFrame:CGRectMake(0, 0, cell.bounds.size.width / 2.1, cell.bounds.size.height)];
-            [view addTarget:view action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
-            view.autocorrectionType = UITextAutocorrectionTypeNo;
-            view.autocapitalizationType = UITextAutocapitalizationTypeNone;
-            view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleLeftMargin;
-            view.delegate = self;
-            view.returnKeyType = UIReturnKeyDone;
-            view.tag = indexPath.section;
-            view.textAlignment = NSTextAlignmentRight;
-            view.tintColor = UIColor.clearColor;
-            view.adjustsFontSizeToFitWidth = YES;
-            view.inputView = self.editPickMapping;
-            [view setupDoneButtonWithTarget:self action:@selector(closeTextField:)];
-            cell.accessoryView = view;
-        }
-        view.text = self.keyCodeMap[[self.keyValueMap indexOfObject:keycode]];
-        objc_setAssociatedObject(view, @"gamepad_button", item[@"name"], OBJC_ASSOCIATION_ASSIGN);
-        objc_setAssociatedObject(view, @"item", item, OBJC_ASSOCIATION_ASSIGN);
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
     return cell;
 }
@@ -277,9 +343,28 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) {
+        return localize(@"controller_configurator.footer.hint", nil);
+    }
     NSString *key = [NSString stringWithFormat:@"controller_configurator.section.footer.%@", self.prefSections[section]];
     NSString *footer = localize(key, nil);
     return [footer isEqualToString:key] ? nil : footer;
+}
+
+- (void)tableView:(UITableView *)tableView willDisplayHeaderView:(UIView *)view forSection:(NSInteger)section {
+    if ([view isKindOfClass:[UITableViewHeaderFooterView class]]) {
+        UITableViewHeaderFooterView *header = (UITableViewHeaderFooterView *)view;
+        header.textLabel.textColor = ThemeManager.shared.secondaryTextColor;
+        header.textLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    }
+}
+
+- (void)tableView:(UITableView *)tableView willDisplayFooterView:(UIView *)view forSection:(NSInteger)section {
+    if ([view isKindOfClass:[UITableViewHeaderFooterView class]]) {
+        UITableViewHeaderFooterView *footer = (UITableViewHeaderFooterView *)view;
+        footer.textLabel.textColor = ThemeManager.shared.secondaryTextColor;
+        footer.textLabel.font = [UIFont systemFontOfSize:12];
+    }
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -288,13 +373,17 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
     NSDictionary *item = [self prefContentForIndex:indexPath.section][indexPath.row];
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
     if(indexPath.section == 0) {
+        [HapticManager.shared play:HapticTypeLight];
         [self actionMenuLoad];
     } else if(indexPath.section == 3) {
+        [HapticManager.shared play:HapticTypeLight];
         setPrefObject(@"control.controller_type", self.prefControllerTypes[indexPath.row][@"name"]);
         NSIndexSet *section = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, 3)];
         [self.tableView reloadSections:section withRowAnimation:UITableViewRowAnimationNone];
+    } else if ([self isMappingSection:indexPath.section]) {
+        PickTextField *field = (PickTextField *)cell.accessoryView;
+        [field becomeFirstResponder];
     }
-    // 1 and 2 handle themselves with picker views.
 }
 
 #pragma mark UITextField + UIPickerView
@@ -308,6 +397,7 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
         label.minimumScaleFactor = 0.5;
         label.textAlignment = NSTextAlignmentCenter;
     }
+    label.textColor = ThemeManager.shared.primaryTextColor;
     label.text = [self pickerView:pickerView titleForRow:row forComponent:component];
 
     return label;
@@ -332,16 +422,24 @@ typedef void(^CreateView)(UITableViewCell *, NSString *, NSDictionary *);
 - (void)textFieldDidBeginEditing:(UITextField *)textField
 {
     self.activeTextField = textField;
-    [self.editPickMapping selectRow:[self.keyCodeMap indexOfObject:textField.text] inComponent:0 animated:NO];
+    NSUInteger row = [self.keyCodeMap indexOfObject:textField.text];
+    if (row != NSNotFound) {
+        [self.editPickMapping selectRow:row inComponent:0 animated:NO];
+    }
 }
 - (void)textFieldDidEndEditing:(UITextField *)textField
 {
     UITableViewCell *cell = (UITableViewCell *)textField.superview;
     NSMutableDictionary *item = objc_getAssociatedObject(cell.accessoryView, @"item");
-    if(![textField.text hasPrefix:@"SPECIALBTN"]) {
-        item[@"keycode"] = self.keycodePlist[[@"GLFW_KEY_" stringByAppendingString:textField.text]];
+    NSString *text = textField.text ?: @"";
+    NSNumber *keycode;
+    if(![text hasPrefix:@"SPECIALBTN"]) {
+        keycode = self.keycodePlist[[@"GLFW_KEY_" stringByAppendingString:text]];
     } else {
-        item[@"keycode"] = self.keycodePlist[textField.text];
+        keycode = self.keycodePlist[text];
+    }
+    if (keycode != nil && item != nil) {
+        item[@"keycode"] = keycode;
     }
     self.activeTextField = nil;
 }

@@ -131,6 +131,18 @@
 "custom_controls.button_edit.joystick_key_right" = "Right";
 "custom_controls.button_edit.joystick_camera_sensitivity" = "Camera sensitivity (%)";
 "custom_controls.button_edit.joystick_invert_y" = "Invert Y";
+"custom_controls.settings.title" = "Edit control";
+"custom_controls.settings.type.button" = "Button";
+"custom_controls.settings.type.joystick" = "Joystick";
+"custom_controls.settings.type.drawer" = "Drawer";
+"custom_controls.section.general" = "General";
+"custom_controls.section.behavior" = "Behavior";
+"custom_controls.section.appearance" = "Appearance";
+"custom_controls.section.joystick" = "Joystick";
+"custom_controls.button_edit.width" = "Width";
+"custom_controls.button_edit.height" = "Height";
+"custom_controls.button_edit.slot_format" = "Key %d";
+"custom_controls.key_picker.title" = "Choose a key";
 
 "custom_controls.button_menu.add_subbutton" = "Add sub-button";
 "custom_controls.control_menu.discard_changes" = "Discard changes";
@@ -615,6 +627,7 @@
 "controller_configurator.mouse.title.mouse_middle" = "Middle click";
 "controller_configurator.mouse.title.mouse_scroll_up" = "Scroll up";
 "controller_configurator.mouse.title.mouse_scroll_down" = "Scroll down";
+"controller_configurator.footer.hint" = "Tap a binding to remap it. Changes are saved to the current configuration file.";
 "credits.title" = "Credits";
 "credits.author" = "Author";
 "credits.author_placeholder" = "Your name";

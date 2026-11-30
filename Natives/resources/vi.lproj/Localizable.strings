@@ -445,6 +445,7 @@
 "controller_configurator.mouse.title.mouse_middle" = "Chuột giữa";
 "controller_configurator.mouse.title.mouse_scroll_up" = "Lăn lên";
 "controller_configurator.mouse.title.mouse_scroll_down" = "Lăn xuống";
+"controller_configurator.footer.hint" = "Chạm vào một phím để đổi. Thay đổi được lưu vào tập tin cấu hình hiện tại.";
 "credits.title" = "Ghi công";
 "credits.author" = "Tác giả";
 "credits.author_placeholder" = "Tên của bạn";
@@ -1002,6 +1003,18 @@
 "custom_controls.button_edit.joystick_key_right" = "Phải";
 "custom_controls.button_edit.joystick_camera_sensitivity" = "Độ nhạy camera (%)";
 "custom_controls.button_edit.joystick_invert_y" = "Đảo trục Y";
+"custom_controls.settings.title" = "Chỉnh sửa nút";
+"custom_controls.settings.type.button" = "Nút";
+"custom_controls.settings.type.joystick" = "Cần điều khiển";
+"custom_controls.settings.type.drawer" = "Ngăn kéo";
+"custom_controls.section.general" = "Chung";
+"custom_controls.section.behavior" = "Hành vi";
+"custom_controls.section.appearance" = "Giao diện";
+"custom_controls.section.joystick" = "Cần điều khiển";
+"custom_controls.button_edit.width" = "Chiều rộng";
+"custom_controls.button_edit.height" = "Chiều cao";
+"custom_controls.button_edit.slot_format" = "Phím %d";
+"custom_controls.key_picker.title" = "Chọn phím";
 "custom_controls.control_menu.add_joystick" = "Thêm joystick";
 "java.error.missing_main_class" = "%@ thiếu thuộc tính main class. Nếu đây là mod, hãy cho vào thư mục “mods” của instance đang chọn.";
 "java.error.missing_runtime" = "%@ cần Java %d trở lên để chạy. Hãy cài đặt trước rồi chỉ định trong Manage Runtimes.";
