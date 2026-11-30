@@ -455,6 +455,7 @@ void UIKit_DestroyWindow(SDL_VideoDevice *_this, SDL_Window *window)
                  * that case, because it would contain an invalid pointer to the old
                  * SDL window. A host window must keep its own root view controller
                  * and visibility. */
+                const BOOL hostWindow = data.hostWindow;
                 if (data.hostWindow) {
                     data.viewcontroller.view.hidden = NO;
                 } else {
@@ -465,10 +466,13 @@ void UIKit_DestroyWindow(SDL_VideoDevice *_this, SDL_Window *window)
                 CFRelease(window->internal);
                 window->internal = NULL;
 
-                /* Local bridge: only the visible game window drives input;
-                 * destroying a hidden utility/test window must not clear the
-                 * host's live window id. */
-                if (!(window->flags & SDL_WINDOW_HIDDEN)) {
+                /* Local bridge: only the host game window drives input;
+                 * destroying a utility/test window must not clear the host's
+                 * live window metrics. The HIDDEN check alone is not enough:
+                 * a helper created hidden but shown once (SDL clears HIDDEN
+                 * on show) would otherwise wipe aasdl_winW/H mid-session and
+                 * the hotbar hit test would miss for the rest of the run. */
+                if (hostWindow && !(window->flags & SDL_WINDOW_HIDDEN)) {
                     UIKit_NoteWindow(NULL, 0, 0);
                 }
             }

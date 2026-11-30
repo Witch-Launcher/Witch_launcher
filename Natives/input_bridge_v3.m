@@ -573,6 +573,9 @@ const int hotbarKeys[9] = {
 };
 int guiScale = 1;
 
+/* Defined below with the options reader; used by the JNI grab-time refresh. */
+static int aasdl_calculateGuiScale(void);
+
 /* The SDL window size in points (the game is full screen, so this is also
  * the size of the view the game is rendered into). Declared here because the
  * GUI helpers below need it. */
@@ -610,49 +613,82 @@ static int aasdl_guiWidth(int framebufferWidth) {
  * look/primary gesture and the camera rotated instead of the slot changing.
  */
 int callback_SurfaceViewController_touchHotbar(CGFloat x, CGFloat y) {
-    if (isGrabbing == JNI_FALSE) {
-        return -1;
-    }
-
-    if (guiScale <= 0) return -1;
-    if (aasdl_winW <= 0 || aasdl_winH <= 0) return -1;
+    /* Throttled diagnostics: a hotbar touch that misses is the failure this
+     * hit test exists for, and without the inputs there is no way to tell a
+     * wrong guiScale from a wrong window size. One line per second at most,
+     * and only on misses, so normal play stays quiet. */
+    static double lastMissLog = 0;
 
     /* The framebuffer the game renders (and lays its HUD out) into. */
     int framebufferWidth = windowWidth > 0 ? windowWidth : (int)lroundf(physicalWidth * resolutionScale);
     int framebufferHeight = windowHeight > 0 ? windowHeight : (int)lroundf(physicalHeight * resolutionScale);
-    if (framebufferWidth <= 0 || framebufferHeight <= 0) return -1;
 
-    /* Match MC 26.3's Window.setGuiScale: guiScaled = ceil(fb / scale). Integer
-     * division truncates and shifts the whole bar left by up to 1 gui pixel
-     * (5 fb px at scale 5) when fb/scale is fractional, e.g. 2208/5 = 441.6.
-     * With the FidelityFX render scale active the game lays the HUD out for
-     * the (smaller) render target, so the same factor has to be used here. */
-    int guiWidth = aasdl_guiWidth(framebufferWidth);
-    int guiHeight = aasdl_guiWidth(framebufferHeight);
+    int slot = -1;
+    int guiWidth = 0, guiHeight = 0, barX = 0, barY = 0;
+    CGFloat guiX = 0, guiY = 0;
+    const char *why = NULL;
 
-    /* Touch position -> GUI units. */
-    CGFloat guiX = x * ((CGFloat)framebufferWidth / ((CGFloat)guiScale * (CGFloat)aasdl_winW));
-    CGFloat guiY = y * ((CGFloat)framebufferHeight / ((CGFloat)guiScale * (CGFloat)aasdl_winH));
+    if (isGrabbing == JNI_FALSE) {
+        why = "not-grabbing";
+    } else if (guiScale <= 0) {
+        why = "no-gui-scale";
+    } else if (aasdl_winW <= 0 || aasdl_winH <= 0) {
+        why = "no-window-size";
+    } else if (framebufferWidth <= 0 || framebufferHeight <= 0) {
+        why = "no-framebuffer";
+    } else {
+        /* Match MC 26.3's Window.setGuiScale: guiScaled = ceil(fb / scale).
+         * Integer division truncates and shifts the whole bar left by up to
+         * 1 gui pixel (5 fb px at scale 5) when fb/scale is fractional,
+         * e.g. 2208/5 = 441.6. */
+        guiWidth = aasdl_guiWidth(framebufferWidth);
+        guiHeight = aasdl_guiWidth(framebufferHeight);
 
-    /* Vanilla's integer GUI coordinates: the hotbar starts at guiWidth / 2 -
-     * 91 and sits on the bottom edge. */
-    int barX = guiWidth / 2 - 91;
-    int barY = guiHeight - 22;
-    if (guiY < barY) return -1;
-    if (guiX < barX || guiX >= barX + 182) return -1;
+        /* Touch position -> GUI units. */
+        guiX = x * ((CGFloat)framebufferWidth / ((CGFloat)guiScale * (CGFloat)aasdl_winW));
+        guiY = y * ((CGFloat)framebufferHeight / ((CGFloat)guiScale * (CGFloat)aasdl_winH));
 
-    /* The vanilla hotbar is 182x22 logical pixels with nine 20px slots and a
-     * 1px border. Mapping 182/9 shifts the right-hand slots; use the real
-     * 20px pitch and clamp the border pixels. */
-    int index = (int)floorf((guiX - barX - 1) / 20.0f);
-    if (index < 0) index = 0;
-    if (index > 8) index = 8;
-    int slot = hotbarKeys[index];
+        /* Vanilla's integer GUI coordinates: the hotbar starts at
+         * guiWidth / 2 - 91 and sits on the bottom edge. */
+        barX = guiWidth / 2 - 91;
+        barY = guiHeight - 22;
+        if (guiY < barY) {
+            why = "above";
+        } else if (guiX < barX || guiX >= barX + 182) {
+            why = "x-outside";
+        } else {
+            /* The vanilla hotbar is 182x22 logical pixels with nine 20px
+             * slots and a 1px border. Mapping 182/9 shifts the right-hand
+             * slots; use the real 20px pitch and clamp the border pixels. */
+            int index = (int)floorf((guiX - barX - 1) / 20.0f);
+            if (index < 0) index = 0;
+            if (index > 8) index = 8;
+            slot = hotbarKeys[index];
+        }
+    }
+
+    if (why) {
+        double now = CACurrentMediaTime();
+        if (now - lastMissLog >= 1.0) {
+            lastMissLog = now;
+            NSLog(@"[Hotbar] miss(%s) x=%.1f y=%.1f win=%dx%d fb=%dx%d guiScale=%d gui=(%.1f,%.1f) bar=(%d,%d)+182x22 grabbing=%d",
+                  why, x, y, aasdl_winW, aasdl_winH, framebufferWidth, framebufferHeight,
+                  guiScale, guiX, guiY, barX, barY, isGrabbing);
+        }
+    }
     return slot;
 }
 
 JNIEXPORT void JNICALL Java_net_kdt_pojavlaunch_uikit_UIKit_updateMCGuiScale(JNIEnv* env, jclass clazz, jint scale) {
-    guiScale = scale;
+    /* The Java caller derives this from the launch-time glfw.windowSize
+     * property and does not apply the forceUnicodeFont bump, so its value is
+     * stale after a resolution change and wrong with the unicode font. The
+     * native side has the live framebuffer size and reads options.txt, so
+     * recompute there (on the main thread, where the hit test reads it). */
+    (void) scale;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        guiScale = aasdl_calculateGuiScale();
+    });
 }
 
 JNIEXPORT jstring JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(JNIEnv* env, jclass clazz, jint action, jstring copySrc) {
@@ -805,23 +841,36 @@ static uint32_t aasdl_buttons;
  * mutates it concurrently. */
 static uint32_t aasdl_winID;
 
-static int aasdl_guiScaleFromOptions(void) {
+/* Options that decide the game's GUI scale. The launcher has to reproduce
+ * Window.calculateScale() exactly: the hotbar hit test lays the bar out in
+ * the same GUI units the game uses, so one step of difference shifts it by
+ * half a screen. */
+typedef struct {
+    int requested;      /* guiScale option (0 = automatic) */
+    BOOL forceUnicode;  /* forceUnicodeFont option (bumps odd scales) */
+    BOOL valid;         /* options.txt was readable */
+} AASDLOptionsGui;
+
+static AASDLOptionsGui aasdl_readOptionsGui(void) {
+    AASDLOptionsGui result = { 0, NO, NO };
     const char *gameDir = getenv("POJAV_GAME_DIR_PROFILE");
     if (!gameDir || !*gameDir) gameDir = getenv("POJAV_GAME_DIR");
-    if (!gameDir || !*gameDir) return 0;
+    if (!gameDir || !*gameDir) return result;
     NSString *path = [@(gameDir) stringByAppendingPathComponent:@"options.txt"];
     NSString *contents = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    if (!contents) return 0;
+    if (!contents) return result;
+    result.valid = YES;
     for (NSString *line in [contents componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
         if ([line hasPrefix:@"guiScale:"]) {
-            return [line substringFromIndex:9].intValue;
+            result.requested = [line substringFromIndex:9].intValue;
+        } else if ([line hasPrefix:@"forceUnicodeFont:"]) {
+            result.forceUnicode = [line substringFromIndex:17].boolValue;
         }
     }
-    return 0;
+    return result;
 }
 
-static int aasdl_calculateGuiScale(void) {
-    int requested = aasdl_guiScaleFromOptions();
+static int aasdl_guiScaleForOptions(AASDLOptionsGui options) {
     /* windowWidth/Height are the game framebuffer dimensions. aasdl_winW/H
      * are SDL window points (736x414 on an iPhone 8 Plus) and produce a bogus
      * scale of 1; use the physical surface size while the game is still
@@ -830,11 +879,20 @@ static int aasdl_calculateGuiScale(void) {
     int h = windowHeight > 0 ? windowHeight : (int)lroundf(physicalHeight * resolutionScale);
     if (w <= 0 || h <= 0) return guiScale > 0 ? guiScale : 1;
     int scale = 1;
-    while (scale != requested && scale < w && scale < h &&
+    while (scale != options.requested && scale < w && scale < h &&
            w / (scale + 1) >= 320 && h / (scale + 1) >= 240) {
         scale++;
     }
+    /* Vanilla Window.calculateScale(): an odd scale with the unicode font
+     * forced is bumped to the next even one, and the option caps at 12. */
+    if (options.forceUnicode && (scale % 2) != 0) scale++;
+    if (scale < 1) scale = 1;
+    if (scale > 12) scale = 12;
     return scale;
+}
+
+static int aasdl_calculateGuiScale(void) {
+    return aasdl_guiScaleForOptions(aasdl_readOptionsGui());
 }
 
 // SDL3 cursor hook: track cursor shape from SDL_CreateSystemCursor
@@ -1072,6 +1130,11 @@ static void aasdl_perfProbeMaybeStart(void) {
 }
 
 void AASDL_NoteWindow(uint32_t windowID, int w, int h) {
+    /* A live window never has a zero-sized view; a 0x0 layout report is a
+     * transient state (view not attached/laid out yet) and must not wipe the
+     * metrics the hotbar hit test needs. windowID == 0 is the real "window
+     * gone" signal and still clears below. */
+    if (windowID != 0 && (w <= 0 || h <= 0)) return;
     uint32_t previousWindowID = aasdl_winID;
     BOOL wasUp = aasdl_winID != 0;
     BOOL isUp = windowID != 0;
@@ -1104,6 +1167,27 @@ void AASDL_NoteWindow(uint32_t windowID, int w, int h) {
     NSLog(@"[SDLInject] SDL window metrics: sdl=%dx%d physical=%dx%d window=%dx%d guiScale=%d res=%.2f",
           aasdl_winW, aasdl_winH, physicalWidth, physicalHeight, windowWidth, windowHeight,
           guiScale, resolutionScale);
+}
+
+/*
+ * Called by the launcher (SurfaceViewController.updateSavedResolution) with the
+ * game surface size in points, the coordinate space the touch gestures report.
+ *
+ * AASDL_NoteWindow only runs for SDL3 sessions (MC 26.x / RenderPearl). GLFW
+ * sessions never create an SDL window, so aasdl_winW/H stayed 0 and
+ * callback_SurfaceViewController_touchHotbar bailed out for every touch: the
+ * hotbar could not be tapped or dragged, and the touch fell through to the
+ * look gesture so dragging on the hotbar rotated the camera. Publishing the
+ * surface size here makes the hit test work for both backends.
+ */
+void AASDL_NoteViewSize(int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    int previousW = aasdl_winW, previousH = aasdl_winH;
+    aasdl_winW = w;
+    aasdl_winH = h;
+    if (w != previousW || h != previousH) {
+        NSLog(@"[Hotbar] view size=%dx%d previous=%dx%d", w, h, previousW, previousH);
+    }
 }
 
 /*
@@ -1160,6 +1244,17 @@ void AASDL_NoteGrab(bool grabbed) {
     isGrabbing = grabbed ? JNI_TRUE : JNI_FALSE;
     NSLog(@"[InputDiag] grab=%d winID=%u", grabbed, aasdl_winID);
     dispatch_async(dispatch_get_main_queue(), ^{
+        /* Returning to gameplay is exactly when the user may have just
+         * changed the GUI scale in the options: the launcher's copy is only
+         * refreshed on a window resize, so re-read it here like the GLFW
+         * path does when the cursor is disabled. Otherwise the hotbar hit
+         * test keeps using the old scale and misses the real bar. Only
+         * apply a successful read: a transient failure must not replace the
+         * game's explicit scale with the automatic one. */
+        if (grabbed) {
+            AASDLOptionsGui options = aasdl_readOptionsGui();
+            if (options.valid) guiScale = aasdl_guiScaleForOptions(options);
+        }
         SurfaceViewController *vc = ((SurfaceViewController *)UIWindow.mainWindow.rootViewController);
         [vc updateGrabState];
     });

@@ -692,6 +692,7 @@ static GameSurfaceView* pojavWindow;
     self.enableHoldGesture = getPrefBool(@"control.gesture_hold");
     self.enableDoubleTapOffhand = getPrefBool(@"control.doubletap_offhand");
     self.shouldTriggerHaptic = !getPrefBool(@"control.disable_haptics");
+    NSLog(@"[Hotbar] gestures=%d slideable=%d", self.enableHotbarGestures, self.slideableHotbar);
 
     self.scrollPanGesture.enabled = self.enableMouseGestures;
     self.doubleTapGesture.enabled = self.enableHotbarGestures;
@@ -865,6 +866,11 @@ static GameSurfaceView* pojavWindow;
     physicalHeight = roundf(self.surfaceView.frame.size.height * self.screenScale);
     windowWidth = roundf(physicalWidth * resolutionScale);
     windowHeight = roundf(physicalHeight * resolutionScale);
+    /* The hotbar hit test maps the touch points (surfaceView space) to the
+     * game's GUI units, so it needs the surface size in points. SDL3 sessions
+     * report it via AASDL_NoteWindow, GLFW sessions never do. */
+    AASDL_NoteViewSize((int)lroundf(self.surfaceView.frame.size.width),
+                       (int)lroundf(self.surfaceView.frame.size.height));
     lastSurfaceSize = self.surfaceView.superview.bounds.size;
     // Resolution should not be odd
     if ((windowWidth % 2) != 0) {
@@ -1213,6 +1219,7 @@ static GameSurfaceView* pojavWindow;
              * visibly slot 1) produced no key at all. */
             if (slot != -1 && (event == ACTION_DOWN || currentHotbarSlot != slot)) {
                 currentHotbarSlot = slot;
+                NSLog(@"[Hotbar] key slot=%d event=%d", slot, event);
                 CallbackBridge_nativeSendKey(slot, 0, 1, 0);
                 CallbackBridge_nativeSendKey(slot, 0, 0, 0);
                 return;
@@ -1388,6 +1395,7 @@ static GameSurfaceView* pojavWindow;
         } else if (!self.slideableHotbar) {
             /* Slideable hotbars already select on the initial ACTION_DOWN;
              * only the non-slideable path needs the tap recognizer. */
+            NSLog(@"[Hotbar] tap key slot=%d", currentHotbarSlot);
             CallbackBridge_nativeSendKey(currentHotbarSlot, 0, 1, 0);
             CallbackBridge_nativeSendKey(currentHotbarSlot, 0, 0, 0);
         }

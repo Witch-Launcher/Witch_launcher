@@ -216,12 +216,15 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
     SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, w, h);
 
     /* Local bridge: keep the host app's window size snapshot in sync.
-     * Hidden utility/test windows must not replace the live game window id. */
+     * Only the real game window may replace the live window metrics:
+     * utility/test windows are skipped even after a Show (which clears
+     * SDL_WINDOW_HIDDEN), matching UIKit_ShowWindow's guard. */
     static void (*noteWindow)(Uint32 windowID, int w, int h);
     if (!noteWindow) {
         noteWindow = (void (*)(Uint32, int, int))dlsym(RTLD_DEFAULT, "AASDL_NoteWindow");
     }
-    if (noteWindow && !(window->flags & SDL_WINDOW_HIDDEN)) {
+    if (noteWindow && !(window->flags & SDL_WINDOW_HIDDEN) &&
+        !(window->flags & (SDL_WINDOW_UTILITY | SDL_WINDOW_NOT_FOCUSABLE))) {
         noteWindow(window->id, w, h);
     }
 }

@@ -260,5 +260,6 @@ void CallbackBridge_nativeSetWindowFocused(BOOL focused, BOOL iconified);
 void CallbackBridge_sendKeycode(int keycode, jchar keychar, int scancode, int modifiers, BOOL isDown);
 void CallbackBridge_pauseGameIfNeed();
 void AASDL_NoteKey();
+void AASDL_NoteViewSize(int width, int height);
 double AASDL_LastGrabChangeAge();
 bool AASDL_HardwareKeySeenWithin(double seconds);
