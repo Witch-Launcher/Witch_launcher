@@ -118,6 +118,19 @@
 "custom_controls.button_edit.corner_radius" = "Corner radius (%)";
 "custom_controls.button_edit.opacity" = "Opacity (%)";
 "custom_controls.button_edit.visibility" = "Visibility";
+"custom_controls.button_edit.joystick_mode" = "Mode";
+"custom_controls.button_edit.joystick_mode.movement" = "Movement";
+"custom_controls.button_edit.joystick_mode.camera" = "Camera";
+"custom_controls.button_edit.joystick_deadzone" = "Deadzone (%)";
+"custom_controls.button_edit.joystick_sprint_threshold" = "Sprint threshold (%)";
+"custom_controls.button_edit.joystick_sprint_key" = "Sprint key";
+"custom_controls.button_edit.joystick_direction_keys" = "Direction keys";
+"custom_controls.button_edit.joystick_key_up" = "Up";
+"custom_controls.button_edit.joystick_key_down" = "Down";
+"custom_controls.button_edit.joystick_key_left" = "Left";
+"custom_controls.button_edit.joystick_key_right" = "Right";
+"custom_controls.button_edit.joystick_camera_sensitivity" = "Camera sensitivity (%)";
+"custom_controls.button_edit.joystick_invert_y" = "Invert Y";
 
 "custom_controls.button_menu.add_subbutton" = "Add sub-button";
 "custom_controls.control_menu.discard_changes" = "Discard changes";

@@ -1,7 +1,9 @@
 #import "ControlLayoutConverter.h"
+#import "ControlJoystick.h"
 #import "CustomControlsUtils.h"
 #import "../LauncherPreferences.h"
 #import "../utils.h"
+#include "../glfw_keycodes.h"
 
 @interface ControlLayoutConverter ()
 + (NSMutableDictionary *)internalButtonFromZalith:(NSDictionary *)payload styles:(NSDictionary *)styles screen:(CGSize)screen;
@@ -312,6 +314,25 @@ static CGFloat ResolveZalithSize(NSDictionary *size, NSString *dimension, CGSize
     joystick[@"strokeColor"] = @(0xFFFFFFFF);
     joystick[@"forwardLock"] = @([payload[@"canLock"] boolValue]);
     ApplyZalithVisibilityToFlags(payload[@"visibilityType"] ?: @"always", joystick);
+
+    NSDictionary *extras = [payload[@"amethystJoystick"] isKindOfClass:NSDictionary.class] ? payload[@"amethystJoystick"] : @{};
+
+    double deadzone = [ControlJoystick floatForProperties:extras key:@"deadzone" fallback:0.35];
+    if ([payload[@"deadZoneRatio"] isKindOfClass:NSNumber.class]) {
+        deadzone = [payload[@"deadZoneRatio"] doubleValue];
+        if (deadzone > 1.0) deadzone /= 100.0;
+    }
+    joystick[@"deadzone"] = @(MIN(MAX(deadzone, 0.0), 0.95));
+
+    joystick[@"mode"] = [ControlJoystick isCameraMode:extras] ? @"camera" : @"movement";
+    joystick[@"keyUp"] = @([ControlJoystick keycodeForProperties:extras key:@"keyUp" fallback:GLFW_KEY_W]);
+    joystick[@"keyDown"] = @([ControlJoystick keycodeForProperties:extras key:@"keyDown" fallback:GLFW_KEY_S]);
+    joystick[@"keyLeft"] = @([ControlJoystick keycodeForProperties:extras key:@"keyLeft" fallback:GLFW_KEY_A]);
+    joystick[@"keyRight"] = @([ControlJoystick keycodeForProperties:extras key:@"keyRight" fallback:GLFW_KEY_D]);
+    joystick[@"sprintKey"] = @([ControlJoystick keycodeForProperties:extras key:@"sprintKey" fallback:GLFW_KEY_LEFT_CONTROL]);
+    joystick[@"sprintThreshold"] = @([ControlJoystick floatForProperties:extras key:@"sprintThreshold" fallback:0.8]);
+    joystick[@"cameraSensitivity"] = @([ControlJoystick floatForProperties:extras key:@"cameraSensitivity" fallback:100.0]);
+    joystick[@"invertY"] = @([ControlJoystick boolForProperties:extras key:@"invertY" fallback:NO]);
     return joystick;
 }
 
@@ -521,6 +542,21 @@ static CGFloat ResolveZalithSize(NSDictionary *size, NSString *dimension, CGSize
         CGRect frame = frameValue ? [frameValue CGRectValue] : CGRectZero;
         CGFloat size = MAX(20.0, frame.size.width);
         int sizePercentage = ClampInt((int)lround(size / screen.height * 10000.0), 2000, 10000);
+
+        CGFloat deadzone = [ControlJoystick floatForProperties:props key:@"deadzone" fallback:0.35];
+        deadzone = MIN(MAX(deadzone, 0.0), 0.95);
+
+        NSMutableDictionary *extras = [NSMutableDictionary dictionary];
+        extras[@"mode"] = [ControlJoystick isCameraMode:props] ? @"camera" : @"movement";
+        extras[@"keyUp"] = @([ControlJoystick keycodeForProperties:props key:@"keyUp" fallback:GLFW_KEY_W]);
+        extras[@"keyDown"] = @([ControlJoystick keycodeForProperties:props key:@"keyDown" fallback:GLFW_KEY_S]);
+        extras[@"keyLeft"] = @([ControlJoystick keycodeForProperties:props key:@"keyLeft" fallback:GLFW_KEY_A]);
+        extras[@"keyRight"] = @([ControlJoystick keycodeForProperties:props key:@"keyRight" fallback:GLFW_KEY_D]);
+        extras[@"sprintKey"] = @([ControlJoystick keycodeForProperties:props key:@"sprintKey" fallback:GLFW_KEY_LEFT_CONTROL]);
+        extras[@"sprintThreshold"] = @([ControlJoystick floatForProperties:props key:@"sprintThreshold" fallback:0.8]);
+        extras[@"cameraSensitivity"] = @([ControlJoystick floatForProperties:props key:@"cameraSensitivity" fallback:100.0]);
+        extras[@"invertY"] = @([ControlJoystick boolForProperties:props key:@"invertY" fallback:NO]);
+
         [joysticks addObject:@{
             @"uuid": [self randomUUID12],
             @"position": [self positionFromFrame:frame screen:screen],
@@ -528,10 +564,11 @@ static CGFloat ResolveZalithSize(NSDictionary *size, NSString *dimension, CGSize
             @"sizeDp": @(round(size * 10) / 10.0),
             @"sizePercentage": @(sizePercentage),
             @"visibilityType": ZalithVisibilityFromFlags(props[@"displayInGame"], props[@"displayInMenu"]),
-            @"deadZoneRatio": @(0.5),
+            @"deadZoneRatio": @(deadzone),
             @"lockThreshold": @(0.3),
             @"canLock": @([props[@"forwardLock"] boolValue]),
             @"triggerMode": @"drag",
+            @"amethystJoystick": extras,
         }];
     }
 

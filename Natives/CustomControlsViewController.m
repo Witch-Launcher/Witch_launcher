@@ -671,6 +671,16 @@
     dict[@"strokeColor"] = @(0xffffffff);
     dict[@"displayInGame"] = dict[@"displayInMenu"] = @YES;
     dict[@"forwardLock"] = @NO;
+    dict[@"mode"] = @"movement";
+    dict[@"keyUp"] = @(GLFW_KEY_W);
+    dict[@"keyDown"] = @(GLFW_KEY_S);
+    dict[@"keyLeft"] = @(GLFW_KEY_A);
+    dict[@"keyRight"] = @(GLFW_KEY_D);
+    dict[@"sprintKey"] = @(GLFW_KEY_LEFT_CONTROL);
+    dict[@"sprintThreshold"] = @(0.8);
+    dict[@"deadzone"] = @(0.35);
+    dict[@"cameraSensitivity"] = @(100);
+    dict[@"invertY"] = @NO;
     ControlJoystick *button = [ControlJoystick buttonWithProperties:dict];
     [self doAddButton:button atIndex:@([self.ctrlView.layoutDictionary[@"mJoystickDataList"] count])];
     [button snapAndAlignX:self.selectedPoint.origin.x-25.0 Y:self.selectedPoint.origin.y-25.0];
@@ -829,16 +839,103 @@
 @end
 
 #define TAG_SLIDER_STROKEWIDTH 10
+#define TAG_SLIDER_DEADZONE 11
+#define TAG_SLIDER_SPRINT_THRESHOLD 12
+#define TAG_SLIDER_CAMERA_SENSITIVITY 13
 
 #define VISIBILITY_ALWAYS 0
 #define VISIBILITY_IN_GAME 1
 #define VISIBILITY_IN_MENU 2
 
+#pragma mark - Key picker
+
+@class CCKeyPickerViewController;
+
+@protocol CCKeyPickerDelegate <NSObject>
+- (void)keyPicker:(CCKeyPickerViewController *)picker didPickCode:(int)code;
+@end
+
+@interface CCKeyPickerViewController : UIViewController <UIPickerViewDataSource, UIPickerViewDelegate>
+@property(nonatomic, weak) id<CCKeyPickerDelegate> delegate;
+@property(nonatomic) NSArray<NSString *> *keyTitles;
+@property(nonatomic) NSArray<NSNumber *> *keyCodes;
+@property(nonatomic) int selectedCode;
+@end
+
+@implementation CCKeyPickerViewController {
+    UIPickerView *_picker;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+
+    _picker = [[UIPickerView alloc] init];
+    _picker.dataSource = self;
+    _picker.delegate = self;
+    _picker.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_picker];
+
+    UIToolbar *toolbar = [[UIToolbar alloc] init];
+    toolbar.translatesAutoresizingMaskIntoConstraints = NO;
+    UIBarButtonItem *cancel = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(actionCancel)];
+    UIBarButtonItem *flexible = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(actionDone)];
+    toolbar.items = @[cancel, flexible, done];
+    [self.view addSubview:toolbar];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [_picker.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [_picker.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_picker.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [toolbar.topAnchor constraintEqualToAnchor:_picker.bottomAnchor],
+        [toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [toolbar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
+        [toolbar.heightAnchor constraintEqualToConstant:44.0],
+    ]];
+
+    if (self.keyCodes.count > 0) {
+        NSUInteger row = [self.keyCodes indexOfObject:@(self.selectedCode)];
+        if (row != NSNotFound) {
+            [_picker selectRow:row inComponent:0 animated:NO];
+        }
+    }
+}
+
+- (void)actionCancel {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)actionDone {
+    NSInteger row = [_picker selectedRowInComponent:0];
+    int code = 0;
+    if (row >= 0 && row < (NSInteger)self.keyCodes.count) {
+        code = self.keyCodes[row].intValue;
+    }
+    [self.delegate keyPicker:self didPickCode:code];
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (NSInteger)numberOfComponentsInPickerView:(UIPickerView *)pickerView {
+    return 1;
+}
+
+- (NSInteger)pickerView:(UIPickerView *)pickerView numberOfRowsInComponent:(NSInteger)component {
+    return self.keyTitles.count;
+}
+
+- (NSString *)pickerView:(UIPickerView *)pickerView titleForRow:(NSInteger)row forComponent:(NSInteger)component {
+    return self.keyTitles[row];
+}
+
+@end
+
 #pragma mark - CCMenuViewController
 
 CGFloat currentY;
 
-@interface CCMenuViewController () <UIPickerViewDataSource, UIPickerViewDelegate> {
+@interface CCMenuViewController () <UIPickerViewDataSource, UIPickerViewDelegate, CCKeyPickerDelegate> {
 }
 
 @property(nonatomic) NSMutableArray *keyCodeMap, *keyValueMap;
@@ -854,6 +951,16 @@ CGFloat currentY;
 @property(nonatomic) UISwitch *switchFwdLock, *switchToggleable, *switchMousePass, *switchSwipeable;
 @property(nonatomic) UIColorWell *colorWellBackground, *colorWellStroke;
 @property(nonatomic) DBNumberedSlider *sliderStrokeWidth, *sliderCornerRadius, *sliderOpacity;
+
+@property(nonatomic) UISegmentedControl *ctrlJoystickMode;
+@property(nonatomic) UIStackView *joystickSectionStack, *joystickMovementStack, *joystickCameraStack;
+@property(nonatomic) CGFloat joystickSectionTop, joystickSectionWidth;
+@property(nonatomic) NSArray<NSString *> *joystickKeyTitles;
+@property(nonatomic) NSArray<NSNumber *> *joystickKeyCodes;
+@property(nonatomic) NSMutableArray<UIButton *> *joystickKeyButtons;
+@property(nonatomic) NSString *activeJoystickKeyProperty;
+@property(nonatomic) DBNumberedSlider *sliderDeadzone, *sliderSprintThreshold, *sliderCameraSensitivity;
+@property(nonatomic) UISwitch *switchInvertY;
 
 @end
 
@@ -1004,14 +1111,7 @@ CGFloat currentY;
             ((ControlDrawer *)self.targetButton).drawerData[@"orientation"]];
         [self.scrollView addSubview:self.ctrlOrientation];
         currentY += labelOrientation.frame.size.height + 15.0;
-    } else if ([self.targetButton isKindOfClass:ControlJoystick.class]) {
-        // Property: Forward lock
-        UILabel *labelFwdLock = [self addLabel:localize(@"custom_controls.button_edit.forward_lock", nil)];
-        self.switchFwdLock = [[UISwitch alloc] initWithFrame:CGRectMake(width - 62.0, currentY - 5.0, 50.0, 30)];
-        [self.switchFwdLock setOn:[self.targetButton.properties[@"forwardLock"] boolValue] animated:NO];
-        [self.scrollView addSubview:self.switchFwdLock];
-        currentY += labelFwdLock.frame.size.height + 15.0;
-    } else {
+    } else if (![self.targetButton isKindOfClass:ControlJoystick.class]) {
         // Property: Mapping
         UILabel *labelMapping = [self addLabel:localize(@"custom_controls.button_edit.mapping", nil)];
 
@@ -1139,7 +1239,210 @@ CGFloat currentY;
     [self.scrollView addSubview:self.ctrlVisibility];
     currentY += labelVisibility.frame.size.height + 15.0;
 
+    if ([self.targetButton isKindOfClass:ControlJoystick.class]) {
+        [self buildJoystickSettingsWithWidth:width];
+    }
+
     self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width, currentY);
+}
+
+#pragma mark - Joystick settings
+
+- (UIStackView *)joystickRowWithTitle:(NSString *)title control:(UIView *)control {
+    UILabel *label = [[UILabel alloc] init];
+    label.text = title;
+    label.numberOfLines = 0;
+    [label setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    BOOL stretchy = [control isKindOfClass:UISlider.class] || [control isKindOfClass:UIButton.class];
+    [label setContentHuggingPriority:stretchy ? UILayoutPriorityDefaultHigh : UILayoutPriorityDefaultLow
+                             forAxis:UILayoutConstraintAxisHorizontal];
+    [control setContentHuggingPriority:stretchy ? UILayoutPriorityDefaultLow : UILayoutPriorityDefaultHigh
+                               forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, control]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 8.0;
+    return row;
+}
+
+- (UILabel *)joystickHeaderLabel:(NSString *)title {
+    UILabel *label = [[UILabel alloc] init];
+    label.text = title;
+    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    label.textColor = UIColor.secondaryLabelColor;
+    return label;
+}
+
+- (DBNumberedSlider *)joystickSliderWithMax:(CGFloat)maxValue value:(CGFloat)value tag:(NSInteger)tag {
+    DBNumberedSlider *slider = [[DBNumberedSlider alloc] initWithFrame:CGRectZero];
+    slider.continuous = YES;
+    slider.minimumValue = 0;
+    slider.maximumValue = maxValue;
+    slider.value = value;
+    slider.tag = tag;
+    [slider addTarget:self action:@selector(sliderValueChanged:) forControlEvents:UIControlEventValueChanged];
+    [slider setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    return slider;
+}
+
+- (int)joystickFallbackKeycodeForProperty:(NSString *)property {
+    if ([property isEqualToString:@"keyUp"]) return GLFW_KEY_W;
+    if ([property isEqualToString:@"keyDown"]) return GLFW_KEY_S;
+    if ([property isEqualToString:@"keyLeft"]) return GLFW_KEY_A;
+    if ([property isEqualToString:@"keyRight"]) return GLFW_KEY_D;
+    if ([property isEqualToString:@"sprintKey"]) return GLFW_KEY_LEFT_CONTROL;
+    return 0;
+}
+
+- (UIButton *)joystickKeyButtonWithProperty:(NSString *)property {
+    int fallback = [self joystickFallbackKeycodeForProperty:property];
+    int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:property fallback:fallback];
+
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:[ControlJoystick displayNameForKeycode:code] forState:UIControlStateNormal];
+    button.accessibilityIdentifier = property;
+    button.backgroundColor = UIColor.tertiarySystemFillColor;
+    button.layer.cornerRadius = 6.0;
+    button.contentEdgeInsets = UIEdgeInsetsMake(4.0, 12.0, 4.0, 12.0);
+    [button addTarget:self action:@selector(joystickKeyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [button setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [self.joystickKeyButtons addObject:button];
+    return button;
+}
+
+- (void)buildJoystickSettingsWithWidth:(CGFloat)width {
+    self.joystickSectionTop = currentY;
+    self.joystickSectionWidth = width;
+    self.joystickKeyButtons = [NSMutableArray array];
+
+    NSMutableArray<NSString *> *keyTitles = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *keyCodes = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.keyCodeMap.count && i < self.keyValueMap.count; i++) {
+        NSNumber *code = self.keyValueMap[i];
+        if (code.intValue < 0) continue;
+        [keyTitles addObject:self.keyCodeMap[i]];
+        [keyCodes addObject:code];
+    }
+    self.joystickKeyTitles = keyTitles;
+    self.joystickKeyCodes = keyCodes;
+
+    self.ctrlJoystickMode = [[UISegmentedControl alloc] initWithItems:@[
+        localize(@"custom_controls.button_edit.joystick_mode.movement", nil),
+        localize(@"custom_controls.button_edit.joystick_mode.camera", nil)]];
+    self.ctrlJoystickMode.selectedSegmentIndex = [ControlJoystick isCameraMode:self.targetButton.properties] ? 1 : 0;
+    [self.ctrlJoystickMode addTarget:self action:@selector(joystickModeChanged:) forControlEvents:UIControlEventValueChanged];
+
+    NSMutableDictionary *properties = self.targetButton.properties;
+
+    NSMutableArray<UIView *> *movementRows = [NSMutableArray array];
+    self.sliderDeadzone = [self joystickSliderWithMax:95.0
+        value:[ControlJoystick floatForProperties:properties key:@"deadzone" fallback:0.35] * 100.0
+        tag:TAG_SLIDER_DEADZONE];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_deadzone", nil) control:self.sliderDeadzone]];
+
+    self.sliderSprintThreshold = [self joystickSliderWithMax:100.0
+        value:[ControlJoystick floatForProperties:properties key:@"sprintThreshold" fallback:0.8] * 100.0
+        tag:TAG_SLIDER_SPRINT_THRESHOLD];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_threshold", nil) control:self.sliderSprintThreshold]];
+
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_key", nil)
+        control:[self joystickKeyButtonWithProperty:@"sprintKey"]]];
+
+    [movementRows addObject:[self joystickHeaderLabel:localize(@"custom_controls.button_edit.joystick_direction_keys", nil)]];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_up", nil)
+        control:[self joystickKeyButtonWithProperty:@"keyUp"]]];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_down", nil)
+        control:[self joystickKeyButtonWithProperty:@"keyDown"]]];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_left", nil)
+        control:[self joystickKeyButtonWithProperty:@"keyLeft"]]];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_key_right", nil)
+        control:[self joystickKeyButtonWithProperty:@"keyRight"]]];
+
+    self.switchFwdLock = [[UISwitch alloc] init];
+    [self.switchFwdLock setOn:[properties[@"forwardLock"] boolValue] animated:NO];
+    [movementRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.forward_lock", nil) control:self.switchFwdLock]];
+
+    self.joystickMovementStack = [[UIStackView alloc] initWithArrangedSubviews:movementRows];
+    self.joystickMovementStack.axis = UILayoutConstraintAxisVertical;
+    self.joystickMovementStack.spacing = 10.0;
+
+    NSMutableArray<UIView *> *cameraRows = [NSMutableArray array];
+    self.sliderCameraSensitivity = [self joystickSliderWithMax:300.0
+        value:[ControlJoystick floatForProperties:properties key:@"cameraSensitivity" fallback:100.0]
+        tag:TAG_SLIDER_CAMERA_SENSITIVITY];
+    self.sliderCameraSensitivity.minimumValue = 1.0;
+    [cameraRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_camera_sensitivity", nil) control:self.sliderCameraSensitivity]];
+
+    self.switchInvertY = [[UISwitch alloc] init];
+    [self.switchInvertY setOn:[ControlJoystick boolForProperties:properties key:@"invertY" fallback:NO] animated:NO];
+    [cameraRows addObject:[self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_invert_y", nil) control:self.switchInvertY]];
+
+    self.joystickCameraStack = [[UIStackView alloc] initWithArrangedSubviews:cameraRows];
+    self.joystickCameraStack.axis = UILayoutConstraintAxisVertical;
+    self.joystickCameraStack.spacing = 10.0;
+
+    self.joystickSectionStack = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self joystickRowWithTitle:localize(@"custom_controls.button_edit.joystick_mode", nil) control:self.ctrlJoystickMode],
+        self.joystickMovementStack,
+        self.joystickCameraStack,
+    ]];
+    self.joystickSectionStack.axis = UILayoutConstraintAxisVertical;
+    self.joystickSectionStack.spacing = 10.0;
+
+    [self.scrollView addSubview:self.joystickSectionStack];
+    [self updateJoystickSectionLayout];
+    currentY = CGRectGetMaxY(self.joystickSectionStack.frame) + 10.0;
+}
+
+- (void)updateJoystickSectionLayout {
+    BOOL cameraMode = [ControlJoystick isCameraMode:self.targetButton.properties];
+    self.joystickMovementStack.hidden = cameraMode;
+    self.joystickCameraStack.hidden = !cameraMode;
+
+    CGSize fittingSize = [self.joystickSectionStack systemLayoutSizeFittingSize:CGSizeMake(self.joystickSectionWidth, 0)
+        withHorizontalFittingPriority:UILayoutPriorityRequired
+        verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+    self.joystickSectionStack.frame = CGRectMake(0, self.joystickSectionTop, self.joystickSectionWidth, fittingSize.height);
+    self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width, self.joystickSectionTop + fittingSize.height + 10.0);
+}
+
+- (void)joystickModeChanged:(UISegmentedControl *)sender {
+    self.targetButton.properties[@"mode"] = sender.selectedSegmentIndex == 1 ? @"camera" : @"movement";
+    [self updateJoystickSectionLayout];
+}
+
+- (void)joystickKeyButtonTapped:(UIButton *)sender {
+    self.activeJoystickKeyProperty = sender.accessibilityIdentifier;
+    int fallback = [self joystickFallbackKeycodeForProperty:self.activeJoystickKeyProperty];
+    int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:self.activeJoystickKeyProperty fallback:fallback];
+
+    CCKeyPickerViewController *picker = [[CCKeyPickerViewController alloc] init];
+    picker.delegate = self;
+    picker.keyTitles = self.joystickKeyTitles;
+    picker.keyCodes = self.joystickKeyCodes;
+    picker.selectedCode = code;
+    picker.modalPresentationStyle = UIModalPresentationPopover;
+    picker.preferredContentSize = CGSizeMake(320.0, 300.0);
+
+    UIPopoverPresentationController *popover = picker.popoverPresentationController;
+    popover.sourceView = sender;
+    popover.sourceRect = sender.bounds;
+    popover.permittedArrowDirections = UIPopoverArrowDirectionAny;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)keyPicker:(CCKeyPickerViewController *)picker didPickCode:(int)code {
+    if (self.activeJoystickKeyProperty.length == 0) return;
+    self.targetButton.properties[self.activeJoystickKeyProperty] = @(code);
+
+    for (UIButton *button in self.joystickKeyButtons) {
+        if ([button.accessibilityIdentifier isEqualToString:self.activeJoystickKeyProperty]) {
+            [button setTitle:[ControlJoystick displayNameForKeycode:code] forState:UIControlStateNormal];
+        }
+    }
+    [self.targetButton update];
 }
 
 #pragma mark - Gesture callback
@@ -1189,6 +1492,9 @@ CGFloat currentY;
     if (self.switchFwdLock) {
         self.targetButton.properties[@"forwardLock"] = @(self.switchFwdLock.isOn);
     }
+    if (self.switchInvertY) {
+        self.targetButton.properties[@"invertY"] = @(self.switchInvertY.isOn);
+    }
     self.targetButton.properties[@"isToggle"] = @(self.switchToggleable.isOn);
     self.targetButton.properties[@"passThruEnabled"] = @(self.switchMousePass.isOn);
     self.targetButton.properties[@"isSwipeable"] = @(self.switchSwipeable.isOn);
@@ -1217,6 +1523,15 @@ CGFloat currentY;
     if (sender.tag == TAG_SLIDER_STROKEWIDTH) {
         self.colorWellStroke.enabled = sender.value != 0;
         self.targetButton.properties[@"strokeWidth"] = @((NSInteger) self.sliderStrokeWidth.value);
+    } else if (sender.tag == TAG_SLIDER_DEADZONE) {
+        [sender setValue:(NSInteger)sender.value animated:NO];
+        self.targetButton.properties[@"deadzone"] = @(sender.value / 100.0);
+    } else if (sender.tag == TAG_SLIDER_SPRINT_THRESHOLD) {
+        [sender setValue:(NSInteger)sender.value animated:NO];
+        self.targetButton.properties[@"sprintThreshold"] = @(sender.value / 100.0);
+    } else if (sender.tag == TAG_SLIDER_CAMERA_SENSITIVITY) {
+        [sender setValue:(NSInteger)sender.value animated:NO];
+        self.targetButton.properties[@"cameraSensitivity"] = @((NSInteger)sender.value);
     } else {
         [sender setValue:(NSInteger)sender.value animated:NO];
         self.targetButton.properties[@"cornerRadius"] = @((NSInteger) self.sliderCornerRadius.value);
