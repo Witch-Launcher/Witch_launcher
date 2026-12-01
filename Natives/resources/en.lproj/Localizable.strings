@@ -792,6 +792,7 @@
 "appearance.ui_scale" = "UI Scale";
 "appearance.ui_scale_hint" = "Two-finger double-tap the launcher to reset to 100%.";
 "appearance.ui_opacity" = "UI Opacity";
+"appearance.card_opacity" = "Table Background Opacity";
 "appearance.background_blur" = "Background Blur";
 "appearance.ui_panels_blur" = "UI Panels Blur";
 "appearance.top_bar_blur" = "Top Bar Blur";

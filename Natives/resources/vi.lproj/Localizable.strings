@@ -610,6 +610,7 @@
 "appearance.ui_scale" = "Tỉ lệ UI";
 "appearance.ui_scale_hint" = "Chạm hai ngón hai lần vào launcher để đặt lại 100%.";
 "appearance.ui_opacity" = "Độ mờ UI";
+"appearance.card_opacity" = "Độ mờ nền bảng";
 "appearance.background_blur" = "Làm mờ nền";
 "appearance.ui_panels_blur" = "Làm mờ panel UI";
 "appearance.top_bar_blur" = "Làm mờ thanh trên";

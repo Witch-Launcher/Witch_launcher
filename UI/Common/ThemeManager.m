@@ -32,6 +32,7 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
         _colorOverrides = [NSMutableDictionary dictionary];
         _backgroundBlurIntensity = 0;
         _uiOpacity = 1.0;
+        _cardOpacity = 1.0;
         _uiScale = 1.0;
         // Manual Dark/Light must stick on windows created later (sheets,
         // pickers, dialogs) — they default to Unspecified (follow system).
@@ -45,6 +46,7 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyNavigationBarTheme) name:AmethystBlurIntensityDidChangeNotification object:nil];
         [[NSUserDefaults standardUserDefaults] registerDefaults:@{
             @"amethyst_ui_opacity": @1.0,
+            @"amethyst_card_opacity": @1.0,
             @"amethyst_ui_scale": @1.0,
             @"amethyst_ui_border_enabled": @NO,
             @"amethyst_ui_border_width": @1.0,
@@ -78,6 +80,8 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
 
     _backgroundBlurIntensity = [defaults floatForKey:@"amethyst_bg_blur"];
     _uiOpacity = [defaults floatForKey:@"amethyst_ui_opacity"];
+    _cardOpacity = [defaults floatForKey:@"amethyst_card_opacity"];
+    if (_cardOpacity < 0.0 || _cardOpacity > 1.0) _cardOpacity = 1.0;
     _uiScale = [defaults floatForKey:@"amethyst_ui_scale"];
     if (_uiScale < 0.5 || _uiScale > 1.5) _uiScale = 1.0;
     _uiBorderEnabled = [defaults boolForKey:@"amethyst_ui_border_enabled"];
@@ -197,8 +201,14 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
 }
 
 - (void)setUiOpacity:(CGFloat)uiOpacity {
-    _uiOpacity = uiOpacity;
-    [[NSUserDefaults standardUserDefaults] setFloat:uiOpacity forKey:@"amethyst_ui_opacity"];
+    _uiOpacity = MAX(0.0, MIN(uiOpacity, 1.0));
+    [[NSUserDefaults standardUserDefaults] setFloat:_uiOpacity forKey:@"amethyst_ui_opacity"];
+    [self broadcastThemeChange];
+}
+
+- (void)setCardOpacity:(CGFloat)cardOpacity {
+    _cardOpacity = MAX(0.0, MIN(cardOpacity, 1.0));
+    [[NSUserDefaults standardUserDefaults] setFloat:_cardOpacity forKey:@"amethyst_card_opacity"];
     [self broadcastThemeChange];
 }
 
@@ -508,7 +518,7 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
     UIColor *override = [self colorOverrideForKey:@"amethyst_card_bg_color"];
     UIColor *color = override;
     if (!color) color = [self isDarkMode] ? [UIColor colorWithRed:0.086 green:0.086 blue:0.094 alpha:1.0] : [UIColor whiteColor];
-    return [color colorWithAlphaComponent:_uiOpacity];
+    return [color colorWithAlphaComponent:_uiOpacity * _cardOpacity];
 }
 
 - (UIColor *)sidebarBackgroundColor {
@@ -528,7 +538,7 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
 - (UIColor *)rightPanelBackgroundColor {
     UIColor *override = [self colorOverrideForKey:@"amethyst_rightpanel_bg_color"];
     UIColor *color = override;
-    if (!color) color = self.cardBackgroundColor;
+    if (!color) color = [self isDarkMode] ? [UIColor colorWithRed:0.086 green:0.086 blue:0.094 alpha:1.0] : [UIColor whiteColor];
     return [color colorWithAlphaComponent:_uiOpacity];
 }
 
@@ -735,6 +745,7 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
     [defaults removeObjectForKey:@"amethyst_bg_video"];
     [defaults removeObjectForKey:@"amethyst_bg_blur"];
     [defaults removeObjectForKey:@"amethyst_ui_opacity"];
+    [defaults removeObjectForKey:@"amethyst_card_opacity"];
     [defaults removeObjectForKey:@"amethyst_ui_scale"];
     [defaults removeObjectForKey:@"amethyst_settings_blur"];
 
@@ -743,6 +754,7 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
     _backgroundVideoURL = nil;
     _backgroundBlurIntensity = 0;
     _uiOpacity = 1.0;
+    _cardOpacity = 1.0;
     _uiScale = 1.0;
 
     NSString *imgPath = amethyst_hidden_path(@"amethyst_bg.png");

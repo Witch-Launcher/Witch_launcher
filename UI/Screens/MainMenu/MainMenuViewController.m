@@ -14,6 +14,7 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 
 @interface MainMenuViewController () <WKNavigationDelegate>
 @property (nonatomic) WKWebView *webView;
+@property (nonatomic) UIView *menuCard;
 @property (nonatomic) UIImageView *logoImageView;
 @property (nonatomic) UILabel *titleLabel;
 @property (nonatomic) UILabel *versionLabel;
@@ -26,20 +27,21 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    // Frosted rounded card behind the whole main-menu content
-    UIView *_menuCard = [[UIView alloc] init];
+    // Frosted card behind the whole main-menu content. Same full-width card
+    // proportions as the list tables in the other tabs.
+    _menuCard = [[UIView alloc] init];
     _menuCard.translatesAutoresizingMaskIntoConstraints = NO;
-    _menuCard.layer.cornerRadius = 22;
+    _menuCard.layer.cornerRadius = 8;
     _menuCard.layer.borderWidth = 1;
-    _menuCard.layer.borderColor = [ThemeManager.shared.accentColor colorWithAlphaComponent:0.35].CGColor;
+    _menuCard.layer.borderColor = [ThemeManager.shared.accentColor colorWithAlphaComponent:0.45].CGColor;
     _menuCard.clipsToBounds = YES;
     [self.view insertSubview:_menuCard atIndex:0];
     [AmethystBlurView installInView:_menuCard];
     [NSLayoutConstraint activateConstraints:@[
         [_menuCard.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
         [_menuCard.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
-        [_menuCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:14],
-        [_menuCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-14],
+        [_menuCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_menuCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
     ]];
     [self setup];
     [CreditsService.shared refreshIfNeeded];
@@ -295,6 +297,7 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 - (void)updateColors {
     ThemeManager *theme = ThemeManager.shared;
     self.view.backgroundColor = theme.contentBackgroundColor;
+    _menuCard.layer.borderColor = [theme.accentColor colorWithAlphaComponent:0.45].CGColor;
     _titleLabel.textColor = theme.primaryTextColor;
     _versionLabel.textColor = theme.secondaryTextColor;
     _logoImageView.image = [UIImage imageNamed:[self logoImageName]];

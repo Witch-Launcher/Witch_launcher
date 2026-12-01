@@ -487,6 +487,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"slider", @"label": localize(@"appearance.ui_scale", nil), @"key": @"amethyst_ui_scale", @"min": @50, @"max": @150, @"suffix": @"%"},
             @{@"type": @"label", @"label": localize(@"appearance.ui_scale_hint", nil)},
             @{@"type": @"slider", @"label": localize(@"appearance.ui_opacity", nil), @"key": @"amethyst_ui_opacity", @"min": @0, @"max": @100, @"suffix": @"%"},
+            @{@"type": @"slider", @"label": localize(@"appearance.card_opacity", nil), @"key": @"amethyst_card_opacity", @"min": @0, @"max": @100, @"suffix": @"%"},
             @{@"type": @"slider", @"label": localize(@"appearance.background_blur", nil), @"key": @"amethyst_bg_blur", @"min": @0, @"max": @20, @"suffix": @""},
             @{@"type": @"slider", @"label": localize(@"appearance.ui_panels_blur", nil), @"key": @"amethyst_settings_blur", @"min": @0, @"max": @100, @"suffix": @"%"},
             @{@"type": @"slider", @"label": localize(@"appearance.top_bar_blur", nil), @"key": @"amethyst_topbar_blur", @"min": @0, @"max": @100, @"suffix": @"%"},
@@ -1430,6 +1431,8 @@ static BOOL isPercentPrefKey(NSString *key) {
             val = ThemeManager.shared.backgroundBlurIntensity;
         } else if ([item[@"key"] isEqualToString:@"amethyst_ui_opacity"]) {
             val = ThemeManager.shared.uiOpacity * 100.0;
+        } else if ([item[@"key"] isEqualToString:@"amethyst_card_opacity"]) {
+            val = ThemeManager.shared.cardOpacity * 100.0;
         } else if ([item[@"key"] isEqualToString:@"amethyst_ui_scale"]) {
             val = ThemeManager.shared.uiScale * 100.0;
         } else if ([item[@"key"] hasPrefix:@"amethyst_"] && [item[@"key"] hasSuffix:@"_blur"]) {
@@ -1460,7 +1463,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             }
         }
         if (val == 0 && [item[@"key"] isEqualToString:@"control.camera_sensitivity"]) val = 100;
-        if (val == 0 && ![item[@"key"] isEqualToString:@"amethyst_bg_blur"] && ![item[@"key"] isEqualToString:@"amethyst_ui_opacity"] && !([item[@"key"] hasPrefix:@"amethyst_"] && [item[@"key"] hasSuffix:@"_blur"]) && ![item[@"key"] isEqualToString:@"general.widget_bg_opacity"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_radius"] && ![item[@"key"] isEqualToString:@"amethyst_shell_gap"] && ![item[@"key"] isEqualToString:@"amethyst_shell_inner_gap"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_width"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_enabled"] && ![item[@"key"] isEqualToString:@"appearance.splash_blur"] && !isPercentPrefKey(item[@"key"]) && !disabled) val = [item[@"min"] floatValue] + ([item[@"max"] floatValue] - [item[@"min"] floatValue]) / 2;
+        if (val == 0 && ![item[@"key"] isEqualToString:@"amethyst_bg_blur"] && ![item[@"key"] isEqualToString:@"amethyst_ui_opacity"] && ![item[@"key"] isEqualToString:@"amethyst_card_opacity"] && !([item[@"key"] hasPrefix:@"amethyst_"] && [item[@"key"] hasSuffix:@"_blur"]) && ![item[@"key"] isEqualToString:@"general.widget_bg_opacity"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_radius"] && ![item[@"key"] isEqualToString:@"amethyst_shell_gap"] && ![item[@"key"] isEqualToString:@"amethyst_shell_inner_gap"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_width"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_enabled"] && ![item[@"key"] isEqualToString:@"appearance.splash_blur"] && !isPercentPrefKey(item[@"key"]) && !disabled) val = [item[@"min"] floatValue] + ([item[@"max"] floatValue] - [item[@"min"] floatValue]) / 2;
         sl.minimumValue = [item[@"min"] floatValue];
         sl.maximumValue = [item[@"max"] floatValue];
         sl.value = val;
@@ -1767,6 +1770,8 @@ static BOOL isPercentPrefKey(NSString *key) {
         ThemeManager.shared.backgroundBlurIntensity = val;
     } else if ([item[@"key"] isEqualToString:@"amethyst_ui_opacity"]) {
         ThemeManager.shared.uiOpacity = val / 100.0;
+    } else if ([item[@"key"] isEqualToString:@"amethyst_card_opacity"]) {
+        ThemeManager.shared.cardOpacity = val / 100.0;
     } else if ([item[@"key"] isEqualToString:@"amethyst_ui_scale"]) {
         ThemeManager.shared.uiScale = val / 100.0;
     } else if ([item[@"key"] isEqualToString:@"amethyst_ui_border_radius"]) {
@@ -1831,6 +1836,10 @@ static BOOL isPercentPrefKey(NSString *key) {
         // Scaling the window while the finger is still on this slider makes
         // the track move under the touch. Apply once the drag settles.
         [ThemeManager.shared applyUIScaleToAllWindows];
+    } else if ([item[@"key"] isEqualToString:@"amethyst_card_opacity"]) {
+        // Rebuild the visible cells so the settings table itself reflects the
+        // new card background opacity immediately.
+        [self reloadTables];
     }
 }
 
@@ -1964,12 +1973,13 @@ static BOOL isPercentPrefKey(NSString *key) {
 
     NSMutableDictionary *data = [NSMutableDictionary dictionary];
     data[@"format"] = @"amethyst-appearance";
-    data[@"version"] = @2;
+    data[@"version"] = @3;
     data[@"dark"] = dark;
     data[@"light"] = light;
 
     if ([defaults objectForKey:@"amethyst_bg_blur"]) data[@"amethyst_bg_blur"] = @([defaults floatForKey:@"amethyst_bg_blur"]);
     if ([defaults objectForKey:@"amethyst_ui_opacity"]) data[@"amethyst_ui_opacity"] = @([defaults floatForKey:@"amethyst_ui_opacity"]);
+    if ([defaults objectForKey:@"amethyst_card_opacity"]) data[@"amethyst_card_opacity"] = @([defaults floatForKey:@"amethyst_card_opacity"]);
 
     data[@"launcher.theme"] = getPrefObject(@"launcher.theme") ?: @"System";
     data[@"general.liquid_glass"] = @(getPrefBool(@"general.liquid_glass"));
@@ -2109,6 +2119,9 @@ static BOOL isPercentPrefKey(NSString *key) {
     }
     if ([dict objectForKey:@"amethyst_ui_opacity"]) {
         theme.uiOpacity = [dict[@"amethyst_ui_opacity"] floatValue];
+    }
+    if ([dict objectForKey:@"amethyst_card_opacity"]) {
+        theme.cardOpacity = [dict[@"amethyst_card_opacity"] floatValue];
     }
 
     NSString *imgB64 = dict[@"amethyst_bg_image_png"];

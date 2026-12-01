@@ -360,13 +360,13 @@
                                                                          rightPanelWidth:rightPanelWidth
                                                                                 safeArea:safeArea bounds:bounds];
     // Square top corners: the bar sits flush under the top bar — rounding the
-    // T-junction leaves ugly notches.
+    // T-junction leaves ugly notches. Only the bottom edge may stay rounded.
     if ([[self sidebarPositionForPortrait:isPortrait] isEqualToString:@"right"]) {
-        [self styleFloatingView:_sidebarVC.view corners:kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner];
+        [self styleFloatingView:_sidebarVC.view corners:kCALayerMaxXMaxYCorner];
     } else if ([[self sidebarPositionForPortrait:isPortrait] isEqualToString:@"bottom"]) {
         [self styleFloatingView:_sidebarVC.view corners:kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner];
     } else {
-        [self styleFloatingView:_sidebarVC.view corners:kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner];
+        [self styleFloatingView:_sidebarVC.view corners:kCALayerMinXMaxYCorner];
     }
     _sidebarBorder.hidden = YES;
 
@@ -473,7 +473,15 @@
     self.view.backgroundColor = theme.backgroundColor;
     _sidebarBorder.backgroundColor = theme.separatorColor;
     [self styleFloatingView:_topBar corners:kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner];
-    [self styleFloatingView:_sidebarVC.view corners:kCALayerMinXMaxYCorner];
+    BOOL isPortrait = self.view.bounds.size.width < self.view.bounds.size.height;
+    NSString *sidebarPos = [self sidebarPositionForPortrait:isPortrait];
+    if ([sidebarPos isEqualToString:@"right"]) {
+        [self styleFloatingView:_sidebarVC.view corners:kCALayerMaxXMaxYCorner];
+    } else if ([sidebarPos isEqualToString:@"bottom"]) {
+        [self styleFloatingView:_sidebarVC.view corners:kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner];
+    } else {
+        [self styleFloatingView:_sidebarVC.view corners:kCALayerMinXMaxYCorner];
+    }
     [self styleFloatingView:_rightPanelVC.view corners:kCALayerMaxXMaxYCorner];
     [self updateShellBorderPath];
     [self.view setNeedsLayout];

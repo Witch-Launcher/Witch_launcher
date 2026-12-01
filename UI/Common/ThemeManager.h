@@ -47,6 +47,11 @@ extern NSString * const ShellBorderDidChangeNotification;
 @property (nonatomic, readonly) UIColor *contentBackgroundColor;
 @property (nonatomic) CGFloat backgroundBlurIntensity;
 @property (nonatomic) CGFloat uiOpacity;
+// Opacity multiplier for content cards/tables (launcher lists, settings
+// tables, news panel...). 0 = backgrounds fully gone, 1 = fully opaque.
+// Independent from uiOpacity so the tables can be tuned without fading the
+// whole shell.
+@property (nonatomic) CGFloat cardOpacity;
 // Global visual scale for the launcher shell, browser-zoom style. 1.0 = 100%.
 // Also applies to sheets, pickers and pages presented by the shell and to
 // AppSheet windows; the Minecraft surface and keyboards stay at 100%.
