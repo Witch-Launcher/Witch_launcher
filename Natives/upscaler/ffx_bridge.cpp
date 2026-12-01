@@ -16,6 +16,7 @@
 //    presented on the next vsync by the agent.
 
 #include "ffx_bridge.h"
+#include "frame_timing.h"
 
 #include "synth_mvs_vk.h"
 #include "fsr1_resolve_vk.h"
@@ -3362,7 +3363,12 @@ int ffxfg_present_interpolated(long long vkSwapchainHandle, int slot)
     presentInfo.swapchainCount = 1;
     presentInfo.pSwapchains = &swapchain;
     presentInfo.pImageIndices = &imageIndex;
+    // The MoltenVK present callback counts this present. Tag it so the
+    // frame-time ring can exclude interpolated frames when the user asks for
+    // real-frame 1% lows.
+    tm_frame_timing_mark_generated();
     result = vkQueuePresentKHR(b.queue, &presentInfo);
+    tm_frame_timing_clear_generated();
     if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
         b.presentBroken = true;
         logBridge("present: swapchain present failed (generated frames paused)");

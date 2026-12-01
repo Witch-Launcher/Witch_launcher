@@ -27,55 +27,33 @@
 #include "MobileGLConfig.h"
 #include "TGLMTConfig.h"
 #include "PLProfiles.h"
+#include "frame_timing.h"
 
 void aasdl_setMainReady(NSString *nativesDir);
 
 int clientAPI;
 __thread basic_render_window_t* currentBundle;
 
-// FPS is counted only at the final presentation layer, never at the
-// render-side swap. Metal-backed backends (MobileGlues/TGLES, ANGLE-Metal,
-// TGLMT) present through -[CAMetalLayer nextDrawable], so the swizzle below
-// sees exactly one call per displayed frame. Zink/Mesa is the exception: its
-// Vulkan commands still reach Metal via MoltenVK/KosmicKrisp, but the finished
-// frame is read back and handed to Core Animation through CALayer.contents
-// (GameSurfaceView uses a plain CALayer, there is no drawable). Its final
-// presentation is that contents assignment, counted by
-// pojavNoteFinalPresent(). The old render-side counters (pojavSwapBuffers
-// swaps, mobileglues_swap_count dlsym) remain removed.
+// FPS is counted by the renderer itself, once per finished render frame:
+//   * gl_bridge (TGLES/ANGLE/GL4ES/MobileGL/MobileGlues): start of
+//     gl_swap_buffers(), i.e. the moment the game hands the frame over;
+//   * tglmt_bridge: tglmt_swap_buffers();
+//   * osm_bridge / mesa_egl_bridge (Zink/Mesa): right after glFinish() and the
+//     readback copy, before the CALayer.contents hand-off, so the count is the
+//     real readback rate, not the rate Core Animation happens to consume it at;
+//   * MoltenVK (native Vulkan): mvkSetPresentCallback() hooked into
+//     vkQueuePresentKHR - the exact call that reaches the screen.
+// No CAMetalLayer method is swizzled and no Core Animation property is read, so
+// measuring cannot pace, block or otherwise alter any renderer.
 #include <dlfcn.h>
 #include <stdatomic.h>
-#import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 
-static atomic_uint_fast64_t widgetMetalFrameCount;
-static atomic_uint_fast64_t widgetFinalPresentFrameCount;
+static atomic_uint_fast64_t widgetRenderFrameCount;
 
-void pojavNoteFinalPresent(void) {
-    atomic_fetch_add_explicit(&widgetFinalPresentFrameCount, 1, memory_order_relaxed);
-}
-
-static BOOL widgetUsesFinalPresentCounter(void) {
-    const char *renderer = getenv("AMETHYST_RENDERER");
-    return renderer != NULL && strncmp(renderer, "libOSMesa", 9) == 0;
-}
-
-// Installed at image load, before any window exists.
-static id (*widgetOriginalNextDrawable)(id, SEL);
-
-static id widgetCountedNextDrawable(id self, SEL _cmd) {
-    atomic_fetch_add_explicit(&widgetMetalFrameCount, 1, memory_order_relaxed);
-    return widgetOriginalNextDrawable(self, _cmd);
-}
-
-__attribute__((constructor)) static void installMetalFrameCounter(void) {
-    Method nextDrawable = class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable));
-    if (nextDrawable == NULL) {
-        NSLog(@"[WidgetFPS] CAMetalLayer nextDrawable missing, Metal frame counting disabled");
-        return;
-    }
-    widgetOriginalNextDrawable = (id (*)(id, SEL))method_getImplementation(nextDrawable);
-    method_setImplementation(nextDrawable, (IMP)widgetCountedNextDrawable);
+void pojavNoteRenderFrame(void) {
+    atomic_fetch_add_explicit(&widgetRenderFrameCount, 1, memory_order_relaxed);
+    tm_frame_timing_note_frame();
 }
 
 static void* egl_checked_dlopen(NSString *path, const char *label) {
@@ -339,10 +317,7 @@ void PLPreloadTinyAngleBackend(void) {
 }
 
 uint64_t pojavSwapCount(void) {
-    if (widgetUsesFinalPresentCounter()) {
-        return atomic_load_explicit(&widgetFinalPresentFrameCount, memory_order_relaxed);
-    }
-    return atomic_load_explicit(&widgetMetalFrameCount, memory_order_relaxed);
+    return atomic_load_explicit(&widgetRenderFrameCount, memory_order_relaxed);
 }
 
 void JNI_LWJGL_changeRenderer(const char* value_c) {
@@ -550,7 +525,22 @@ int pojavInitOpenGL() {
     } else if ([renderer isEqualToString:@ RENDERER_NAME_MOLTENVK]) {
         // Pre-load MoltenVK version-specific dylib
         NSString *mvkPath = getMoltenVKDylibPath();
-        dlopen(mvkPath.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
+        void *mvk = dlopen(mvkPath.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
+        // Native Vulkan bypasses every launcher bridge: Minecraft acquires and
+        // presents through MoltenVK directly. MoltenVK's vkQueuePresentKHR path
+        // exposes a callback so the FPS counter still sees one tick per frame
+        // that actually reaches the screen, instead of swizzling CAMetalLayer.
+        if (mvk) {
+            void (*setPresentCallback)(void (*)(void)) =
+                (void (*)(void (*)(void)))dlsym(mvk, "mvkSetPresentCallback");
+            if (setPresentCallback) {
+                setPresentCallback(pojavNoteRenderFrame);
+                NSLog(@"[EGLBridge] MoltenVK present counter installed");
+            } else {
+                NSLog(@"[EGLBridge] libMoltenVK has no mvkSetPresentCallback "
+                      @"(rebuild with `make dep_mvk`); Vulkan FPS will read 0");
+            }
+        }
         set_vk_bridge_tbl();
     } else if ([renderer isEqualToString:@ RENDERER_NAME_TGLMT]) {
         // TGLMT: OpenGL 4.6 Core -> Metal (libtglmt.dylib). Không EGL,

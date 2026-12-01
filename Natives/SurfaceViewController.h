@@ -11,6 +11,8 @@ dispatch_group_t fatalExitGroup;
 CGRect virtualMouseFrame;
 CGPoint lastVirtualMousePoint;
 
+@class TMWaveView;
+
 @interface SurfaceViewController : UIViewController
 
 @property(nonatomic, readonly) NSDictionary *metadata;
@@ -25,10 +27,16 @@ CGPoint lastVirtualMousePoint;
 // In-game widget (SurfaceViewController+Widget.m)
 @property(nonatomic) UIView *widgetView;
 @property(nonatomic) UILabel *widgetFpsLabel;
+@property(nonatomic) UILabel *widgetLowLabel;
+@property(nonatomic) UILabel *widgetFrametimeLabel;
+@property(nonatomic) TMWaveView *widgetFpsGraph;
 @property(nonatomic) UILabel *widgetFgFpsLabel;
 @property(nonatomic) UILabel *widgetRamLabel;
 @property(nonatomic) UILabel *widgetTempLabel;
 @property(nonatomic) UILabel *widgetBattLabel;
+@property(nonatomic) UILabel *widgetThermalLabel;
+@property(nonatomic) UILabel *widgetPingLabel;
+@property(nonatomic) UILabel *widgetNetworkLabel;
 @property(nonatomic) UILabel *widgetClockLabel;
 @property(nonatomic) UILabel *widgetLowPowerLabel;
 @property(nonatomic) UIView *widgetBarView;
@@ -54,6 +62,7 @@ CGPoint lastVirtualMousePoint;
 @property(nonatomic) UIView *widgetPanelView;
 @property(nonatomic) UIView *widgetPanelBackdrop;
 @property(nonatomic) UIImageView *widgetEmptyIcon;
+@property(nonatomic) NSMutableArray *widgetDetailRows;
 @property(nonatomic) BOOL savedEdgeGestureEnabled;
 
 // Navigation swipe strip

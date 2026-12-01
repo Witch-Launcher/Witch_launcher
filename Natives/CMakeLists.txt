@@ -333,6 +333,7 @@ add_executable(Witch
   SurfaceViewController+Widget.m
   TrackedTextField.m
   system_monitor.m
+  frame_timing.c
 egl_bridge.m
     ZinkConfig.m
     MobileGLConfig.m

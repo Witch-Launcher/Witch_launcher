@@ -108,10 +108,24 @@ NSNotificationName const CreditsDidUpdateNotification = @"CreditsDidUpdateNotifi
         }
     }
 
+    [self appendBundledCreditsToComponents:components];
+
     self.authorName = author.length > 0 ? author : @"DuyAnh662 (Za_d626)";
     self.components = components;
     self.socials = socials;
     self.hasData = components.count > 0 || socials.count > 0;
+}
+
+- (void)appendBundledCreditsToComponents:(NSMutableArray<CreditsComponent *> *)components {
+    for (CreditsComponent *component in components) {
+        if ([component.name localizedCaseInsensitiveContainsString:@"Huffdee"]) return;
+    }
+    CreditsComponent *huffdee = [[CreditsComponent alloc] init];
+    huffdee.name = @"Huffdee RTSS Overlays";
+    huffdee.url = @"https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins";
+    huffdee.license = @"MIT License";
+    huffdee.licenseUrl = @"https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins/blob/main/LICENSE";
+    [components addObject:huffdee];
 }
 
 // Extracts "[Label](url)" pairs from a line. Lines like

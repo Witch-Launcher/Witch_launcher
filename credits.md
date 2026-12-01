@@ -36,6 +36,7 @@ DuyAnh662 (Za_d626)
 - [StikDebug](https://github.com/StikDebug/StikDebug): [AGPL-3.0 License](https://github.com/StikDebug/StikDebug/blob/main/LICENSE) — JIT scripts and pairing guide.
 - [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN): [StosVPN License](https://github.com/jkcoxson/LocalDevVPN/blob/main/LICENSE) — loopback VPN hand-off (URL scheme only).
 - [Husk](https://github.com/Leviidev/Husk): [GPL-2.0-or-later](https://github.com/Leviidev/Husk/blob/main/LICENSE) — reference implementation of the app-extension JIT helper.
+- [Huffdee RTSS Overlays and Rainmeter Skins](https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins) by Faisal: [MIT License](https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins/blob/main/LICENSE) — layout and design reference for the in-game widget.
 
 ### Upstream and community
 

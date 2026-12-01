@@ -12,6 +12,7 @@
 #import "UIView+LiquidGlass.h"
 #import "AppSheet.h"
 #import "FontManager.h"
+#import "system_monitor.h"
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -128,6 +129,104 @@ static BOOL isPercentPrefKey(NSString *key) {
         return @{@"type": @"label", @"label": localize(titleKey, nil)};
     };
 
+    // Temperature is only offered when the device exposes a readable sensor.
+    // Some iPhones publish no SoC die channel and no battery gauge; showing a
+    // switch that can never produce a number would be a dead setting.
+    BOOL tempAvailable = tm_temperature_available() != 0;
+    NSMutableArray *widgetItems = [NSMutableArray arrayWithArray:@[
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_menu", nil), @"key": @"general.widget_menu"},
+        header(@"settings.group.widget_layout"),
+        @{@"type": @"picker", @"label": localize(@"preference.title.widget_design", nil), @"key": @"general.widget_design", @"default": @"sleek-compact", @"options": @[
+            @{@"key": @"sleek-compact", @"name": localize(@"preference.title.widget_design.sleek_compact", nil)},
+            @{@"key": @"simple-sleek", @"name": localize(@"preference.title.widget_design.simple_sleek", nil)},
+            @{@"key": @"sleek", @"name": localize(@"preference.title.widget_design.sleek", nil)},
+            @{@"key": @"sleek-meters", @"name": localize(@"preference.title.widget_design.sleek_meters", nil)},
+            @{@"key": @"sleek-rings", @"name": localize(@"preference.title.widget_design.sleek_rings", nil)},
+            @{@"key": @"sleek-side", @"name": localize(@"preference.title.widget_design.sleek_side", nil)},
+            @{@"key": @"performance", @"name": localize(@"preference.title.widget_design.performance", nil)},
+            @{@"key": @"minibar", @"name": localize(@"preference.title.widget_design.minibar", nil)},
+            @{@"key": @"island", @"name": localize(@"preference.title.widget_design.island", nil)},
+            @{@"key": @"island-time", @"name": localize(@"preference.title.widget_design.island_time", nil)},
+            @{@"key": @"card", @"name": localize(@"preference.title.widget_design.card", nil)},
+            @{@"key": @"notch", @"name": localize(@"preference.title.widget_design.notch", nil)},
+            @{@"key": @"tv-pill", @"name": localize(@"preference.title.widget_design.tv_pill", nil)},
+            @{@"key": @"tv-line", @"name": localize(@"preference.title.widget_design.tv_line", nil)},
+            @{@"key": @"tv-box", @"name": localize(@"preference.title.widget_design.tv_box", nil)},
+            @{@"key": @"tv-side", @"name": localize(@"preference.title.widget_design.tv_side", nil)},
+        ]},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_size", nil), @"key": @"general.widget_scale", @"min": @50, @"max": @200, @"suffix": @"%"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_bg_opacity", nil), @"key": @"general.widget_bg_opacity", @"min": @0, @"max": @80, @"suffix": @"%"},
+
+        header(@"settings.group.widget_graph"),
+        @{@"type": @"picker", @"label": localize(@"preference.title.widget_graph_style", nil), @"key": @"general.widget_graph_style", @"default": @"line", @"options": @[
+            @{@"key": @"line", @"name": localize(@"preference.title.widget_graph_style.line", nil)},
+            @{@"key": @"bars", @"name": localize(@"preference.title.widget_graph_style.bars", nil)},
+            @{@"key": @"off", @"name": localize(@"preference.title.widget_graph_style.off", nil)},
+        ]},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_window", nil), @"key": @"general.widget_window", @"min": @5, @"max": @120, @"suffix": @"s"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_low_window", nil), @"key": @"general.widget_low_window", @"min": @5, @"max": @120, @"suffix": @"s"},
+        @{@"type": @"picker", @"label": localize(@"preference.title.widget_low_mode", nil), @"key": @"general.widget_low_mode", @"default": @"average", @"options": @[
+            @{@"key": @"average", @"name": localize(@"preference.title.widget_low_mode.average", nil)},
+            @{@"key": @"percentile", @"name": localize(@"preference.title.widget_low_mode.percentile", nil)},
+        ]},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_target_fps", nil), @"key": @"general.widget_target_fps", @"min": @30, @"max": @240, @"suffix": @"fps"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_target", nil), @"key": @"general.widget_show_target"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_include_fg", nil), @"key": @"general.widget_include_fg"},
+
+        header(@"settings.group.widget_thresholds"),
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_usage_warn", nil), @"key": @"general.widget_usage_warn", @"min": @1, @"max": @99, @"suffix": @"%"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_usage_critical", nil), @"key": @"general.widget_usage_critical", @"min": @2, @"max": @100, @"suffix": @"%"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_fps_warn", nil), @"key": @"general.widget_fps_warn", @"min": @2, @"max": @240, @"suffix": @"fps"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_fps_critical", nil), @"key": @"general.widget_fps_critical", @"min": @1, @"max": @239, @"suffix": @"fps"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_soc_temp_warn", nil), @"key": @"general.widget_soc_temp_warn", @"min": @20, @"max": @120, @"suffix": @"°C"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_soc_temp_critical", nil), @"key": @"general.widget_soc_temp_critical", @"min": @21, @"max": @125, @"suffix": @"°C"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_batt_temp_warn", nil), @"key": @"general.widget_batt_temp_warn", @"min": @20, @"max": @80, @"suffix": @"°C"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_batt_temp_critical", nil), @"key": @"general.widget_batt_temp_critical", @"min": @21, @"max": @85, @"suffix": @"°C"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_batt_warn", nil), @"key": @"general.widget_batt_warn", @"min": @1, @"max": @99, @"suffix": @"%"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_batt_critical", nil), @"key": @"general.widget_batt_critical", @"min": @0, @"max": @98, @"suffix": @"%"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_ping_good", nil), @"key": @"general.widget_ping_good", @"min": @1, @"max": @1000, @"suffix": @"ms"},
+        @{@"type": @"slider", @"label": localize(@"preference.title.widget_ping_warn", nil), @"key": @"general.widget_ping_warn", @"min": @2, @"max": @2000, @"suffix": @"ms"},
+
+        header(@"settings.group.widget_metrics"),
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_fps", nil), @"key": @"general.widget_show_fps"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_low1", nil), @"key": @"general.widget_show_low1"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_low01", nil), @"key": @"general.widget_show_low01"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_frametime", nil), @"key": @"general.widget_show_frametime"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_fps_graph", nil), @"key": @"general.widget_show_fps_graph"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_fgfps", nil), @"key": @"general.widget_show_fgfps"},
+        @{@"type": @"picker", @"label": localize(@"preference.title.widget_ram_style", nil), @"key": @"general.widget_ram_style", @"default": @"none", @"options": @[
+            @{@"key": @"none", @"name": localize(@"preference.title.widget_ram_style.none", nil)},
+            @{@"key": @"text", @"name": localize(@"preference.title.widget_ram_style.text", nil)},
+            @{@"key": @"bar", @"name": localize(@"preference.title.widget_ram_style.bar", nil)},
+        ]},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_cpu", nil), @"key": @"general.widget_show_cpu"},
+        @{@"type": @"picker", @"label": localize(@"preference.title.widget_cpu_style", nil), @"key": @"general.widget_cpu_style", @"default": @"percent", @"options": @[
+            @{@"key": @"bars", @"name": localize(@"preference.title.widget_cpu_style.bars", nil)},
+            @{@"key": @"percent", @"name": localize(@"preference.title.widget_cpu_style.percent", nil)},
+            @{@"key": @"ring", @"name": localize(@"preference.title.widget_cpu_style.ring", nil)},
+        ]},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_cores", nil), @"key": @"general.widget_show_cores"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_gpu", nil), @"key": @"general.widget_show_gpu"},
+    ]];
+    if (tempAvailable) {
+        [widgetItems addObject:@{@"type": @"switch", @"label": localize(@"preference.title.widget_show_temp", nil), @"key": @"general.widget_show_temp"}];
+        [widgetItems addObject:@{@"type": @"picker", @"label": localize(@"preference.title.widget_temp_unit", nil), @"key": @"general.widget_temp_unit", @"default": @"c", @"options": @[
+            @{@"key": @"c", @"name": localize(@"preference.title.widget_temp_unit.c", nil)},
+            @{@"key": @"f", @"name": localize(@"preference.title.widget_temp_unit.f", nil)},
+        ]}];
+        [widgetItems addObject:header(@"settings.group.widget_temp_hint")];
+    }
+    [widgetItems addObjectsFromArray:@[
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_batt", nil), @"key": @"general.widget_show_batt"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_thermal", nil), @"key": @"general.widget_show_thermal"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_clock", nil), @"key": @"general.widget_show_clock"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_lowpower", nil), @"key": @"general.widget_show_lowpower"},
+        header(@"settings.group.widget_network"),
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_ping", nil), @"key": @"general.widget_show_ping"},
+        @{@"type": @"text", @"label": localize(@"preference.title.widget_ping_target", nil), @"key": @"general.widget_ping_target", @"placeholder": @"1.1.1.1:443"},
+        @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_network", nil), @"key": @"general.widget_show_network"},
+    ]];
+
     _sections = @[
         @{@"title": localize(@"General", nil), @"items": @[
             @{@"type": @"picker", @"label": localize(@"preference.title.language", nil), @"key": @"launcher.language", @"options": [self languageOptions], @"default": @"auto"},
@@ -242,33 +341,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"navigate", @"label": localize(@"Cursor Settings", nil), @"vc": @"CursorSettingsViewController"},
             @{@"type": @"navigate", @"label": localize(@"Edit Controls Layout", nil), @"vc": @"CustomControlsViewController"},
         ]},
-        @{@"title": localize(@"Widget", nil), @"items": @[
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_menu", nil), @"key": @"general.widget_menu"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_fps", nil), @"key": @"general.widget_show_fps"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_cpu", nil), @"key": @"general.widget_show_cpu"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_gpu", nil), @"key": @"general.widget_show_gpu"},
-            @{@"type": @"picker", @"label": localize(@"preference.title.widget_cpu_style", nil), @"key": @"general.widget_cpu_style", @"default": @"percent", @"options": @[
-                @{@"key": @"bars", @"name": localize(@"preference.title.widget_cpu_style.bars", nil)},
-                @{@"key": @"percent", @"name": localize(@"preference.title.widget_cpu_style.percent", nil)},
-                @{@"key": @"ring", @"name": localize(@"preference.title.widget_cpu_style.ring", nil)},
-            ]},
-            @{@"type": @"picker", @"label": localize(@"preference.title.widget_ram_style", nil), @"key": @"general.widget_ram_style", @"default": @"none", @"options": @[
-                @{@"key": @"none", @"name": localize(@"preference.title.widget_ram_style.none", nil)},
-                @{@"key": @"text", @"name": @"RAM (1)"},
-                @{@"key": @"bar", @"name": @"RAM (2)"},
-            ]},
-            @{@"type": @"slider", @"label": localize(@"preference.title.widget_size", nil), @"key": @"general.widget_scale", @"min": @50, @"max": @200, @"suffix": @"%"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_temp", nil), @"key": @"general.widget_show_temp"},
-            @{@"type": @"picker", @"label": localize(@"preference.title.widget_temp_unit", nil), @"key": @"general.widget_temp_unit", @"default": @"c", @"options": @[
-                @{@"key": @"c", @"name": localize(@"preference.title.widget_temp_unit.c", nil)},
-                @{@"key": @"f", @"name": localize(@"preference.title.widget_temp_unit.f", nil)},
-            ]},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_batt", nil), @"key": @"general.widget_show_batt"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_fgfps", nil), @"key": @"general.widget_show_fgfps"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_clock", nil), @"key": @"general.widget_show_clock"},
-            @{@"type": @"switch", @"label": localize(@"preference.title.widget_show_lowpower", nil), @"key": @"general.widget_show_lowpower"},
-            @{@"type": @"slider", @"label": localize(@"preference.title.widget_bg_opacity", nil), @"key": @"general.widget_bg_opacity", @"min": @0, @"max": @80, @"suffix": @"%"},
-        ]},
+        @{@"title": localize(@"Widget", nil), @"items": widgetItems},
         @{@"title": localize(@"Graphics", nil), @"items": @[
             header(@"settings.group.graphics_hint"),
             header(@"settings.group.moltenvk"),
