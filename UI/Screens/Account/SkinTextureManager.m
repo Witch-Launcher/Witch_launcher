@@ -43,7 +43,7 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
     return [v isEqualToString:@"alex"];
 }
 
-+ (UIImage *)bundledDefaultSkinSlim:(BOOL)slim {
++ (nullable UIImage *)bundledDefaultSkinSlim:(BOOL)slim {
     NSString *name = slim ? @"alex" : @"steve";
     NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"png" inDirectory:@"Skins"];
     if (path.length == 0) {
@@ -52,7 +52,7 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
     return path ? [UIImage imageWithContentsOfFile:path] : nil;
 }
 
-+ (UIImage *)bundledDefaultHeadSlim:(BOOL)slim size:(CGFloat)size {
++ (nullable UIImage *)bundledDefaultHeadSlim:(BOOL)slim size:(CGFloat)size {
     static NSCache<NSString *, UIImage *> *cache;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ cache = [[NSCache alloc] init]; cache.countLimit = 16; });
@@ -64,7 +64,6 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
     if (!skin) return nil;
     CGImageRef face = CGImageCreateWithImageInRect(skin.CGImage, CGRectMake(8, 8, 8, 8));
     if (!face) return nil;
-    CGFloat scale = MAX(1.0, size / 8.0);
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 1.0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
@@ -80,7 +79,7 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
     return head;
 }
 
-+ (UIImage *)localHeadForUsername:(NSString *)username size:(CGFloat)size {
++ (nullable UIImage *)localHeadForUsername:(NSString *)username size:(CGFloat)size {
     return [self bundledDefaultHeadSlim:[self localPrefersSlimForUsername:username] size:size];
 }
 
@@ -129,12 +128,21 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
     return dir;
 }
 
-- (NSString *)cachePathForAccount:(NSDictionary *)account {
+- (NSString *)cachePathForAccount:(NSDictionary *)account suffix:(NSString *)suffix {
     NSString *key = account[@"profileId"];
     if (![key isKindOfClass:[NSString class]] || key.length == 0) key = account[@"username"];
     if (![key isKindOfClass:[NSString class]] || key.length == 0) key = @"unknown";
     NSString *safe = [[key componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@"-"];
+    safe = [safe stringByAppendingString:suffix ?: @""];
     return [[self cacheDirectory] stringByAppendingPathComponent:[safe stringByAppendingPathExtension:@"png"]];
+}
+
+- (NSString *)cachePathForAccount:(NSDictionary *)account {
+    return [self cachePathForAccount:account suffix:@""];
+}
+
+- (NSString *)capeCachePathForAccount:(NSDictionary *)account {
+    return [self cachePathForAccount:account suffix:@"-cape"];
 }
 
 - (UIImage *)cachedSkinForAccount:(NSDictionary *)account {
@@ -149,12 +157,18 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
 }
 
 - (void)evictCachedSkinForAccount:(NSDictionary *)account {
-    [[NSFileManager defaultManager] removeItemAtPath:[self cachePathForAccount:account] error:nil];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm removeItemAtPath:[self cachePathForAccount:account] error:nil];
+    [fm removeItemAtPath:[self capeCachePathForAccount:account] error:nil];
+}
+
+- (void)evictCachedCapeForAccount:(NSDictionary *)account {
+    [[NSFileManager defaultManager] removeItemAtPath:[self capeCachePathForAccount:account] error:nil];
 }
 
 #pragma mark - Resolution
 
-- (void)skinImageForAccount:(NSDictionary *)account completion:(void (^)(UIImage *))completion {
+- (void)skinImageForAccount:(NSDictionary *)account completion:(void (^)(UIImage * _Nullable))completion {
     if (!completion) return;
     BOOL isEly = [account[@"accountType"] isEqualToString:@"elyby"];
     BOOL isPremium = SkinAccountIsMicrosoft(account);
@@ -173,7 +187,6 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
         return;
     }
 
-    NSString *cachePath = [self cachePathForAccount:account];
     UIImage *cached = [self cachedSkinForAccount:account];
     if (cached) {
         dispatch_async(dispatch_get_main_queue(), ^{ completion(cached); });
@@ -200,6 +213,67 @@ static BOOL SkinAccountIsMicrosoft(NSDictionary *account) {
         UIImage *head = skin ? [SkinTextureManager headImageFromSkinImage:skin size:size] : nil;
         completion(head);
     }];
+}
+
+- (void)capeImageForAccount:(NSDictionary *)account
+                 completion:(void (^)(UIImage * _Nullable))completion {
+    if (!completion) return;
+    BOOL isMicrosoft = SkinAccountIsMicrosoft(account);
+    BOOL isDemo = isMicrosoft && [account[@"profileId"] isEqualToString:kLocalProfileId];
+    if (!isMicrosoft || isDemo) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+        return;
+    }
+
+    NSString *cachePath = [self capeCachePathForAccount:account];
+    UIImage *cached = [[NSFileManager defaultManager] fileExistsAtPath:cachePath]
+        ? [UIImage imageWithContentsOfFile:cachePath] : nil;
+    if (cached) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(cached); });
+        // Refresh in the background so a newly equipped cape appears next time.
+        [self downloadCapeForAccount:account completion:^(UIImage *image) {}];
+        return;
+    }
+
+    [self downloadCapeForAccount:account completion:^(UIImage *image) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(image); });
+    }];
+}
+
+- (void)downloadCapeForAccount:(NSDictionary *)account completion:(void (^)(UIImage *))completion {
+    NSString *profileId = account[@"profileId"] ?: @"";
+    NSString *clean = [[profileId stringByReplacingOccurrencesOfString:@"-" withString:@""] lowercaseString];
+    if (clean.length == 0) { completion(nil); return; }
+    NSString *lookup = [NSString stringWithFormat:@"https://sessionserver.mojang.com/session/minecraft/profile/%@", clean];
+    NSURLSessionDataTask *task = [NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:lookup]
+        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            NSString *textureURL = nil;
+            if (!error && data) {
+                NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                for (NSDictionary *prop in json[@"properties"] ?: @[]) {
+                    if (![prop[@"name"] isEqualToString:@"textures"]) continue;
+                    NSString *value = prop[@"value"];
+                    if (![value isKindOfClass:[NSString class]]) continue;
+                    NSData *decoded = [[NSData alloc] initWithBase64EncodedString:value options:0];
+                    NSDictionary *textures = decoded ? [NSJSONSerialization JSONObjectWithData:decoded options:0 error:nil] : nil;
+                    NSDictionary *cape = textures[@"textures"][@"CAPE"];
+                    id url = cape[@"url"];
+                    if ([url isKindOfClass:[NSString class]]) textureURL = url;
+                }
+            }
+            if (!textureURL) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+                return;
+            }
+            [self fetchTextureURL:textureURL completion:^(UIImage *image) {
+                if (image) {
+                    NSData *png = UIImagePNGRepresentation(image);
+                    if (png) [png writeToFile:[self capeCachePathForAccount:account] atomically:YES];
+                }
+                completion(image);
+            }];
+        }];
+    [task resume];
 }
 
 - (void)downloadSkinForAccount:(NSDictionary *)account completion:(void (^)(UIImage *))completion {

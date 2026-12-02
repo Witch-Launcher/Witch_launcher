@@ -16,17 +16,17 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)localPrefersSlimForUsername:(NSString *)username;
 
 /// Bundled default skin (slim = Alex, otherwise Steve). Local accounts only.
-+ (UIImage *)bundledDefaultSkinSlim:(BOOL)slim;
++ (nullable UIImage *)bundledDefaultSkinSlim:(BOOL)slim;
 
 /// Head crop (face region) of a bundled default skin, scaled to `size` px.
-+ (UIImage *)bundledDefaultHeadSlim:(BOOL)slim size:(CGFloat)size;
++ (nullable UIImage *)bundledDefaultHeadSlim:(BOOL)slim size:(CGFloat)size;
 
 /// Bundled head for a local account honoring its per-account preference.
-+ (UIImage *)localHeadForUsername:(NSString *)username size:(CGFloat)size;
++ (nullable UIImage *)localHeadForUsername:(NSString *)username size:(CGFloat)size;
 
 /// Raw skin for any account. Always calls completion on the main queue.
 /// Falls back to the cached file, then to the bundled Steve skin.
-- (void)skinImageForAccount:(NSDictionary *)account completion:(void (^)(UIImage *))completion;
+- (void)skinImageForAccount:(NSDictionary *)account completion:(void (^)(UIImage * _Nullable))completion;
 
 /// Face crop (base + hat layer) rendered from a raw 64x64 skin texture.
 /// Returns a square image of `size` points, or nil when the texture is invalid.
@@ -39,8 +39,17 @@ NS_ASSUME_NONNULL_BEGIN
                        size:(CGFloat)size
                  completion:(void (^)(UIImage * _Nullable head))completion;
 
-/// Removes the cached skin for the account (e.g. after deletion).
+/// Resolves the cape currently equipped on a Microsoft account (from the
+/// sessionserver textures payload). Always calls completion on the main queue
+/// with nil when the account has no cape or is not a Microsoft account.
+- (void)capeImageForAccount:(NSDictionary *)account
+                 completion:(void (^)(UIImage * _Nullable cape))completion;
+
+/// Removes the cached skin and cape for the account (e.g. after deletion).
 - (void)evictCachedSkinForAccount:(NSDictionary *)account;
+
+/// Removes only the cached cape (e.g. after equipping a new one).
+- (void)evictCachedCapeForAccount:(NSDictionary *)account;
 
 @end
 

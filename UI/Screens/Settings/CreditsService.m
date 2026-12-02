@@ -116,16 +116,30 @@ NSNotificationName const CreditsDidUpdateNotification = @"CreditsDidUpdateNotifi
     self.hasData = components.count > 0 || socials.count > 0;
 }
 
-- (void)appendBundledCreditsToComponents:(NSMutableArray<CreditsComponent *> *)components {
+- (BOOL)components:(NSArray<CreditsComponent *> *)components containName:(NSString *)name {
     for (CreditsComponent *component in components) {
-        if ([component.name localizedCaseInsensitiveContainsString:@"Huffdee"]) return;
+        if ([component.name localizedCaseInsensitiveContainsString:name]) return YES;
     }
-    CreditsComponent *huffdee = [[CreditsComponent alloc] init];
-    huffdee.name = @"Huffdee RTSS Overlays";
-    huffdee.url = @"https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins";
-    huffdee.license = @"MIT License";
-    huffdee.licenseUrl = @"https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins/blob/main/LICENSE";
-    [components addObject:huffdee];
+    return NO;
+}
+
+- (void)appendBundledCreditsToComponents:(NSMutableArray<CreditsComponent *> *)components {
+    if (![self components:components containName:@"Huffdee"]) {
+        CreditsComponent *huffdee = [[CreditsComponent alloc] init];
+        huffdee.name = @"Huffdee RTSS Overlays";
+        huffdee.url = @"https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins";
+        huffdee.license = @"MIT License";
+        huffdee.licenseUrl = @"https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins/blob/main/LICENSE";
+        [components addObject:huffdee];
+    }
+    if (![self components:components containName:@"skinview3d"]) {
+        CreditsComponent *skinview3d = [[CreditsComponent alloc] init];
+        skinview3d.name = @"skinview3d";
+        skinview3d.url = @"https://github.com/bs-community/skinview3d";
+        skinview3d.license = @"MIT License";
+        skinview3d.licenseUrl = @"https://github.com/bs-community/skinview3d/blob/master/LICENSE";
+        [components addObject:skinview3d];
+    }
 }
 
 // Extracts "[Label](url)" pairs from a line. Lines like
