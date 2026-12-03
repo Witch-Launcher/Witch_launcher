@@ -7,15 +7,13 @@
 NSNotificationName const AmethystMarqueeSettingDidChangeNotification = @"AmethystMarqueeSettingDidChangeNotification";
 
 static const CGFloat kMarqueePointsPerSecond = 34.0;
-static const CGFloat kMarqueeEndGap = 18.0;
+static const CGFloat kMarqueeLoopGap = 160.0;
 static const NSTimeInterval kMarqueeStartPause = 0.9;
-static const NSTimeInterval kMarqueeEndPause = 1.1;
 
 #pragma mark - Per-label state
 
 @interface AmethystMarqueeState : NSObject
 @property (nonatomic) BOOL active;
-@property (nonatomic) BOOL waitingToRestart;
 @property (nonatomic) BOOL measurementValid;
 @property (nonatomic) CGFloat textWidth;
 @property (nonatomic) CGFloat textHeight;
@@ -127,27 +125,15 @@ static void *kAmethystMarqueeStateKey = &kAmethystMarqueeStateKey;
         }
         if (now < state.pausedUntil) continue;
 
-        CGFloat available = CGRectGetWidth(label.bounds);
-        CGFloat maxOffset = state.textWidth + kMarqueeEndGap - available;
-        if (maxOffset <= 0.5) {
+        CGFloat period = state.textWidth + kMarqueeLoopGap;
+        if (period <= 0.5) {
             [label am_stopMarquee];
             continue;
         }
 
-        if (state.waitingToRestart) {
-            state.waitingToRestart = NO;
-            state.offset = 0;
-            state.pausedUntil = now + kMarqueeStartPause;
-            [label setNeedsDisplay];
-            continue;
-        }
-
-        CGFloat step = kMarqueePointsPerSecond * delta;
-        state.offset += step;
-        if (state.offset >= maxOffset) {
-            state.offset = maxOffset;
-            state.waitingToRestart = YES;
-            state.pausedUntil = now + kMarqueeEndPause;
+        state.offset += kMarqueePointsPerSecond * delta;
+        if (state.offset >= period) {
+            state.offset = fmod(state.offset, period);
         }
         [label setNeedsDisplay];
     }
@@ -261,7 +247,6 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     state.textWidth = 0;
     state.textHeight = 0;
     state.offset = 0;
-    state.waitingToRestart = NO;
     state.pausedUntil = CACurrentMediaTime() + kMarqueeStartPause;
 }
 
@@ -367,16 +352,13 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     state.textHeight = naturalSize.height;
     state.measurementValid = YES;
 
-    CGFloat maxOffset = naturalSize.width + kMarqueeEndGap - available;
-    if (state.offset > maxOffset) {
-        state.offset = 0;
-        state.waitingToRestart = NO;
-        state.pausedUntil = CACurrentMediaTime() + kMarqueeStartPause;
+    CGFloat period = naturalSize.width + kMarqueeLoopGap;
+    if (state.offset >= period) {
+        state.offset = fmod(state.offset, period);
     }
     if (!state.active) {
         state.active = YES;
         state.offset = 0;
-        state.waitingToRestart = NO;
         state.pausedUntil = CACurrentMediaTime() + kMarqueeStartPause;
         [self setNeedsDisplay];
     }
@@ -389,7 +371,6 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     BOOL wasActive = state.active;
     state.active = NO;
     state.offset = 0;
-    state.waitingToRestart = NO;
     [[AmethystMarqueeDriver shared] deactivateLabel:self];
     if (wasActive) [self setNeedsDisplay];
 }
@@ -475,26 +456,24 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     paragraph.lineBreakMode = NSLineBreakByClipping;
 
     CGFloat textWidth = MAX(textSize.width, state.textWidth) + 1.0;
+    CGFloat period = state.textWidth + kMarqueeLoopGap;
+    CGFloat direction = rightToLeft ? -1.0 : 1.0;
     CGFloat originX = rightToLeft
         ? CGRectGetMaxX(self.bounds) - textWidth + state.offset
         : CGRectGetMinX(rect) - state.offset;
-    CGRect drawRect = CGRectMake(originX,
-                                 CGRectGetMidY(rect) - textSize.height / 2.0,
-                                 textWidth,
-                                 textSize.height);
+    CGFloat originY = CGRectGetMidY(rect) - textSize.height / 2.0;
 
-    CGContextSaveGState(context);
-    CGContextClipToRect(context, self.bounds);
-
+    NSMutableAttributedString *attributed = nil;
     if (self.attributedText.length > 0) {
-        NSMutableAttributedString *attributed = [self.attributedText mutableCopy];
+        attributed = [self.attributedText mutableCopy];
         [attributed addAttribute:NSParagraphStyleAttributeName value:paragraph range:NSMakeRange(0, attributed.length)];
-        [attributed drawInRect:drawRect];
-    } else {
+    }
+    NSMutableDictionary *attributes = nil;
+    if (!attributed) {
         UIColor *textColor = (self.highlighted && self.highlightedTextColor) ? self.highlightedTextColor : self.textColor;
         if (!textColor) textColor = [UIColor labelColor];
 
-        NSMutableDictionary *attributes = [NSMutableDictionary dictionary];
+        attributes = [NSMutableDictionary dictionary];
         attributes[NSFontAttributeName] = self.font ?: [UIFont systemFontOfSize:17.0];
         attributes[NSForegroundColorAttributeName] = textColor;
         attributes[NSParagraphStyleAttributeName] = paragraph;
@@ -504,10 +483,28 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
             shadow.shadowOffset = self.shadowOffset;
             attributes[NSShadowAttributeName] = shadow;
         }
-        [self.text drawWithRect:drawRect
-                        options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
-                     attributes:attributes
-                        context:nil];
+    }
+
+    CGContextSaveGState(context);
+    CGContextClipToRect(context, self.bounds);
+
+    // Draw two copies separated by a long gap so the end of the text is
+    // followed seamlessly by its beginning when the loop wraps.
+    for (NSInteger copy = 0; copy < 2; copy++) {
+        CGFloat x = originX + direction * period * copy;
+        CGRect drawRect = CGRectMake(x, originY, textWidth, textSize.height);
+        if (CGRectGetMaxX(drawRect) <= CGRectGetMinX(self.bounds) ||
+            CGRectGetMinX(drawRect) >= CGRectGetMaxX(self.bounds)) {
+            continue;
+        }
+        if (attributed) {
+            [attributed drawInRect:drawRect];
+        } else {
+            [self.text drawWithRect:drawRect
+                            options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
+                         attributes:attributes
+                            context:nil];
+        }
     }
 
     CGContextRestoreGState(context);
