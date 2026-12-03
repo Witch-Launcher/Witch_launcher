@@ -12,6 +12,7 @@
 #import "UIView+LiquidGlass.h"
 #import "AppSheet.h"
 #import "FontManager.h"
+#import "UILabel+AmethystMarquee.h"
 #import "system_monitor.h"
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -481,6 +482,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"switch", @"label": localize(@"appearance.launch_splash", nil), @"key": @"appearance.launch_splash"},
             @{@"type": @"splash", @"label": localize(@"appearance.splash_background", nil)},
             @{@"type": @"slider", @"label": localize(@"appearance.splash_blur", nil), @"key": @"appearance.splash_blur", @"min": @0, @"max": @100, @"suffix": @"%"},
+            @{@"type": @"switch", @"label": localize(@"appearance.auto_scroll_text", nil), @"key": @"general.marquee_enabled"},
             @{@"type": @"switch", @"label": localize(@"preference.title.log_auto_scroll", nil), @"key": @"general.log_auto_scroll"},
             @{@"type": @"slider", @"label": localize(@"preference.title.log_scroll_speed", nil), @"key": @"general.log_scroll_speed", @"min": @25, @"max": @300, @"suffix": @"%"},
             @{@"type": @"font", @"label": localize(@"appearance.launcher_font", nil)},
@@ -1679,6 +1681,8 @@ static BOOL isPercentPrefKey(NSString *key) {
         setPrefBool(key, nowOn);
         if ([key isEqualToString:@"general.liquid_glass"]) {
             [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+        } else if ([key isEqualToString:@"general.marquee_enabled"]) {
+            [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
         }
     }
     [HapticManager.shared play:HapticTypeLight];
@@ -1740,6 +1744,8 @@ static BOOL isPercentPrefKey(NSString *key) {
         [self reloadTables];
     } else if ([item[@"key"] isEqualToString:@"general.liquid_glass"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+    } else if ([item[@"key"] isEqualToString:@"general.marquee_enabled"]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
     }
 }
 

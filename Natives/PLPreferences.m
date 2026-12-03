@@ -79,6 +79,9 @@
             // Slow auto-roll of the log text (splash panel + in-game overlay).
             @"log_auto_scroll": @YES,
             @"log_scroll_speed": @(1.0),
+            // Marquee for any single-line label whose text is wider than the
+            // label (Settings > Appearance). On by default.
+            @"marquee_enabled": @YES,
         }.mutableCopy,
         @"profile": @{
             // Legacy tab-bar position. The live setting is the per-orientation

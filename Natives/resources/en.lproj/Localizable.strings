@@ -1311,6 +1311,7 @@
 "profiles.tab_worlds" = "Worlds";
 "profiles.tab_packs_short" = "Packs";
 "appearance.ui_border" = "UI Border";
+"appearance.auto_scroll_text" = "Auto-scroll long text";
 "appearance.border_color" = "Border Color";
 "appearance.launcher_font" = "Launcher font";
 "appearance.font_default" = "System default";

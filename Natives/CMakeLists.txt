@@ -376,6 +376,7 @@ egl_bridge.m
     ../UI/Common/AmethystProjectCell.m
     ../UI/Common/UIView+LiquidGlass.m
     ../UI/Common/AmethystBlurView.m
+    ../UI/Common/UILabel+AmethystMarquee.m
     ../UI/Common/LinearProgressView.m
    ../UI/Common/BlurredDialog.m
    ../UI/Common/AppErrorDialog.m
