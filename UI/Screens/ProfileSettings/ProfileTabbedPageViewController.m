@@ -230,7 +230,19 @@
     if (![self isValidTabPosition:pos]) pos = toPortrait ? @"bottom" : @"left";
     [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
         [self applyTabPosition:pos animate:NO];
-    } completion:nil];
+    } completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+        // Safe-area insets settle after the rotation animation; re-apply so
+        // the rail/card can never stay under the notch or Dynamic Island.
+        [self applyTabPosition:pos animate:NO];
+        [self.view setNeedsLayout];
+        [self.view layoutIfNeeded];
+    }];
+}
+
+- (void)viewSafeAreaInsetsDidChange {
+    [super viewSafeAreaInsetsDidChange];
+    // Rebuild against the fresh insets (rotation, status/nav bar changes).
+    [self applyTabPosition:[self tabPosition] animate:NO];
 }
 
 - (void)cycleTabPosition {
@@ -250,48 +262,52 @@
     if (_chromeConstraints) [NSLayoutConstraint deactivateConstraints:_chromeConstraints];
     BOOL vertical = [pos isEqualToString:@"left"] || [pos isEqualToString:@"right"];
     _tabStack.axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+    // Every edge must follow the safe area: in landscape the notch / Dynamic
+    // Island sits on the left or right, so pinning to the raw view edge put
+    // the rail and the card underneath it.
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     NSMutableArray *c = [NSMutableArray array];
     if ([pos isEqualToString:@"left"]) {
         [c addObjectsFromArray:@[
-            [_tabPill.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
-            [_tabPill.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-            [_tabPill.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+            [_tabPill.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+            [_tabPill.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
+            [_tabPill.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
             [_tabPill.widthAnchor constraintEqualToConstant:62],
-            [_cardHost.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
+            [_cardHost.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
             [_cardHost.leadingAnchor constraintEqualToAnchor:_tabPill.trailingAnchor constant:8],
-            [_cardHost.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
-            [_cardHost.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+            [_cardHost.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
+            [_cardHost.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
         ]];
     } else if ([pos isEqualToString:@"right"]) {
         [c addObjectsFromArray:@[
-            [_tabPill.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
-            [_tabPill.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
-            [_tabPill.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+            [_tabPill.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+            [_tabPill.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
+            [_tabPill.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
             [_tabPill.widthAnchor constraintEqualToConstant:62],
-            [_cardHost.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
-            [_cardHost.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
+            [_cardHost.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+            [_cardHost.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
             [_cardHost.trailingAnchor constraintEqualToAnchor:_tabPill.leadingAnchor constant:-8],
-            [_cardHost.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+            [_cardHost.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
         ]];
     } else if ([pos isEqualToString:@"top"]) {
         [c addObjectsFromArray:@[
-            [_tabPill.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
-            [_tabPill.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-            [_tabPill.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+            [_tabPill.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+            [_tabPill.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
+            [_tabPill.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
             [_tabPill.heightAnchor constraintEqualToConstant:56],
             [_cardHost.topAnchor constraintEqualToAnchor:_tabPill.bottomAnchor constant:8],
-            [_cardHost.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-            [_cardHost.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
-            [_cardHost.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+            [_cardHost.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
+            [_cardHost.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
+            [_cardHost.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
         ]];
     } else {
         [c addObjectsFromArray:@[
-            [_cardHost.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
-            [_cardHost.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-            [_cardHost.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+            [_cardHost.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+            [_cardHost.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
+            [_cardHost.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
             [_cardHost.bottomAnchor constraintEqualToAnchor:_tabPill.topAnchor constant:-8],
             [_tabPill.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-            [_tabPill.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+            [_tabPill.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
             [_tabPill.heightAnchor constraintEqualToConstant:56],
         ]];
     }

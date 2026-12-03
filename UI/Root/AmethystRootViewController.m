@@ -304,6 +304,27 @@
     [UIViewController attemptRotationToDeviceOrientation];
 }
 
+// The root view's cached safe-area insets can lag one layout pass behind a
+// rotation (and behind applyUIScaleToRootView rewriting its bounds). The
+// window's insets are authoritative for the current orientation, so derive
+// the shell's insets from them, converted into the zoomed virtual canvas.
+- (UIEdgeInsets)currentSafeAreaInsets {
+    UIEdgeInsets insets = self.view.safeAreaInsets;
+    UIWindow *window = self.view.window;
+    if (!window) return insets;
+    CGRect winBounds = window.bounds;
+    CGRect viewFrame = self.view.frame;
+    if (fabs(viewFrame.size.width - winBounds.size.width) > 0.5 ||
+        fabs(viewFrame.size.height - winBounds.size.height) > 0.5) {
+        return insets;
+    }
+    CGFloat scale = ThemeManager.shared.uiScale;
+    if (scale <= 0.001) scale = 1.0;
+    UIEdgeInsets winInsets = window.safeAreaInsets;
+    return UIEdgeInsetsMake(winInsets.top / scale, winInsets.left / scale,
+                            winInsets.bottom / scale, winInsets.right / scale);
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
@@ -334,7 +355,7 @@
     CGFloat fGap = MAX(0.0, MIN([shellDefs floatForKey:@"amethyst_shell_gap"], 12.0));
     CGFloat innerGap = MAX(0.0, MIN([shellDefs floatForKey:@"amethyst_shell_inner_gap"], 12.0));
 
-    UIEdgeInsets safeArea = self.view.safeAreaInsets;
+    UIEdgeInsets safeArea = [self currentSafeAreaInsets];
 
     CGFloat topBarY = safeArea.top;
 
@@ -461,7 +482,10 @@
 
 - (void)viewSafeAreaInsetsDidChange {
     [super viewSafeAreaInsetsDidChange];
+    // Re-run the shell layout immediately with the fresh insets instead of
+    // waiting for a later pass (rotation used to leave the top bar offset).
     [self.view setNeedsLayout];
+    [self.view layoutIfNeeded];
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
@@ -555,6 +579,15 @@
         // drift away from the zoomed layout; re-assert the scale once the
         // rotation settles.
         [ThemeManager.shared applyUIScaleToAllWindows];
+        // The window's safe area can settle one runloop after the rotation
+        // animation ends. Lay out now and once more on the next tick so the
+        // top bar and shell never keep the previous orientation's inset.
+        [self.view setNeedsLayout];
+        [self.view layoutIfNeeded];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.view setNeedsLayout];
+            [self.view layoutIfNeeded];
+        });
     }];
 }
 
@@ -710,7 +743,7 @@
 }
 
 - (void)layoutQuickPanel:(BOOL)visible {
-    UIEdgeInsets safeArea = self.view.safeAreaInsets;
+    UIEdgeInsets safeArea = [self currentSafeAreaInsets];
     CGFloat w = [self quickPanelWidth];
     CGFloat top = safeArea.top + 2 + 44.0;
     CGFloat h = self.view.bounds.size.height - top - safeArea.bottom - 5.0;
