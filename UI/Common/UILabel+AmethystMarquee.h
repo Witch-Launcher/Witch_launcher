@@ -9,10 +9,10 @@ extern NSNotificationName const AmethystMarqueeSettingDidChangeNotification;
 /// Global marquee support for every UILabel. When the text of a single-line
 /// label is wider than the label, the text slowly scrolls horizontally instead
 /// of staying clipped/truncated. Controlled from
-/// Settings > Appearance, backed by `general.marquee_enabled` (default ON).
+/// Settings > Appearance, backed by `general.marquee_enabled` (default OFF).
 @interface UILabel (AmethystMarquee)
 
-/// YES when the global auto-scroll preference is enabled. Defaults to YES.
+/// YES when the global auto-scroll preference is enabled. Defaults to NO.
 + (BOOL)amethyst_marqueeEnabled;
 
 @end

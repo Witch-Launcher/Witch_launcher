@@ -174,7 +174,21 @@ static void *kAmethystMarqueeStateKey = &kAmethystMarqueeStateKey;
 static void AmethystSwapMethods(Class cls, SEL original, SEL replacement) {
     Method originalMethod = class_getInstanceMethod(cls, original);
     Method replacementMethod = class_getInstanceMethod(cls, replacement);
-    if (originalMethod && replacementMethod) {
+    if (!originalMethod || !replacementMethod) {
+        return;
+    }
+    // layoutSubviews, didMoveToWindow, setHidden: and setAlpha: are inherited
+    // from UIView. Exchanging the inherited Method in place rewrites UIView's
+    // method table, so every view (UITransitionView, UIButton, ...) starts
+    // running the UILabel replacement and crashes on the am_* selector.
+    // Install a class-local copy on UILabel first, then swap that copy.
+    if (class_addMethod(cls, original,
+                        method_getImplementation(replacementMethod),
+                        method_getTypeEncoding(replacementMethod))) {
+        class_replaceMethod(cls, replacement,
+                            method_getImplementation(originalMethod),
+                            method_getTypeEncoding(originalMethod));
+    } else {
         method_exchangeImplementations(originalMethod, replacementMethod);
     }
 }
@@ -186,7 +200,7 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     } @catch (__unused NSException *exception) {
     }
     NSNumber *stored = [[NSUserDefaults standardUserDefaults] objectForKey:@"general.marquee_enabled"];
-    return stored ? stored.boolValue : YES;
+    return stored ? stored.boolValue : NO;
 }
 
 @implementation UILabel (AmethystMarquee)

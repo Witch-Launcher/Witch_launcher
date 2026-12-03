@@ -80,8 +80,8 @@
             @"log_auto_scroll": @YES,
             @"log_scroll_speed": @(1.0),
             // Marquee for any single-line label whose text is wider than the
-            // label (Settings > Appearance). On by default.
-            @"marquee_enabled": @YES,
+            // label (Settings > Appearance). Off by default; opt-in.
+            @"marquee_enabled": @NO,
         }.mutableCopy,
         @"profile": @{
             // Legacy tab-bar position. The live setting is the per-orientation
@@ -511,6 +511,15 @@
     if ([internal isKindOfClass:[NSMutableDictionary class]] &&
         ![internal[@"mg_apple_defaults_v1"] boolValue]) {
         internal[@"mg_apple_defaults_v1"] = @YES;
+    }
+
+    // The marquee shipped enabled by default; reset it once so installs that
+    // ran the previous build pick up the new opt-in default. Manual toggles
+    // made after this migration are preserved.
+    if ([internal isKindOfClass:[NSMutableDictionary class]] &&
+        ![internal[@"marquee_off_default_v1"] boolValue]) {
+        pref[@"general"][@"marquee_enabled"] = @NO;
+        internal[@"marquee_off_default_v1"] = @YES;
     }
 
     return pref;
