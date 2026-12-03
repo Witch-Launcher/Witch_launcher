@@ -732,22 +732,31 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
 - (void)resetAppearance {
     [_colorOverrides removeAllObjects];
 
+    // The border color is an appearance color like the others; leaving it out
+    // made it survive a reset (it was read back on the next launch).
     NSArray *colorKeys = @[@"amethyst_accent_color", @"amethyst_bg_color", @"amethyst_card_bg_color",
                            @"amethyst_sidebar_bg_color", @"amethyst_topbar_bg_color", @"amethyst_rightpanel_bg_color",
-                           @"amethyst_text_color", @"amethyst_secondary_text_color"];
+                           @"amethyst_text_color", @"amethyst_secondary_text_color", @"amethyst_ui_border_color"];
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     for (NSString *key in colorKeys) {
         [defaults removeObjectForKey:[self modePrefKeyFor:key dark:YES]];
         [defaults removeObjectForKey:[self modePrefKeyFor:key dark:NO]];
         [defaults removeObjectForKey:key];
     }
-    [defaults removeObjectForKey:@"amethyst_bg_image"];
-    [defaults removeObjectForKey:@"amethyst_bg_video"];
-    [defaults removeObjectForKey:@"amethyst_bg_blur"];
-    [defaults removeObjectForKey:@"amethyst_ui_opacity"];
-    [defaults removeObjectForKey:@"amethyst_card_opacity"];
-    [defaults removeObjectForKey:@"amethyst_ui_scale"];
-    [defaults removeObjectForKey:@"amethyst_settings_blur"];
+
+    // Reset every visual preference shown in Appearance, not just the colors:
+    // panel blurs, border/shell values and the remaining sliders used to keep
+    // their old values after tapping Reset Appearance.
+    NSArray *appearanceKeys = @[@"amethyst_bg_image", @"amethyst_bg_video", @"amethyst_bg_blur",
+                                @"amethyst_ui_opacity", @"amethyst_card_opacity", @"amethyst_ui_scale",
+                                @"amethyst_settings_blur", @"amethyst_topbar_blur",
+                                @"amethyst_sidebar_blur", @"amethyst_rightpanel_blur",
+                                @"amethyst_ui_border_enabled", @"amethyst_ui_border_width",
+                                @"amethyst_ui_border_radius", @"amethyst_shell_gap",
+                                @"amethyst_shell_inner_gap"];
+    for (NSString *key in appearanceKeys) {
+        [defaults removeObjectForKey:key];
+    }
 
     _backgroundImage = nil;
     _blurredBackgroundImage = nil;
@@ -756,6 +765,11 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
     _uiOpacity = 1.0;
     _cardOpacity = 1.0;
     _uiScale = 1.0;
+    // The border properties are plain ivars cached at launch; removing the
+    // defaults alone left the old outline on screen until the next launch.
+    _uiBorderEnabled = NO;
+    _uiBorderWidth = 1.0;
+    _uiBorderCornerRadius = 10.0;
 
     NSString *imgPath = amethyst_hidden_path(@"amethyst_bg.png");
     [[NSFileManager defaultManager] removeItemAtPath:imgPath error:nil];

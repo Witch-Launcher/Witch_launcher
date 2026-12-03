@@ -2481,7 +2481,18 @@ static BOOL isPercentPrefKey(NSString *key) {
 }
 
 - (void)resetAppearance {
+    // Appearance rows backed by the launcher preference plist or other
+    // stores were skipped before, so a reset only reverted part of the tab.
+    setPrefObject(@"general.liquid_glass", @NO);
+    setPrefObject(@"general.mainsidebar_portrait", @"bottom");
+    setPrefObject(@"general.mainsidebar_landscape", @"left");
+    setPrefObject(@"appearance.launch_splash", @NO);
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"appearance.splash_blur"];
+    [[FontManager shared] useSystemFont];
+
     [ThemeManager.shared resetAppearance];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
     [self reloadTables];
 }
 
