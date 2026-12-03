@@ -15,10 +15,11 @@ static const NSTimeInterval kMarqueeEndPause = 1.1;
 
 @interface AmethystMarqueeState : NSObject
 @property (nonatomic) BOOL active;
+@property (nonatomic) BOOL waitingToRestart;
 @property (nonatomic) BOOL measurementValid;
 @property (nonatomic) CGFloat textWidth;
+@property (nonatomic) CGFloat textHeight;
 @property (nonatomic) CGFloat offset;
-@property (nonatomic) NSInteger direction;
 @property (nonatomic) NSTimeInterval pausedUntil;
 @end
 
@@ -35,7 +36,8 @@ static void *kAmethystMarqueeStateKey = &kAmethystMarqueeStateKey;
 - (void)am_evaluateMarquee;
 - (void)am_stopMarquee;
 - (void)am_textDidChange;
-- (CGFloat)am_measuredTextWidth;
+- (CGFloat)am_availableTextWidth;
+- (CGSize)am_naturalTextSize;
 - (CGSize)am_renderTextSize;
 - (BOOL)am_hasTextAttachment;
 @end
@@ -132,21 +134,20 @@ static void *kAmethystMarqueeStateKey = &kAmethystMarqueeStateKey;
             continue;
         }
 
+        if (state.waitingToRestart) {
+            state.waitingToRestart = NO;
+            state.offset = 0;
+            state.pausedUntil = now + kMarqueeStartPause;
+            [label setNeedsDisplay];
+            continue;
+        }
+
         CGFloat step = kMarqueePointsPerSecond * delta;
-        if (state.direction >= 0) {
-            state.offset += step;
-            if (state.offset >= maxOffset) {
-                state.offset = maxOffset;
-                state.direction = -1;
-                state.pausedUntil = now + kMarqueeEndPause;
-            }
-        } else {
-            state.offset -= step;
-            if (state.offset <= 0) {
-                state.offset = 0;
-                state.direction = 1;
-                state.pausedUntil = now + kMarqueeStartPause;
-            }
+        state.offset += step;
+        if (state.offset >= maxOffset) {
+            state.offset = maxOffset;
+            state.waitingToRestart = YES;
+            state.pausedUntil = now + kMarqueeEndPause;
         }
         [label setNeedsDisplay];
     }
@@ -248,8 +249,6 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     AmethystMarqueeState *state = [self am_existingState];
     if (!state) {
         state = [[AmethystMarqueeState alloc] init];
-        state.direction = 1;
-        state.measurementValid = NO;
         objc_setAssociatedObject(self, kAmethystMarqueeStateKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return state;
@@ -259,8 +258,10 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     AmethystMarqueeState *state = [self am_existingState];
     if (!state) return;
     state.measurementValid = NO;
+    state.textWidth = 0;
+    state.textHeight = 0;
     state.offset = 0;
-    state.direction = 1;
+    state.waitingToRestart = NO;
     state.pausedUntil = CACurrentMediaTime() + kMarqueeStartPause;
 }
 
@@ -280,44 +281,44 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     return found;
 }
 
-- (CGFloat)am_measuredTextWidth {
-    AmethystMarqueeState *state = [self am_state];
-    if (state.measurementValid) return state.textWidth;
-
-    CGFloat width = 0;
-    NSAttributedString *attributed = self.attributedText;
-    if (attributed.length > 0) {
-        CGRect rect = [attributed boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
-                                               options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
-                                               context:nil];
-        width = ceil(rect.size.width);
-    } else if (self.text.length > 0) {
-        UIFont *font = self.font ?: [UIFont systemFontOfSize:17.0];
-        CGRect rect = [self.text boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
-                                              options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
-                                           attributes:@{NSFontAttributeName: font}
-                                              context:nil];
-        width = ceil(rect.size.width);
-    }
-    state.textWidth = width;
-    state.measurementValid = YES;
-    return width;
+- (CGFloat)am_availableTextWidth {
+    CGRect rect = [self textRectForBounds:self.bounds limitedToNumberOfLines:1];
+    CGFloat width = CGRectGetWidth(rect);
+    return width > 0.5 ? width : CGRectGetWidth(self.bounds);
 }
 
-- (CGSize)am_renderTextSize {
+- (CGSize)am_naturalTextSize {
+    // Ask UILabel for the space its text needs when width is not constrained.
+    // This honours attributed text, kerning, tightening, line height and any
+    // label subclass sizing, so it matches what the label considers truncation
+    // instead of relying on a rough string measurement.
+    CGSize size = [self sizeThatFits:CGSizeMake(1.0e7, 1.0e7)];
+    if (size.width > 0.5 && size.height > 0.5) {
+        return size;
+    }
+
+    // Fallback for subclasses that do not answer sizeThatFits:.
     NSAttributedString *attributed = self.attributedText;
     if (attributed.length > 0) {
         CGRect rect = [attributed boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
                                                options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                                                context:nil];
-        return CGSizeMake(ceil(rect.size.width), ceil(rect.size.height));
+        return rect.size;
     }
     UIFont *font = self.font ?: [UIFont systemFontOfSize:17.0];
     CGRect rect = [self.text boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
                                           options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                                        attributes:@{NSFontAttributeName: font}
                                           context:nil];
-    return CGSizeMake(ceil(rect.size.width), MAX(ceil(rect.size.height), ceil(font.lineHeight)));
+    return CGSizeMake(rect.size.width, MAX(rect.size.height, font.lineHeight));
+}
+
+- (CGSize)am_renderTextSize {
+    AmethystMarqueeState *state = [self am_existingState];
+    if (state.measurementValid && state.textWidth > 0 && state.textHeight > 0) {
+        return CGSizeMake(state.textWidth, state.textHeight);
+    }
+    return [self am_naturalTextSize];
 }
 
 - (void)am_evaluateMarquee {
@@ -343,24 +344,39 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
         return;
     }
 
-    CGFloat textWidth = [self am_measuredTextWidth];
-    CGFloat available = CGRectGetWidth(self.bounds);
-    if (textWidth <= available + 0.5) {
+    NSString *plainText = self.text ?: self.attributedText.string;
+    if ([[plainText stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] length] == 0) {
+        [self am_stopMarquee];
+        return;
+    }
+
+    CGFloat available = [self am_availableTextWidth];
+    if (available <= 1.0) {
+        [self am_stopMarquee];
+        return;
+    }
+
+    CGSize naturalSize = [self am_naturalTextSize];
+    if (naturalSize.width <= available + 1.0) {
         [self am_stopMarquee];
         return;
     }
 
     AmethystMarqueeState *state = [self am_state];
-    CGFloat maxOffset = textWidth + kMarqueeEndGap - available;
+    state.textWidth = naturalSize.width;
+    state.textHeight = naturalSize.height;
+    state.measurementValid = YES;
+
+    CGFloat maxOffset = naturalSize.width + kMarqueeEndGap - available;
     if (state.offset > maxOffset) {
         state.offset = 0;
-        state.direction = 1;
+        state.waitingToRestart = NO;
         state.pausedUntil = CACurrentMediaTime() + kMarqueeStartPause;
     }
     if (!state.active) {
         state.active = YES;
         state.offset = 0;
-        state.direction = 1;
+        state.waitingToRestart = NO;
         state.pausedUntil = CACurrentMediaTime() + kMarqueeStartPause;
         [self setNeedsDisplay];
     }
@@ -373,7 +389,7 @@ static BOOL AmethystMarqueeSettingEnabled(void) {
     BOOL wasActive = state.active;
     state.active = NO;
     state.offset = 0;
-    state.direction = 1;
+    state.waitingToRestart = NO;
     [[AmethystMarqueeDriver shared] deactivateLabel:self];
     if (wasActive) [self setNeedsDisplay];
 }
