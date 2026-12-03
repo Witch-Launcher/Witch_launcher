@@ -9,10 +9,10 @@ extern NSNotificationName const AmethystMarqueeSettingDidChangeNotification;
 /// Global marquee support for every UILabel. When a single-line label actually
 /// truncates its text (as determined by UILabel's own layout), the text scrolls
 /// once from the start to the end and then repeats. Controlled from
-/// Settings > Appearance, backed by `general.marquee_enabled` (default ON).
+/// Settings > Appearance, backed by `general.marquee_enabled` (default OFF).
 @interface UILabel (AmethystMarquee)
 
-/// YES when the global auto-scroll preference is enabled. Defaults to YES.
+/// YES when the global auto-scroll preference is enabled. Defaults to NO.
 + (BOOL)amethyst_marqueeEnabled;
 
 @end
