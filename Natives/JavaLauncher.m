@@ -1261,6 +1261,16 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
     // native transport off, so it falls back to plain NIO - which is what
     // Minecraft uses on every non-Linux platform anyway.
     margv[++margc] = "-Dio.netty.transport.noNative=true";
+    // Essential world hosting prefers its QUIC transport whenever both peers
+    // advertise support through the ICE ufrag flag. Its QUIC backend is a
+    // host-native library (libnetty_quiche_osx_aarch_64 on this platform);
+    // on iOS the dyld bypass can only load it through the anonymous-mapping
+    // fallback, and the join then hangs forever on "Joining world..." right
+    // after "Using QUIC because both parties support it." in the log.
+    // Essential reads this property into IceManager.SUPPORTS_QUIC; disabling
+    // it makes both sides negotiate PseudoTCP (plain ice4j/UDP) instead,
+    // which is pure Java and works on iOS.
+    margv[++margc] = "-Dessential.sps.quic=false";
     // Voxy sizes its geometry SSBO from GL_MAX_SHADER_STORAGE_BLOCK_SIZE by
     // rounding up to the next power of two and then doubling it. MobileGL
     // advertises at most 512MB, so Voxy asks for 1GB even though Metal's
