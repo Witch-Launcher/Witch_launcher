@@ -31,7 +31,13 @@
 
 void aasdl_setMainReady(NSString *nativesDir);
 
-int clientAPI;
+// GLFW leaves this at GLFW_NO_API until glfwInit()/glfwWindowHint() runs.
+// SDL3 games (Minecraft 26.3+) create their GL context without ever touching
+// the GLFW shim, so a zero-initialized value there means "unset", not "Vulkan".
+// Treat it as OpenGL, otherwise SDL_GL_CreateContext() hands back the
+// CAMetalLayer and GL.createCapabilities() fails with "no OpenGL context
+// current". The GLFW path still overrides it through pojavInit/the hints.
+int clientAPI = GLFW_OPENGL_API;
 __thread basic_render_window_t* currentBundle;
 
 // FPS is counted by the renderer itself, once per finished render frame:
@@ -43,11 +49,13 @@ __thread basic_render_window_t* currentBundle;
 //     real readback rate, not the rate Core Animation happens to consume it at;
 //   * MoltenVK (native Vulkan): mvkSetPresentCallback() hooked into
 //     vkQueuePresentKHR - the exact call that reaches the screen.
-// No CAMetalLayer method is swizzled and no Core Animation property is read, so
-// measuring cannot pace, block or otherwise alter any renderer.
+// The only CAMetalLayer method ever swizzled is nextDrawable, and only for the
+// Metal mod renderer, which presents through no launcher-owned path at all.
+// Measuring never paces, blocks or otherwise alters rendering.
 #include <dlfcn.h>
 #include <stdatomic.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 
 static atomic_uint_fast64_t widgetRenderFrameCount;
 
@@ -82,6 +90,87 @@ static NSString* getMoltenVKDylibPath(void) {
         NSLog(@"[EGLBridge] libMoltenVK12.dylib not shipped, falling back to libMoltenVK.dylib");
     }
     return [frameworks stringByAppendingPathComponent:@"libMoltenVK.dylib"];
+}
+
+// ── Frame-count hooks for renderers that bypass pojavInitOpenGL() ──────────
+// The launch splash (and the FPS widget / hang watchdog) wait on
+// pojavSwapCount(). Every EGL bridge increments it from its swap path, but two
+// renderers never reach those paths:
+//   * native Vulkan / MoltenVK: the window is created with GLFW_NO_API, so
+//     pojavCreateContext() returns the CAMetalLayer before pojavInitOpenGL()
+//     runs and the mvkSetPresentCallback() registration never happened — the
+//     splash stayed up over a perfectly rendered game;
+//   * the Metal renderer: a mod owns SDL + the CAMetalLayer and presents
+//     drawables directly, so no launcher bridge ever sees a frame.
+// Install the matching hook once, before JLI_Launch, from JavaLauncher.
+static BOOL gMoltenVKPresentCounterInstalled;
+static BOOL gMetalDrawableCounterInstalled;
+
+void PLInstallMoltenVKPresentCounter(void) {
+    if (gMoltenVKPresentCounterInstalled) return;
+    NSString *mvkPath = getMoltenVKDylibPath();
+    void *mvk = dlopen(mvkPath.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
+    if (!mvk) {
+        NSLog(@"[EGLBridge] dlopen %@ failed: %s", mvkPath.lastPathComponent, dlerror());
+        return;
+    }
+    void (*setPresentCallback)(void (*)(void)) =
+        (void (*)(void (*)(void)))dlsym(mvk, "mvkSetPresentCallback");
+    if (!setPresentCallback) {
+        NSLog(@"[EGLBridge] libMoltenVK has no mvkSetPresentCallback "
+              @"(rebuild with `make dep_mvk`); Vulkan FPS will read 0");
+        return;
+    }
+    setPresentCallback(pojavNoteRenderFrame);
+    gMoltenVKPresentCounterInstalled = YES;
+    NSLog(@"[EGLBridge] MoltenVK present counter installed");
+}
+
+static id (*gOriginalNextDrawable)(id, SEL);
+
+static id PLCountedNextDrawable(id self, SEL _cmd) {
+    // Every presented frame starts by acquiring a drawable; that is the only
+    // signal the launcher gets from a Metal mod, and nextDrawable returns nil
+    // (uncapped present) rather than blocking when the panel is saturated.
+    pojavNoteRenderFrame();
+    return gOriginalNextDrawable(self, _cmd);
+}
+
+static void PLInstallMetalDrawableCounter(void) {
+    if (gMetalDrawableCounterInstalled) return;
+    gMetalDrawableCounterInstalled = YES;
+    Method nextDrawable = class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable));
+    if (nextDrawable == NULL) {
+        NSLog(@"[EGLBridge] CAMetalLayer nextDrawable missing, Metal frame counting disabled");
+        return;
+    }
+    gOriginalNextDrawable = (id (*)(id, SEL))method_getImplementation(nextDrawable);
+    method_setImplementation(nextDrawable, (IMP)PLCountedNextDrawable);
+    NSLog(@"[EGLBridge] Metal drawable frame counter installed");
+}
+
+// Called from JavaLauncher before JLI_Launch, after the renderer fallback has
+// been resolved and AMETHYST_RENDERER is final.
+static BOOL PLRendererIsMetalMod(void) {
+    const char *rendererC = getenv("AMETHYST_RENDERER");
+    NSString *renderer = rendererC ? @(rendererC) : nil;
+    return [renderer isEqualToString:@ RENDERER_NAME_METAL] ||
+           [renderer isEqualToString:@ RENDERER_NAME_METAL_MACOS];
+}
+
+void PLInstallFrameCountHooks(void) {
+    if (PLRendererIsMetalMod()) {
+        PLInstallMetalDrawableCounter();
+        return;
+    }
+    const char *rendererC = getenv("AMETHYST_RENDERER");
+    NSString *renderer = rendererC ? @(rendererC) : nil;
+    id forcing = getPrefObject(@"video.graphics_backend_forcing");
+    BOOL forcedVulkan = [forcing isKindOfClass:NSString.class] &&
+                        [forcing isEqualToString:@"vulkan"];
+    if ([renderer isEqualToString:@ RENDERER_NAME_MOLTENVK] || forcedVulkan) {
+        PLInstallMoltenVKPresentCounter();
+    }
 }
 
 // Vulkan loader selector: libvulkan.1.dylib is the thin re-export of the
@@ -345,11 +434,17 @@ int pojavInit(BOOL useStackQueue) {
     isInputReady = 1;
     isUseStackQueueCall = useStackQueue;
     aasdl_setMainReady(@"lwjgl41_natives");
+    // Window creation follows this; a Vulkan/Metal session never reaches
+    // pojavInitOpenGL, so the per-renderer frame counter must exist now.
+    PLInstallFrameCountHooks();
     return JNI_TRUE;
 }
 
 int pojavInitOpenGL() {
     NSString *renderer = NSProcessInfo.processInfo.environment[@"AMETHYST_RENDERER"];
+    // Idempotent: JavaLauncher normally installed the frame hook before the
+    // JVM started; this covers callers that skip that early path.
+    PLInstallFrameCountHooks();
     // The Metal path exposes the host CAMetalLayer through SDL; a
     // user-installed Metal mod owns the SDL window and renders into that
     // single layer. There is no launcher GL context to create; loading a GL
@@ -523,24 +618,14 @@ int pojavInitOpenGL() {
             NSLog(@"[EGLBridge] → osm_bridge_tbl installed");
         }
     } else if ([renderer isEqualToString:@ RENDERER_NAME_MOLTENVK]) {
-        // Pre-load MoltenVK version-specific dylib
-        NSString *mvkPath = getMoltenVKDylibPath();
-        void *mvk = dlopen(mvkPath.UTF8String, RTLD_LAZY | RTLD_GLOBAL);
         // Native Vulkan bypasses every launcher bridge: Minecraft acquires and
         // presents through MoltenVK directly. MoltenVK's vkQueuePresentKHR path
         // exposes a callback so the FPS counter still sees one tick per frame
         // that actually reaches the screen, instead of swizzling CAMetalLayer.
-        if (mvk) {
-            void (*setPresentCallback)(void (*)(void)) =
-                (void (*)(void (*)(void)))dlsym(mvk, "mvkSetPresentCallback");
-            if (setPresentCallback) {
-                setPresentCallback(pojavNoteRenderFrame);
-                NSLog(@"[EGLBridge] MoltenVK present counter installed");
-            } else {
-                NSLog(@"[EGLBridge] libMoltenVK has no mvkSetPresentCallback "
-                      @"(rebuild with `make dep_mvk`); Vulkan FPS will read 0");
-            }
-        }
+        // The window is created with GLFW_NO_API, so this function may never be
+        // reached; JavaLauncher installs the same hook before JLI_Launch and
+        // the guard makes the second call a no-op.
+        PLInstallMoltenVKPresentCounter();
         set_vk_bridge_tbl();
     } else if ([renderer isEqualToString:@ RENDERER_NAME_TGLMT]) {
         // TGLMT: OpenGL 4.6 Core -> Metal (libtglmt.dylib). Không EGL,
@@ -655,6 +740,13 @@ int pojavInitOpenGL() {
 void pojavSetWindowHint(int hint, int value) {
     if (hint == GLFW_CLIENT_API) {
         clientAPI = value;
+        // The game is about to create its own Vulkan swapchain: from here on
+        // frames present through MoltenVK without ever touching a GL bridge.
+        // Install the present counter now so the launch splash can dismiss.
+        // Metal mods reuse the same hint but present their own drawables.
+        if (value == GLFW_NO_API && !PLRendererIsMetalMod()) {
+            PLInstallMoltenVKPresentCounter();
+        }
     } else if (strcmp(getenv("AMETHYST_RENDERER"), "auto")==0 && hint == GLFW_CONTEXT_VERSION_MAJOR) {
         switch (value) {
             case 1:
@@ -682,8 +774,11 @@ void pojavMakeCurrent(basic_render_window_t* window) {
 }
 
 void* pojavCreateContext(basic_render_window_t* contextSrc) {
-    if (clientAPI == GLFW_NO_API) {
-        // Game has selected Vulkan API to render
+    if (clientAPI == GLFW_NO_API || PLRendererIsMetalMod()) {
+        // Game has selected Vulkan API to render. Nothing goes through the GL
+        // bridges, so make sure the MoltenVK present counter is installed.
+        // Metal mods return their layer here too but count via nextDrawable.
+        if (!PLRendererIsMetalMod()) PLInstallMoltenVKPresentCounter();
         return (__bridge void *)SurfaceViewController.surface.layer;
     }
 
