@@ -14,14 +14,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Reuse the development (beta) build instead of rebuilding from scratch.
-  # Flow: download rolling `pre-release` assets -> verify -> re-publish to
-  # rolling `release` with fresh stable notes + Discord notification.
-  # This saves hours of MacStadium build time per push to main.
-  # NOTE: promoted release is iOS-only (whatever beta built). If tvOS /
-  # simulator builds are needed, run the legacy MacStadium workflow manually.
-  promote:
-    name: Promote beta build to Release
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      app_version: ${{ steps.version.outputs.APP_VERSION }}
+      build_number: ${{ steps.version.outputs.BUILD_NUMBER }}
+      base_version: ${{ steps.version.outputs.BASE_VERSION }}
+      next_base_version: ${{ steps.version.outputs.NEXT_BASE_VERSION }}
+      bump: ${{ steps.version.outputs.BUMP }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve version (major bump from first parent)
+        id: version
+        shell: bash
+        run: |
+          # A push to main is a release: bump the major line. A manual
+          # dispatch is a rebuild of the current stable version.
+          BUMP="auto"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            BUMP="none"
+          fi
+          python3 scripts/ci/version.py --mode ci-main --bump "$BUMP" --no-fetch --github-output
+          echo "--- resolved ---"
+          grep -E '^(BASE_VERSION|NEXT_BASE_VERSION|APP_VERSION|BUILD_NUMBER)=' "$GITHUB_OUTPUT" | tail -n 10 || true
+
+  build:
+    name: Release build
+    needs: version
+    uses: ./.github/workflows/build-ipa.yml
+    with:
+      app_version: ${{ needs.version.outputs.app_version }}
+      build_number: ${{ needs.version.outputs.build_number }}
+      release: true
+    secrets: inherit
+
+  publish:
+    name: Publish Release
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -30,49 +67,13 @@ jobs:
       - name: Checkout repository (for version + changelog)
         uses: actions/checkout@v5
         with:
-          fetch-depth: 50
+          fetch-depth: 0
+          fetch-tags: true
 
-      - name: Resolve version (auto from Info.plist + SHA + date)
-        id: version
-        shell: bash
-        run: |
-          bash scripts/ci/resolve_version.sh
-          echo "--- resolved ---"
-          grep -E '^(APP_VERSION|SHORT_SHA|BUILD_DATE|BUILD_TAG)=' "$GITHUB_OUTPUT" | tail -n 8 || true
-
-      - name: Download pre-release assets (reuse development build)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          rm -rf promoted && mkdir -p promoted
-          echo "Downloading rolling pre-release assets..."
-          gh release download pre-release -D ./promoted || {
-            echo "::error::No pre-release found. Push to beta first so development.yml builds once."
-            exit 1
-          }
-          echo "--- promoted tree ---"
-          find promoted -maxdepth 4 -type f | head -n 50
-          COUNT=$(find promoted -type f \( -name '*.ipa' -o -name '*.tipa' \) | wc -l | tr -d ' ')
-          echo "Found $COUNT ipa/tipa files"
-          if [ "$COUNT" = "0" ]; then
-            echo "::error::pre-release exists but contains no .ipa/.tipa — check development run."
-            exit 1
-          fi
-          # Record which commit the pre-release tag points at (for traceability)
-          gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/pre-release" --jq '.object.sha' > promoted/.source_tag_sha.txt 2>/dev/null || echo "unknown" > promoted/.source_tag_sha.txt
-          echo "pre-release tag sha: $(cat promoted/.source_tag_sha.txt)"
-          # Warn (not fail) if pre-release commit is not an ancestor of main HEAD
-          SRC=$(cat promoted/.source_tag_sha.txt)
-          if git cat-file -e "$SRC" 2>/dev/null && [ "$SRC" != "unknown" ]; then
-            if git merge-base --is-ancestor "$SRC" HEAD 2>/dev/null; then
-              echo "Source check: pre-release commit IS ancestor of main HEAD — good."
-            else
-              echo "::warning::pre-release commit $SRC is NOT an ancestor of main HEAD. Promoting anyway (beta/main diverged) — verify manually."
-            fi
-          else
-            echo "::warning::Could not resolve pre-release tag SHA locally (shallow clone). Skipping ancestor check."
-          fi
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ./downloaded
 
       - name: "Generate release notes (concise EN)"
         env:
@@ -84,9 +85,10 @@ jobs:
             --sha "${{ github.sha }}" \
             --branch "${{ github.ref_name }}" \
             --repo "$GITHUB_REPOSITORY" \
-            --version "${{ steps.version.outputs.APP_VERSION }}" \
-            --base-version "${{ steps.version.outputs.BASE_VERSION }}" \
+            --version "${{ needs.version.outputs.app_version }}" \
+            --base-version "${{ needs.version.outputs.next_base_version }}" \
             --out RELEASE_NOTES.md
+          echo "--- RELEASE_NOTES.md ---"
           cat RELEASE_NOTES.md
 
       - name: Reset rolling release
@@ -100,14 +102,37 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: release
-          name: Witch Launcher Stable ${{ steps.version.outputs.BASE_VERSION }}
+          name: Witch Launcher Stable ${{ needs.version.outputs.app_version }}
           body_path: RELEASE_NOTES.md
           prerelease: false
           draft: false
           fail_on_unmatched_files: false
           files: |
-            promoted/**/*.ipa
-            promoted/**/*.tipa
+            downloaded/**/*.ipa
+            downloaded/**/*.tipa
+
+      # Commit the new stable base version only after the release is live, so a
+      # failed publish does not consume the major version. A re-run after the
+      # bump commit was pushed resolves bump=none and skips this step.
+      - name: Bump main base version
+        if: ${{ success() && needs.version.outputs.bump != 'none' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          NEXT="${{ needs.version.outputs.next_base_version }}"
+          python3 scripts/ci/apply_version.py --plist Natives/Info.plist --version "$NEXT" --base-only
+          if git diff --quiet -- Natives/Info.plist; then
+            echo "Natives/Info.plist already at $NEXT; skipping bump commit."
+          else
+            git add Natives/Info.plist
+            git commit -m "chore(version): bump to $NEXT [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Notify Discord (compact summary, no mentions)
         if: always()
@@ -120,7 +145,7 @@ jobs:
             --sha "${{ github.sha }}" \
             --before "${{ github.event.before }}" \
             --pusher "${{ github.event.pusher.name }}" \
-            --version "${{ steps.version.outputs.BASE_VERSION }}" \
+            --version "${{ needs.version.outputs.app_version }}" \
             --channel "release" \
             --status "${{ job.status }}" \
             --run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \

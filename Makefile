@@ -9,9 +9,14 @@ OUTPUTDIR   := $(SOURCEDIR)/artifacts
 WORKINGDIR  := $(SOURCEDIR)/Natives/build
 DETECTPLAT  := $(shell uname -s)
 DETECTARCH  := $(shell uname -m)
-VERSION     := $(shell plutil -extract CFBundleShortVersionString raw -o - Natives/Info.plist 2>/dev/null || echo "1.0")
+VERSION     ?= $(shell plutil -extract CFBundleShortVersionString raw -o - Natives/Info.plist 2>/dev/null || echo "1.0")
+BUILD_NUMBER ?= $(shell echo "$(VERSION)" | sed -nE 's/.*-dev-build\.([0-9]+)$$/\1/p')
+ifeq ($(strip $(BUILD_NUMBER)),)
+BUILD_NUMBER := $(VERSION)
+endif
 BRANCH      := $(shell git branch --show-current 2>/dev/null || echo "unknown")
 COMMIT      := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+APPLY_VERSION := python3 $(SOURCEDIR)/scripts/ci/apply_version.py
 PLATFORM    ?= 2
 
 # Release vs Debug
@@ -273,6 +278,15 @@ endif
 
 dash: all
 
+# Local development build: read the base version from origin/beta and the
+# latest dev-build-N tag from GitHub, number it with the local counter in
+# .dev-build-local, then build normally. No tags or commits are pushed.
+dev:
+	@set -e; \
+	eval "$$(python3 $(SOURCEDIR)/scripts/ci/version.py --mode local --shell)"; \
+	echo "Witch dev build: $$APP_VERSION (build $$BUILD_NUMBER)"; \
+	$(MAKE_CMD) all VERSION="$$APP_VERSION" BUILD_NUMBER="$$BUILD_NUMBER"
+
 rebuild: clean
 	@$(MAKE_CMD) all
 
@@ -323,6 +337,7 @@ help:
 	echo '    make                                Parallel dashboard build (package + dsym)'
 	echo '    make all                            Same as make'
 	echo '    make dash                           Same as make all'
+	echo '    make dev                            Build with a local dev version from GitHub'
 	echo '    make rebuild                        Clean, then parallel dashboard build'
 	echo '    make graph                          Print the dashboard dependency graph'
 	echo '    make help                           Displays this message'
@@ -1088,6 +1103,13 @@ payload:
 	if [ '$(SLIMMED_ONLY)' != '1' ]; then \
 		cp -R $(OUTPUTDIR)/java_runtimes $(OUTPUTDIR)/Payload/Witch.app; \
 	fi
+	# Stamp the resolved version into the copied bundle before signing. The
+	# source Natives/Info.plist keeps the base semver; dev builds get the full
+	# X.Y.Z-dev-build.N string and a numeric CFBundleVersion.
+	$(APPLY_VERSION) --plist "$(OUTPUTDIR)/Payload/Witch.app/Info.plist" --version "$(VERSION)" --build "$(BUILD_NUMBER)" || exit 1
+	if [ -f "$(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex/Info.plist" ]; then \
+		$(APPLY_VERSION) --plist "$(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex/Info.plist" --version "$(VERSION)" --build "$(BUILD_NUMBER)" || exit 1; \
+	fi
 	python3 $(SOURCEDIR)/scripts/inject_oauth_schemes.py "$(OUTPUTDIR)/Payload/Witch.app/Info.plist" "$(WITCH_GOOGLE_DRIVE_CLIENT_ID)" "$(WITCH_DROPBOX_APP_KEY)" || exit 1
 	# Always run the platform retag FIRST before signing so CodeResources hashes stay intact.
 	$(call METHOD_MACHO_JRE,$(OUTPUTDIR)/Payload/Witch.app,$(call METHOD_CHANGE_PLAT,$(PLATFORM),$$file)); \
@@ -1209,4 +1231,4 @@ clean:
 
 		
 
-.PHONY: all dash rebuild graph clean check native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign
+.PHONY: all dash dev rebuild graph clean check native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign

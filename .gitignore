@@ -78,3 +78,6 @@ examples/plugins/**/*.dylib
 !JavaApp/src/patchjna_agent/patched/**/*.class
 
 /Natives/external/MobileGL-backup/
+
+# Local dev-build counter (make dev); never commit
+/.dev-build-local

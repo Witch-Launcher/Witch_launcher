@@ -107,13 +107,14 @@
 }
 
 // Release tags are rolling ("release"/"pre-release"), so the version only
-// lives in the release name or the asset filenames. Extract the first
-// dotted numeric component (e.g. Witch-slimmed-0.0.4-ios.ipa -> 0.0.4).
+// lives in the release name or the asset filenames. Extract the version
+// component, including an optional -dev-build.N suffix (e.g.
+// Witch-slimmed-0.0.7-dev-build.2-ios.ipa -> 0.0.7-dev-build.2).
 - (NSString *)versionStringForRelease:(WitchReleaseInfo *)info {
     static NSRegularExpression *regex = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        regex = [NSRegularExpression regularExpressionWithPattern:@"v?(\\d+(?:\\.\\d+)+)" options:0 error:nil];
+        regex = [NSRegularExpression regularExpressionWithPattern:@"v?(\\d+(?:\\.\\d+)+(?:-dev-build\\.\\d+)?)" options:0 error:nil];
     });
 
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
@@ -130,8 +131,24 @@
 }
 
 - (NSComparisonResult)compareVersion:(NSString *)lhs toVersion:(NSString *)rhs {
-    NSArray<NSString *> *a = [lhs componentsSeparatedByString:@"."];
-    NSArray<NSString *> *b = [rhs componentsSeparatedByString:@"."];
+    NSString *marker = @"-dev-build.";
+    NSString *lhsBase = lhs;
+    NSString *rhsBase = rhs;
+    NSInteger lhsBuild = -1;
+    NSInteger rhsBuild = -1;
+    NSRange lhsRange = [lhs rangeOfString:marker];
+    if (lhsRange.location != NSNotFound) {
+        lhsBase = [lhs substringToIndex:lhsRange.location];
+        lhsBuild = [[lhs substringFromIndex:NSMaxRange(lhsRange)] integerValue];
+    }
+    NSRange rhsRange = [rhs rangeOfString:marker];
+    if (rhsRange.location != NSNotFound) {
+        rhsBase = [rhs substringToIndex:rhsRange.location];
+        rhsBuild = [[rhs substringFromIndex:NSMaxRange(rhsRange)] integerValue];
+    }
+
+    NSArray<NSString *> *a = [lhsBase componentsSeparatedByString:@"."];
+    NSArray<NSString *> *b = [rhsBase componentsSeparatedByString:@"."];
     NSUInteger count = MAX(a.count, b.count);
     for (NSUInteger i = 0; i < count; i++) {
         NSInteger x = i < a.count ? a[i].integerValue : 0;
@@ -139,6 +156,14 @@
         if (x < y) return NSOrderedAscending;
         if (x > y) return NSOrderedDescending;
     }
+
+    // Same base version: a stable build outranks any dev build of that base;
+    // otherwise the higher dev-build number wins.
+    if (lhsBuild < 0 && rhsBuild < 0) return NSOrderedSame;
+    if (lhsBuild < 0) return NSOrderedDescending;
+    if (rhsBuild < 0) return NSOrderedAscending;
+    if (lhsBuild < rhsBuild) return NSOrderedAscending;
+    if (lhsBuild > rhsBuild) return NSOrderedDescending;
     return NSOrderedSame;
 }
 

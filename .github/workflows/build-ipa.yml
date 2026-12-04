@@ -1,0 +1,371 @@
+name: Build IPA
+
+on:
+  workflow_call:
+    inputs:
+      app_version:
+        description: Full version stamped into the app bundle (X.Y.Z or X.Y.Z-dev-build.N)
+        required: true
+        type: string
+      build_number:
+        description: Numeric CFBundleVersion
+        required: true
+        type: string
+      release:
+        description: Build as a stable release (official icon, RELEASE=1)
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      WITCH_BASE_URL:
+        required: false
+      WITCH_HMAC_SECRET:
+        required: false
+      WITCH_PROXY_TOKEN:
+        required: false
+      WITCH_CURSEFORGE_API_KEY:
+        required: false
+      WITCH_ENCRYPTION_KEY:
+        required: false
+      WITCH_GOOGLE_DRIVE_CLIENT_ID:
+        required: false
+      WITCH_MS_OAUTH_CLIENT_ID:
+        required: false
+      WITCH_DROPBOX_APP_KEY:
+        required: false
+      WITCH_PLUGIN_OFFICIAL_KEY_ID:
+        required: false
+      WITCH_PLUGIN_OFFICIAL_PUBLIC_KEY:
+        required: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    name: Build IPA
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      # Only the two GL4ES dependencies are actually consumed by the build.
+      # The vendored ANGLE tree is never compiled, and its googlesource
+      # mirrors intermittently return HTTP 502 or clone as empty repos,
+      # which poisons retries ("Unable to find current revision"). Skip it
+      # entirely; retry the needed ones and drop poisoned clones in between.
+      - name: Checkout submodules (with retries)
+        shell: bash
+        run: |
+          set -o pipefail
+          SUBMODULES="Natives/external/NG-GL4ES/3rdparty/SPIRV-Cross Natives/external/NG-GL4ES/3rdparty/glslang"
+          for i in 1 2 3 4 5 6; do
+            echo "::group::Submodule update attempt $i/6"
+            if git -c protocol.version=2 submodule sync -- $SUBMODULES && \
+               git -c protocol.version=2 submodule update --init --force --depth=1 $SUBMODULES; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            for p in $SUBMODULES; do
+              if [ -e "$p/.git" ] && ! git -C "$p" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+                rm -rf "$p"
+                echo "Removed poisoned clone: $p"
+              fi
+            done
+            echo "Attempt $i failed; retrying in 15s..."
+            sleep 15
+          done
+          exit 1
+
+      - name: Set up Xcode Version
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          # The prebuilt StikJIT.xcframework carries a serialized swiftinterface
+          # from a specific toolchain; Swift refuses it from a newer compiler
+          # ("SDK is not supported by the compiler"). Pick the Xcode whose
+          # swiftc version matches the interface, else the newest one (iOS 26
+          # SDK is required for BGContinuedProcessingTask in SceneDelegate.m).
+          IFACE=$(find third_party/stikjit/StikJIT.xcframework -name '*.private.swiftinterface' | head -1)
+          REQ_SWIFT=$(sed -n 's/.*swift-compiler-version: Apple Swift version \([0-9.]*\).*/\1/p' "$IFACE" | head -1)
+          echo "StikJIT interface built with Swift ${REQ_SWIFT:-unknown}"
+          SELECTED=""
+          for X in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V -r); do
+            V=$("$X/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc" --version 2>/dev/null | sed -n 's/.*Apple Swift version \([0-9.]*\).*/\1/p' | head -1)
+            echo "  $X -> Swift ${V:-?}"
+            if [ -n "$REQ_SWIFT" ] && [ "$V" = "$REQ_SWIFT" ]; then
+              SELECTED="$X"; break
+            fi
+          done
+          if [ -z "$SELECTED" ]; then
+            SELECTED=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          fi
+          if [ -n "$SELECTED" ]; then
+            echo "Selected $SELECTED"
+            sudo xcode-select -s "$SELECTED"
+          fi
+          xcodebuild -version
+          swiftc --version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      # provision the stable zulu jdk 8 runtime environment as structured in the upstream core
+      - name: Setup JDK 8 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java
+        with:
+          distribution: 'zulu'
+          java-version: '8'
+
+      # boot JDKs for the from-source JRE builds (same-major as the target)
+      - name: Setup boot JDK 17 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java17
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup boot JDK 21 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java21
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Setup boot JDK 25 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java25
+        with:
+          distribution: 'zulu'
+          java-version: '25'
+
+      # initialize essential building and packaging utilities via homebrew infrastructure
+      - name: Install brew dependencies
+        env:
+          HOMEBREW_NO_REQUIRE_TAP_TRUST: 1
+        run: |
+          brew untap aws/tap 2>/dev/null || true
+          brew update
+          brew install make wget ldid autoconf pkg-config xcodegen
+          sudo mkdir -p /usr/local/bin
+          # map the gmake binary symlink seamlessly across the target build runner paths
+          sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
+
+      - name: Cache iOS JREs
+        id: cache-jres
+        uses: actions/cache@v5
+        with:
+          path: depends/
+          key: amethyst-jres-v2
+
+      # resolve and inject core environmental paths and flags directly into the global execution scope
+      - name: Resolve env (paths, SDK)
+        run: |
+          echo "SDKPATH=$(xcrun --sdk iphoneos --show-sdk-path)" >> $GITHUB_ENV
+          # setup-java's location is not guaranteed to be registered with
+          # /usr/libexec/java_home on macOS runners. Persist it for every
+          # Make invocation, including the earlier JRE-build step.
+          echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> $GITHUB_ENV
+          echo "BOOTJDK=${{ steps.setup-java.outputs.path }}/bin" >> $GITHUB_ENV
+          echo "RUNNER=0" >> $GITHUB_ENV
+
+      - name: Verify tools
+        run: |
+          gmake --version | head -1
+          ldid -V 2>&1 | head -1 || true
+          cmake --version | head -1
+          wget --version | head -1
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "SDKPATH=$SDKPATH"
+
+      - name: Inject Witch private config (AES-256-GCM encrypted BuildKeys)
+        env:
+          WITCH_BASE_URL: ${{ secrets.WITCH_BASE_URL }}
+          WITCH_HMAC_SECRET: ${{ secrets.WITCH_HMAC_SECRET }}
+          WITCH_PROXY_TOKEN: ${{ secrets.WITCH_PROXY_TOKEN }}
+          WITCH_CURSEFORGE_API_KEY: ${{ secrets.WITCH_CURSEFORGE_API_KEY }}
+          WITCH_ENCRYPTION_KEY: ${{ secrets.WITCH_ENCRYPTION_KEY }}
+          WITCH_GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.WITCH_GOOGLE_DRIVE_CLIENT_ID }}
+          WITCH_MS_OAUTH_CLIENT_ID: ${{ secrets.WITCH_MS_OAUTH_CLIENT_ID }}
+          WITCH_DROPBOX_APP_KEY: ${{ secrets.WITCH_DROPBOX_APP_KEY }}
+          WITCH_PLUGIN_OFFICIAL_KEY_ID: ${{ secrets.WITCH_PLUGIN_OFFICIAL_KEY_ID }}
+          WITCH_PLUGIN_OFFICIAL_PUBLIC_KEY: ${{ secrets.WITCH_PLUGIN_OFFICIAL_PUBLIC_KEY }}
+        run: |
+          mkdir -p Natives/Config
+          if [ -n "$WITCH_ENCRYPTION_KEY" ]; then
+            echo "::add-mask::$WITCH_ENCRYPTION_KEY"
+            echo "::add-mask::$WITCH_HMAC_SECRET"
+            echo "::add-mask::$WITCH_PROXY_TOKEN"
+            echo "::add-mask::$WITCH_BASE_URL"
+          fi
+          python3 -m pip install --quiet --break-system-packages cryptography 2>&1 | tail -n 5 || pip3 install --quiet cryptography 2>&1 | tail -n 5 || true
+          if [ -n "$WITCH_ENCRYPTION_KEY" ]; then
+            echo "Injecting ENCRYPTED WitchConfig.h (SERVER-ONLY, no master key in IPA) — enc_v1:*** masked"
+          else
+            echo "No WITCH_ENCRYPTION_KEY — injecting PLAIN WitchConfig.h (public build)"
+          fi
+          python3 scripts/encrypt_witch_config.py --server-only --out Natives/Config/WitchConfig.h
+          echo "--- WitchConfig.h (masked) ---"
+          sed -E 's/enc_v1:[A-Za-z0-9+\/=]{20,}/enc_v1:***/g' Natives/Config/WitchConfig.h || cat Natives/Config/WitchConfig.h
+          echo "--- end masked ---"
+
+      # Fetch the prebuilt iOS arm64 JREs instead of compiling OpenJDK from
+      # source. github.com/<repo>/releases/download/... currently answers 504
+      # to plain HTTP clients, so use gh (api.github.com + GITHUB_TOKEN) and
+      # hand the tarballs to `make jre`, which prefers local files.
+      # Cached after the first successful fetch.
+      - name: Prefetch iOS JRE tarballs
+        if: steps.cache-jres.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p depends
+          for v in 8 17 21 25; do
+            gh release download jre-runtimes-20261108 \
+              --repo Witch-Launcher/JDK-Java_iOS \
+              --pattern "jre${v}-ios-aarch64.tar.xz" \
+              --dir depends --skip-existing
+          done
+          ls -la depends/*.tar.xz
+
+      # Fetch the official prebuilt iOS arm64 JREs instead of compiling
+      # OpenJDK from source: far faster and immune to the cross-build
+      # configure flakiness (freetype/cups/flags) seen on CI runners.
+      # Cached after the first successful fetch.
+      - name: Fetch prebuilt iOS JREs
+        if: steps.cache-jres.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          export PATH=/opt/homebrew/bin:$PATH
+          export RUNNER=0
+          export JRE_BUILD_MODE=download
+          gmake jre-fetch 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
+
+      # Trigger gmake compilation pipelines with inline stderr filtering and execute post-build binary optimization
+      - name: Build sideload IPA & TrollStore tIPA
+        shell: bash
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          APP_ICON: ${{ inputs.release && 'AppIcon-Light' || 'AppIcon-Development' }}
+          RELEASE: ${{ inputs.release && '1' || '0' }}
+          WITCH_GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.WITCH_GOOGLE_DRIVE_CLIENT_ID }}
+          WITCH_DROPBOX_APP_KEY: ${{ secrets.WITCH_DROPBOX_APP_KEY }}
+          WITCH_PLUGIN_OFFICIAL_KEY_ID: ${{ secrets.WITCH_PLUGIN_OFFICIAL_KEY_ID }}
+          WITCH_PLUGIN_OFFICIAL_PUBLIC_KEY: ${{ secrets.WITCH_PLUGIN_OFFICIAL_PUBLIC_KEY }}
+        run: |
+          JDK_BASE_PATH="${{ steps.setup-java.outputs.path }}"
+          export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
+          export JAVA_HOME="$JDK_BASE_PATH"
+          export BOOTJDK="$JDK_BASE_PATH/bin"
+          export SLIMMED=1
+
+          export CODE_SIGNING_ALLOWED=NO
+          export CODE_SIGNING_REQUIRED=NO
+          export CODE_SIGN_IDENTITY=""
+
+          export CFLAGS="-Wno-error=implicit-function-declaration $CFLAGS"
+          export CXXFLAGS="-Wno-error=implicit-function-declaration $CXXFLAGS"
+
+          SIGN_FLAGS="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= APP_ICON=$APP_ICON RELEASE=$RELEASE VERSION=$APP_VERSION BUILD_NUMBER=$BUILD_NUMBER"
+
+          # Keep the live log filtered (vtool signature warnings are noise) but
+          # also capture the raw stream, so a failure can print the unfiltered
+          # tail (make reports recipe errors on stderr, which a process
+          # substitution can swallow when the step is killed).
+          run_build() {
+            local log="$1"; shift
+            set -o pipefail
+            if ! "$@" 2>&1 | tee "$log" | { grep -v "vtool warning: code signature will be invalid" || true; }; then
+              echo "::error::command failed: $*"
+              echo "----- raw tail ($log) -----"
+              tail -n 200 "$log"
+              echo "--------------------------"
+              return 1
+            fi
+          }
+
+          run_build /tmp/witch-build-sideload.log \
+            gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 $SIGN_FLAGS
+
+          run_build /tmp/witch-build-trollstore.log \
+            gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS
+
+      - name: List artifacts
+        if: always()
+        run: ls -la artifacts/ || true
+
+      - name: Organize artifacts (full vs slimmed)
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p artifacts/full artifacts/slimmed
+          mv artifacts/Witch-slimmed-*.ipa artifacts/slimmed/ 2>/dev/null || true
+          mv artifacts/Witch-slimmed-*.tipa artifacts/slimmed/ 2>/dev/null || true
+          mv artifacts/Witch-*.ipa artifacts/full/ 2>/dev/null || true
+          mv artifacts/Witch-*.tipa artifacts/full/ 2>/dev/null || true
+
+      - name: Upload full IPA (separate, no zip-merge)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Witch-full-ipa
+          path: artifacts/full/*.ipa
+          retention-days: 30
+          if-no-files-found: warn
+          compression-level: 0
+
+      - name: Upload full tIPA (separate, no zip-merge)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Witch-full-tipa
+          path: artifacts/full/*.tipa
+          retention-days: 30
+          if-no-files-found: warn
+          compression-level: 0
+
+      - name: Upload slimmed IPA (separate, no zip-merge)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Witch-slimmed-ipa
+          path: artifacts/slimmed/*.ipa
+          retention-days: 30
+          if-no-files-found: warn
+          compression-level: 0
+
+      - name: Upload slimmed tIPA (separate, no zip-merge)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Witch-slimmed-tipa
+          path: artifacts/slimmed/*.tipa
+          retention-days: 30
+          if-no-files-found: warn
+          compression-level: 0
+
+      - name: Upload Witch.dSYM
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Witch.dSYM
+          path: artifacts/Witch.dSYM
+          retention-days: 14
+          if-no-files-found: warn
+          compression-level: 0
+
+      # extract local compilation cmake diagnostic records upon unexpected pipeline failure
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            Natives/build/CMakeFiles/CMakeOutput.log
+            Natives/build/CMakeFiles/CMakeError.log
+          if-no-files-found: ignore
