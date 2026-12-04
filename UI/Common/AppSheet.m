@@ -33,6 +33,7 @@ typedef NS_ENUM(NSUInteger, AppSheetMode) {
 @property (nonatomic) NSString *initialText;
 @property (nonatomic) NSString *initialText2;
 @property (nonatomic) NSString *initialText3;
+@property (nonatomic) BOOL secureSecondField;
 @property (nonatomic) UITextField *textField2;
 @property (nonatomic) UITextField *textField3;
 @property (nonatomic) UIView *dimView;
@@ -191,7 +192,7 @@ typedef NS_ENUM(NSUInteger, AppSheetMode) {
         _textField.leftViewMode = UITextFieldViewModeAlways;
         _textField.placeholder = _placeholder;
         _textField.text = _initialText;
-        _textField.returnKeyType = UIReturnKeyDone;
+        _textField.returnKeyType = (_mode == AppSheetModePrompt2 || _mode == AppSheetModePrompt3) ? UIReturnKeyNext : UIReturnKeyDone;
         _textField.delegate = self;
         [_cardView addSubview:_textField];
         UIView *row = [[UIView alloc] init];
@@ -222,8 +223,14 @@ typedef NS_ENUM(NSUInteger, AppSheetMode) {
             _textField2.leftViewMode = UITextFieldViewModeAlways;
             _textField2.placeholder = _placeholder2;
             _textField2.text = _initialText2;
-            _textField2.returnKeyType = UIReturnKeyDone;
+            _textField2.returnKeyType = (_mode == AppSheetModePrompt3) ? UIReturnKeyNext : UIReturnKeyDone;
             _textField2.delegate = self;
+            _textField2.secureTextEntry = _secureSecondField;
+            if (_secureSecondField) {
+                _textField2.textContentType = UITextContentTypePassword;
+                _textField2.autocapitalizationType = UITextAutocapitalizationTypeNone;
+                _textField2.autocorrectionType = UITextAutocorrectionTypeNo;
+            }
             [_cardView addSubview:_textField2];
             [pc addObjectsFromArray:@[
                 [_textField2.topAnchor constraintEqualToAnchor:_textField.bottomAnchor constant:8],
@@ -439,6 +446,14 @@ typedef NS_ENUM(NSUInteger, AppSheetMode) {
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    if (textField == _textField && _textField2 && _mode != AppSheetModePrompt) {
+        [_textField2 becomeFirstResponder];
+        return NO;
+    }
+    if (textField == _textField2 && _textField3) {
+        [_textField3 becomeFirstResponder];
+        return NO;
+    }
     [self promptConfirmed];
     return YES;
 }
@@ -571,6 +586,10 @@ typedef NS_ENUM(NSUInteger, AppSheetMode) {
 }
 
 + (void)showPrompt2WithTitle:(NSString *)title message:(NSString *)message placeholder1:(NSString *)placeholder1 placeholder2:(NSString *)placeholder2 onConfirm:(void(^)(NSString *, NSString *))onConfirm {
+    [self showPrompt2WithTitle:title message:message placeholder1:placeholder1 placeholder2:placeholder2 secureSecond:NO onConfirm:onConfirm];
+}
+
++ (void)showPrompt2WithTitle:(NSString *)title message:(NSString *)message placeholder1:(NSString *)placeholder1 placeholder2:(NSString *)placeholder2 secureSecond:(BOOL)secureSecond onConfirm:(void(^)(NSString *, NSString *))onConfirm {
     dispatch_async(dispatch_get_main_queue(), ^{
         AppSheetHostVC *host = [[AppSheetHostVC alloc] init];
         host.mode = AppSheetModePrompt2;
@@ -579,6 +598,7 @@ typedef NS_ENUM(NSUInteger, AppSheetMode) {
         host.confirmTitle = @"OK";
         host.placeholder = placeholder1;
         host.placeholder2 = placeholder2;
+        host.secureSecondField = secureSecond;
         host.onPrompt2Confirm = onConfirm;
         [self presentHost:host];
     });

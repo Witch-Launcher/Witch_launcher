@@ -51,8 +51,16 @@ NS_ASSUME_NONNULL_BEGIN
 // Text prompt with two fields (e.g. name + address).
 + (void)showPrompt2WithTitle:(nullable NSString *)title
                      message:(nullable NSString *)message
-            placeholder1:(nullable NSString *)placeholder1
-            placeholder2:(nullable NSString *)placeholder2
+                placeholder1:(nullable NSString *)placeholder1
+                placeholder2:(nullable NSString *)placeholder2
+                   onConfirm:(nullable void(^)(NSString *text1, NSString *text2))onConfirm;
+
+// Text prompt with two fields where the second field is a password field.
++ (void)showPrompt2WithTitle:(nullable NSString *)title
+                     message:(nullable NSString *)message
+                placeholder1:(nullable NSString *)placeholder1
+                placeholder2:(nullable NSString *)placeholder2
+                secureSecond:(BOOL)secureSecond
                    onConfirm:(nullable void(^)(NSString *text1, NSString *text2))onConfirm;
 
 // Text prompt with three fields (e.g. name + author + description).
