@@ -4,11 +4,11 @@ on:
   workflow_call:
     inputs:
       app_version:
-        description: Full version stamped into the app bundle (X.Y.Z or X.Y.Z-dev-build.N)
+        description: Version stamped into the app bundle (plain X.Y.Z; dev-build suffixes are local-only)
         required: true
         type: string
       build_number:
-        description: Numeric CFBundleVersion
+        description: CFBundleVersion (the plain version for CI)
         required: true
         type: string
       release:

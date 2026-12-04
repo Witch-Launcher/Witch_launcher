@@ -4,18 +4,19 @@
 Scheme
 ------
   base           MAJOR.MINOR.PATCH from Natives/Info.plist
-  beta build     <base>-dev-build.<N>
-  stable build   <major+1>.0.0
+  GitHub build   <base> (plain; the CI bumps the base)
+  local build    <base>-dev-build-<N>
 
-Bumps (highest wins, based on commits since the latest dev-build-<N> tag):
+Bumps (highest wins, based on commits since the latest beta marker tag):
   feat:          MINOR + 1, PATCH = 0
   fix:           PATCH + 1
   merge to main  MAJOR + 1, MINOR = 0, PATCH = 0
 
-CI build numbers come from the highest `dev-build-<N>` git tag.  Local
-builds keep their own counter in `.dev-build-local` (never pushed) and only
-read the tag to stay ahead of CI.  The first CI build has no tag yet, so it
-does not bump the base version; it simply starts at `-dev-build.1`.
+CI beta builds use a rolling `beta-latest` annotated tag to remember the last
+built commit and the version metadata.  The released version itself is plain
+`X.Y.Z`; the `-dev-build-<N>` suffix is only produced by local builds.  Local
+builds keep their own base + counter in `.dev-build-local`; the counter resets
+to 0 when the GitHub base version changes, so the next local build is 1.
 """
 from __future__ import annotations
 
@@ -29,13 +30,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEV_TAG_RE = re.compile(r"^dev-build-(\d+)$")
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 FEAT_RE = re.compile(r"^feat(?:\([^)]*\))?!?:\s*", re.IGNORECASE)
 FIX_RE = re.compile(r"^fix(?:\([^)]*\))?!?:\s*", re.IGNORECASE)
 VERSION_COMMIT_RE = re.compile(r"^chore\(version\):", re.IGNORECASE)
 
-LOCAL_COUNTER = ".dev-build-local"
+LOCAL_STATE = ".dev-build-local"
+BETA_MARKER_TAG = "beta-latest"
 PLIST_PATH = "Natives/Info.plist"
 
 
@@ -117,51 +118,30 @@ def ref_version(root: Path, ref: str) -> str | None:
     return parse_plist(data)
 
 
-def latest_dev_tag(root: Path) -> int:
-    out = git_out(root, "tag", "--list", "dev-build-*") or ""
-    latest = 0
-    for line in out.splitlines():
-        match = DEV_TAG_RE.match(line.strip())
-        if match:
-            latest = max(latest, int(match.group(1)))
-    return latest
+def tag_exists(root: Path, tag: str) -> bool:
+    return git_out(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") is not None
 
 
-def dev_tag_at_head(root: Path) -> int:
-    """Highest dev-build tag pointing at HEAD (idempotent workflow re-runs)."""
-    out = git_out(root, "tag", "--points-at", "HEAD", "--list", "dev-build-*") or ""
-    latest = 0
-    for line in out.splitlines():
-        match = DEV_TAG_RE.match(line.strip())
-        if match:
-            latest = max(latest, int(match.group(1)))
-    return latest
+def tag_at_head(root: Path, tag: str) -> bool:
+    out = git_out(root, "tag", "--points-at", "HEAD", "--list", tag) or ""
+    return tag in out.splitlines()
 
 
-def dev_tag_metadata(root: Path, number: int) -> dict[str, str]:
-    """Read app_version / next_base_version stored in an annotated dev tag."""
-    out = (
-        git_out(
-            root,
-            "tag",
-            "--list",
-            "--format=%(contents)",
-            f"dev-build-{number}",
-        )
-        or ""
-    )
+def tag_commit(root: Path, tag: str) -> str | None:
+    if not tag_exists(root, tag):
+        return None
+    return git_out(root, "rev-list", "-n", "1", tag)
+
+
+def tag_metadata(root: Path, tag: str) -> dict[str, str]:
+    """Read app_version / next_base_version / bump from an annotated tag."""
+    out = git_out(root, "tag", "--list", "--format=%(contents)", tag) or ""
     meta: dict[str, str] = {}
     for line in out.splitlines():
         key, sep, value = line.partition("=")
         if sep and value.strip():
             meta[key.strip()] = value.strip()
     return meta
-
-
-def end_ref(root: Path, prefer_beta: bool) -> str:
-    if prefer_beta and git_out(root, "rev-parse", "--verify", "--quiet", "origin/beta"):
-        return "origin/beta"
-    return "HEAD"
 
 
 def commit_subjects(root: Path, start: str, end: str) -> list[str]:
@@ -207,18 +187,42 @@ def main_base_version(root: Path) -> str:
     return working_tree_version(root)
 
 
-def next_local_build(root: Path, latest_tag: int, dry_run: bool) -> int:
-    path = root / LOCAL_COUNTER
-    stored = 0
-    if path.is_file():
+def read_local_state(root: Path) -> tuple[str, int]:
+    path = root / LOCAL_STATE
+    if not path.is_file():
+        return "", 0
+    text = path.read_text(encoding="utf-8").strip()
+    base = ""
+    counter = 0
+    structured = False
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        structured = True
+        key = key.strip()
+        value = value.strip()
+        if key == "base":
+            base = value
+        elif key == "counter":
+            try:
+                counter = int(value)
+            except ValueError:
+                counter = 0
+    if not structured:
+        # Legacy single-integer counter.  Its base is unknown, so the next
+        # build resets to 0 and increments to 1.
         try:
-            stored = int(path.read_text(encoding="utf-8").strip())
+            counter = int(text)
         except ValueError:
-            stored = 0
-    number = max(latest_tag, stored) + 1
-    if not dry_run:
-        path.write_text(f"{number}\n", encoding="utf-8")
-    return number
+            counter = 0
+    return base, counter
+
+
+def write_local_state(root: Path, base: str, counter: int) -> None:
+    (root / LOCAL_STATE).write_text(
+        f"base={base}\ncounter={counter}\n", encoding="utf-8"
+    )
 
 
 def resolve(
@@ -240,7 +244,8 @@ def resolve(
             next_base, bump = bump_version(base, mode, [])
             # A workflow re-run after the bump commit was pushed must reuse the
             # already-published stable version instead of bumping twice.
-            if ref_version(root, "origin/main") == next_base:
+            published = ref_version(root, "origin/main") or ref_version(root, "HEAD")
+            if published == next_base:
                 bump = "none"
         return {
             "base_version": base,
@@ -253,43 +258,39 @@ def resolve(
 
     if mode == "local":
         base = ref_version(root, "origin/beta") or working_tree_version(root)
-        end = end_ref(root, prefer_beta=True)
+        stored_base, stored_counter = read_local_state(root)
+        if stored_base != base:
+            stored_counter = 0
+        number = stored_counter + 1
+        if not dry_run:
+            write_local_state(root, base, number)
+        return {
+            "base_version": base,
+            "next_base_version": base,
+            "app_version": f"{base}-dev-build-{number}",
+            "build_number": str(number),
+            "latest_tag": "",
+            "bump": "none",
+        }
+
+    # ci-beta: publish a plain version; the marker tag only tracks CI state.
+    base = working_tree_version(root)
+    marker = tag_commit(root, BETA_MARKER_TAG)
+    if marker and tag_at_head(root, BETA_MARKER_TAG):
+        meta = tag_metadata(root, BETA_MARKER_TAG)
+        next_base = meta.get("next_base_version", base)
+        app_version = meta.get("app_version", next_base)
+        bump = "none"
     else:
-        base = working_tree_version(root)
-        end = "HEAD"
-
-    if mode == "ci-beta":
-        existing = dev_tag_at_head(root)
-        if existing:
-            tag = f"dev-build-{existing}"
-            meta = dev_tag_metadata(root, existing)
-            next_base = meta.get("next_base_version", base)
-            app_version = meta.get("app_version", f"{base}-dev-build.{existing}")
-            return {
-                "base_version": base,
-                "next_base_version": next_base,
-                "app_version": app_version,
-                "build_number": str(existing),
-                "latest_tag": tag,
-                "bump": "none",
-            }
-
-    latest = latest_dev_tag(root)
-    start = f"dev-build-{latest}" if latest else ""
-    subjects = commit_subjects(root, start, end)
-    next_base, bump = bump_version(base, mode, subjects)
-
-    if mode == "local":
-        build_number = next_local_build(root, latest, dry_run)
-    else:
-        build_number = latest + 1
-
+        subjects = commit_subjects(root, marker or "", "HEAD")
+        next_base, bump = bump_version(base, mode, subjects)
+        app_version = next_base
     return {
         "base_version": base,
         "next_base_version": next_base,
-        "app_version": f"{next_base}-dev-build.{build_number}",
-        "build_number": str(build_number),
-        "latest_tag": start,
+        "app_version": app_version,
+        "build_number": app_version,
+        "latest_tag": BETA_MARKER_TAG if tag_exists(root, BETA_MARKER_TAG) else "",
         "bump": bump,
     }
 

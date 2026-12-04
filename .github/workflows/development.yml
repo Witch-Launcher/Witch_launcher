@@ -106,10 +106,10 @@ jobs:
             downloaded/**/*.ipa
             downloaded/**/*.tipa
 
-      # Only advance the counter after the release is live. A failed publish
-      # leaves no tag, so the next run rebuilds the same version instead of
-      # skipping a number.
-      - name: Tag dev build and bump base version
+      # Only advance the marker/bump after the release is live. A failed
+      # publish leaves the marker at the previous build, so the next run
+      # rebuilds the same version instead of skipping a version.
+      - name: Mark beta build and bump base version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -118,16 +118,20 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          TAG="dev-build-${{ needs.version.outputs.build_number }}"
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "Tag $TAG already exists; skipping tag creation."
+          # `beta-latest` is the rolling CI marker: it records the last built
+          # commit and the version metadata. The published version is plain
+          # X.Y.Z; the -dev-build-N counter is local-only.
+          TAG="beta-latest"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && \
+             [ "$(git rev-list -n 1 "$TAG")" = "${{ github.sha }}" ]; then
+            echo "Tag $TAG already points at this commit; skipping marker update."
           else
-            git tag -a "$TAG" \
+            git tag -f -a "$TAG" \
               -m "app_version=${{ needs.version.outputs.app_version }}" \
               -m "next_base_version=${{ needs.version.outputs.next_base_version }}" \
               -m "bump=${{ needs.version.outputs.bump }}" \
               "${{ github.sha }}"
-            git push origin "$TAG"
+            git push -f origin "$TAG"
           fi
 
           NEXT="${{ needs.version.outputs.next_base_version }}"

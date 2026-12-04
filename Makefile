@@ -10,7 +10,7 @@ WORKINGDIR  := $(SOURCEDIR)/Natives/build
 DETECTPLAT  := $(shell uname -s)
 DETECTARCH  := $(shell uname -m)
 VERSION     ?= $(shell plutil -extract CFBundleShortVersionString raw -o - Natives/Info.plist 2>/dev/null || echo "1.0")
-BUILD_NUMBER ?= $(shell echo "$(VERSION)" | sed -nE 's/.*-dev-build\.([0-9]+)$$/\1/p')
+BUILD_NUMBER ?= $(shell echo "$(VERSION)" | sed -nE 's/.*-dev-build[.-]([0-9]+)$$/\1/p')
 ifeq ($(strip $(BUILD_NUMBER)),)
 BUILD_NUMBER := $(VERSION)
 endif
@@ -278,9 +278,9 @@ endif
 
 dash: all
 
-# Local development build: read the base version from origin/beta and the
-# latest dev-build-N tag from GitHub, number it with the local counter in
-# .dev-build-local, then build normally. No tags or commits are pushed.
+# Local development build: read the base version from origin/beta and number
+# it with the local counter in .dev-build-local. The counter resets when the
+# GitHub base version changes; no tags or commits are pushed.
 dev:
 	@set -e; \
 	eval "$$(python3 $(SOURCEDIR)/scripts/ci/version.py --mode local --shell)"; \
@@ -337,7 +337,7 @@ help:
 	echo '    make                                Parallel dashboard build (package + dsym)'
 	echo '    make all                            Same as make'
 	echo '    make dash                           Same as make all'
-	echo '    make dev                            Build with a local dev version from GitHub'
+	echo '    make dev                            Build with a local dev-build version'
 	echo '    make rebuild                        Clean, then parallel dashboard build'
 	echo '    make graph                          Print the dashboard dependency graph'
 	echo '    make help                           Displays this message'

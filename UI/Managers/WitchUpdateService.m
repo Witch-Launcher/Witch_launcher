@@ -107,14 +107,14 @@
 }
 
 // Release tags are rolling ("release"/"pre-release"), so the version only
-// lives in the release name or the asset filenames. Extract the version
-// component, including an optional -dev-build.N suffix (e.g.
-// Witch-slimmed-0.0.7-dev-build.2-ios.ipa -> 0.0.7-dev-build.2).
+// lives in the release name or the asset filenames. GitHub releases use plain
+// X.Y.Z; local builds add an optional -dev-build-<N> (or legacy
+// -dev-build.<N>) suffix. Extract the full version string when present.
 - (NSString *)versionStringForRelease:(WitchReleaseInfo *)info {
     static NSRegularExpression *regex = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        regex = [NSRegularExpression regularExpressionWithPattern:@"v?(\\d+(?:\\.\\d+)+(?:-dev-build\\.\\d+)?)" options:0 error:nil];
+        regex = [NSRegularExpression regularExpressionWithPattern:@"v?(\\d+(?:\\.\\d+)+(?:-dev-build[.-]\\d+)?)" options:0 error:nil];
     });
 
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
@@ -131,17 +131,28 @@
 }
 
 - (NSComparisonResult)compareVersion:(NSString *)lhs toVersion:(NSString *)rhs {
-    NSString *marker = @"-dev-build.";
+    NSString *dotMarker = @"-dev-build.";
+    NSString *dashMarker = @"-dev-build-";
     NSString *lhsBase = lhs;
     NSString *rhsBase = rhs;
     NSInteger lhsBuild = -1;
     NSInteger rhsBuild = -1;
-    NSRange lhsRange = [lhs rangeOfString:marker];
+    NSRange lhsRange = [lhs rangeOfString:dotMarker];
+    NSRange lhsDash = [lhs rangeOfString:dashMarker];
+    if (lhsDash.location != NSNotFound &&
+        (lhsRange.location == NSNotFound || lhsDash.location < lhsRange.location)) {
+        lhsRange = lhsDash;
+    }
     if (lhsRange.location != NSNotFound) {
         lhsBase = [lhs substringToIndex:lhsRange.location];
         lhsBuild = [[lhs substringFromIndex:NSMaxRange(lhsRange)] integerValue];
     }
-    NSRange rhsRange = [rhs rangeOfString:marker];
+    NSRange rhsRange = [rhs rangeOfString:dotMarker];
+    NSRange rhsDash = [rhs rangeOfString:dashMarker];
+    if (rhsDash.location != NSNotFound &&
+        (rhsRange.location == NSNotFound || rhsDash.location < rhsRange.location)) {
+        rhsRange = rhsDash;
+    }
     if (rhsRange.location != NSNotFound) {
         rhsBase = [rhs substringToIndex:rhsRange.location];
         rhsBuild = [[rhs substringFromIndex:NSMaxRange(rhsRange)] integerValue];
