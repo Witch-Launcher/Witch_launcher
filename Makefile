@@ -213,7 +213,7 @@ $(error You need to install JDK 8)
 endif
 
 ifeq ($(IOS),0)
-ifeq ($(filter 1.8.0,$(shell $(BOOTJDK)/javac -version &> javaver.txt && cat javaver.txt | cut -b 7-11 && rm -rf javaver.txt)),)
+ifeq ($(filter 1.8.0,$(shell $(BOOTJDK)/javac -version 2>&1 | cut -b 7-11)),)
 $(error You need to install JDK 8)
 endif
 endif
@@ -251,19 +251,88 @@ ifndef SDKPATH
 $(error You need to specify SDKPATH to the path of iPhoneOS.sdk. The SDK version should be 14.0 or newer.)
 endif
 
-all: clean lwgjl native dep_moltenvk dep_mesa_zink dep_angle java jre assets payload package dsym
+DASHBOARD       ?= 1
+DASH_JOBS       ?= $(JOBS)
+DASH_INNER_JOBS ?= auto
+DASH_TARGETS    ?= package dsym
+DASH_HEAVY      ?= 0
+PYTHON          ?= python3
+JAVA_JOBS       ?= 2
+MAKE_CMD        := $(MAKE)
+
+PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper
+DASH_PAYLOAD_DEPS := $(PAYLOAD_DEPS) dep_moltenvk dep_mesa_zink dep_angle
+
+ifeq ($(DASHBOARD_SKIP_DEPS),1)
+all:
+	@echo 'error: all is orchestrated by scripts/build_dashboard.py' >&2; exit 1
+else
+all:
+	@$(PYTHON) $(SOURCEDIR)/scripts/build_dashboard.py --jobs $(DASH_JOBS) --inner-jobs $(DASH_INNER_JOBS) --log-dir $(WORKINGDIR)/logs $(if $(filter 0,$(DASHBOARD)),--plain,) $(DASH_TARGETS)
+endif
+
+dash: all
+
+rebuild: clean
+	@$(MAKE_CMD) all
+
+graph:
+	@printf '%s\n' \
+		'dep_angle:' \
+		'dep_mesa_zink:' \
+		'dep_moltenvk:' \
+		'dep_kkosmic:' \
+		'dep_moltenvk12: dep_moltenvk' \
+		'lwgjl:' \
+		'jre-fetch:' \
+		'dep_mg:' \
+		'spvc: dep_mg' \
+		'dep_simplefpe:' \
+		'dep_tgles:' \
+		'dep_tglmt:' \
+		'dep_metalbridge:' \
+		'$(if $(filter 1,$(DASH_HEAVY)),dep_mobilegl: dep_moltenvk,dep_mobilegl:)' \
+		'native: dep_mg' \
+		'java: lwgjl' \
+		'jre: native jre-fetch' \
+		'logos:' \
+		'assets: logos' \
+		'jit-helper: native' \
+		'payload: $(if $(filter 1,$(DASH_HEAVY)),$(DASH_PAYLOAD_DEPS),$(PAYLOAD_DEPS))' \
+		'dsym: payload' \
+		'package: payload dsym' \
+		'verify-jres: jre-fetch' \
+		'deploy: payload'
+
+ifneq ($(DASHBOARD_SKIP_DEPS),1)
+native: dep_mg
+spvc: dep_mg
+java: lwgjl
+jre: native jre-fetch
+assets: logos
+jit-helper: native
+payload: $(PAYLOAD_DEPS)
+dsym: payload
+package: payload dsym
+endif
 
 help:
 	echo 'Makefile to compile Witch'
 	echo ''
 	echo 'Usage:'
-	echo '    make                                Makes everything under all'
+	echo '    make                                Parallel dashboard build (package + dsym)'
+	echo '    make all                            Same as make'
+	echo '    make dash                           Same as make all'
+	echo '    make rebuild                        Clean, then parallel dashboard build'
+	echo '    make graph                          Print the dashboard dependency graph'
 	echo '    make help                           Displays this message'
-	echo '    make all                            Builds the entire app'
 	echo '    make native                         Builds the native app'
 	echo '    make java                           Builds the Java app'
 	echo '    make lwgjl                          Builds LWGJL 3.3.3 and 3.4.1 from source'
-	echo '    make jre                            Downloads/unpacks the iOS JREs'
+	echo '    make jre                            Builds/copies the iOS JREs into the app'
+	echo '    make jre-fetch                      Builds/downloads and patches the iOS JREs'
+	echo '    make jre-download                   Same as jre-fetch with JRE_BUILD_MODE=download'
+	echo '    make verify-jres                    Validates the bundled JREs'
 	echo '    make assets                         Compiles Assets.xcassets'
 	echo '    make payload                        Makes Payload/Witch.app'
 	echo '    make package                        Builds ipa of Witch'
@@ -271,6 +340,17 @@ help:
 	echo '    make dsym                           Generate debug symbol files'
 	echo '    make clean                          Cleans build directories'
 	echo '    make check                          Dump all variables for checking'
+	echo ''
+	echo 'Build options:'
+	echo '    JRE_BUILD_MODE=download             Fetch prebuilt iOS JREs instead of building OpenJDK'
+	echo ''
+	echo 'Dashboard options:'
+	echo '    DASH_JOBS=<n>                       Concurrent build jobs (default: CPU count)'
+	echo '    DASH_INNER_JOBS=<n|auto>            Threads per job (default: auto)'
+	echo '    DASH_TARGETS="<targets>"            Targets to build (default: package dsym)'
+	echo '    DASH_HEAVY=1                        Also build ANGLE/Mesa/MoltenVK for payload'
+	echo '    DASHBOARD=0                         Plain log output instead of the TUI'
+	echo '    make dash DASH_JOBS=4 DASH_TARGETS="native java"'
 
 check:
 	$(foreach v, \
@@ -279,7 +359,7 @@ check:
 		$(info $(shell printf "%-20s" "$(v)") = $(value $(v)))) \
 	)
 
-native: dep_mg
+native:
 	echo '[Witch v$(VERSION)] native - start'
 	mkdir -p $(WORKINGDIR)
 	cd $(WORKINGDIR) && cmake \
@@ -303,7 +383,7 @@ native: dep_mg
 	-rm -f $(WORKINGDIR)/libawt_headless.dylib
 	echo '[Witch v$(VERSION)] native - end'
 
-java: lwgjl
+java:
 	echo '[Witch v$(VERSION)] java - start'
 	# lwgjl must finish first: the java compile classpath includes
 	# libs/lwjgl{,36,41}/lwjgl.jar, and the lwgjl target writes those jars.
@@ -312,11 +392,11 @@ java: lwgjl
 	# parallelism low: running 10+ javac VMs concurrently with the parallel
 	# native/lwgjl/dep_mg jobs exhausts CI runner memory and crashes javac
 	# (SIGABRT in _platform_memmove).
-	$(MAKE) -C JavaApp -j2 BOOTJDK=$(BOOTJDK)
+	$(MAKE) -C JavaApp -j$(JAVA_JOBS) BOOTJDK=$(BOOTJDK)
 	echo '[Witch v$(VERSION)] java - end'
 
-jre: native
-	echo '[Witch v$(VERSION)] jre - start'
+jre-fetch:
+	echo '[Witch v$(VERSION)] jre-fetch - start'
 	mkdir -p $(SOURCEDIR)/depends
 	@if [ '$(JRE_BUILD_MODE)' = 'download' ]; then \
 		echo '[Witch] JRE_BUILD_MODE=download: fetching prebuilt packages'; \
@@ -388,7 +468,11 @@ jre: native
 			fi; \
 		fi; \
 	done; \
-	$(MAKE) -C $(SOURCEDIR) verify-jres || { echo "[jre] ERROR: JRE verification failed" >&2; exit 1; }; \
+	$(MAKE) -C $(SOURCEDIR) verify-jres || { echo "[jre] ERROR: JRE verification failed" >&2; exit 1; }
+	echo '[Witch v$(VERSION)] jre-fetch - end'
+
+jre:
+	echo '[Witch v$(VERSION)] jre - start'
 	$(call METHOD_DIRCHECK,$(OUTPUTDIR)/java_runtimes); \
 	cp -R $(POJAV_JRE8_DIR) $(OUTPUTDIR)/java_runtimes; \
 	cp -R $(POJAV_JRE17_DIR) $(OUTPUTDIR)/java_runtimes; \
@@ -798,9 +882,9 @@ dep_angle:
 	cd "$$ANGLE_SRC" && \
 	mkdir -p out/ios-vulkan-arm64 out/ios-metal-arm64 && \
 	"$$(pwd)/buildtools/mac/gn" gen out/ios-vulkan-arm64 --args='target_os="ios" target_cpu="arm64" target_environment="device" ios_deployment_target="16.0" is_debug=false is_official_build=true chrome_pgo_phase=0 ios_enable_code_signing=false is_component_build=false symbol_level=0 angle_standalone=true angle_build_tests=false angle_enable_vulkan=true angle_shared_libvulkan=true angle_use_custom_libvulkan=true angle_enable_metal=false angle_enable_gl=false angle_enable_null=false angle_enable_wgpu=false angle_enable_swiftshader=false angle_enable_essl=false angle_enable_glsl=true angle_egl_dispatch_library="libGLESv2_angle_vulkan" treat_warnings_as_errors=false use_custom_libcxx=true clang_base_path="//third_party/llvm-build/Release+Asserts" enable_rust=false use_system_xcode=true enable_rust_cxx=false angle_enable_perfetto=false' && \
-	"$$(pwd)/third_party/ninja/ninja" -C out/ios-vulkan-arm64 -j4 libEGL libGLESv2 && \
+	"$$(pwd)/third_party/ninja/ninja" -C out/ios-vulkan-arm64 -j$(JOBS) libEGL libGLESv2 && \
 	"$$(pwd)/buildtools/mac/gn" gen out/ios-metal-arm64 --args='target_os="ios" target_cpu="arm64" target_environment="device" ios_deployment_target="16.0" is_debug=false is_official_build=true chrome_pgo_phase=0 ios_enable_code_signing=false is_component_build=false symbol_level=0 angle_standalone=true angle_build_tests=false angle_enable_vulkan=false angle_enable_metal=true angle_enable_gl=false angle_enable_null=false angle_enable_wgpu=false angle_enable_swiftshader=false angle_enable_essl=false angle_enable_glsl=true treat_warnings_as_errors=false use_custom_libcxx=true clang_base_path="//third_party/llvm-build/Release+Asserts" enable_rust=false use_system_xcode=true metal_preferred_client="native" angle_egl_dispatch_library="libGLESv2_angle_metal.dylib" enable_rust_cxx=false angle_enable_perfetto=false' && \
-	"$$(pwd)/third_party/ninja/ninja" -C out/ios-metal-arm64 -j4 libEGL libGLESv2 && \
+	"$$(pwd)/third_party/ninja/ninja" -C out/ios-metal-arm64 -j$(JOBS) libEGL libGLESv2 && \
 	cp out/ios-vulkan-arm64/libEGL.framework/libEGL "$(SOURCEDIR)/Natives/resources/Frameworks/libEGL_angle_vulkan" && \
 	cp out/ios-vulkan-arm64/libGLESv2.framework/libGLESv2 "$(SOURCEDIR)/Natives/resources/Frameworks/libGLESv2_angle_vulkan" && \
 	cp out/ios-vulkan-arm64/libvulkan.dylib "$(SOURCEDIR)/Natives/resources/Frameworks/" && \
@@ -814,7 +898,7 @@ dep_angle:
 	install_name_tool -id @rpath/libGLESv2_angle_metal.dylib "$(SOURCEDIR)/Natives/resources/Frameworks/libGLESv2_angle_metal.dylib"
 	echo '[Witch v$(VERSION)] dep_angle - end'
 
-assets: logos
+assets:
 	echo '[Witch v$(VERSION)] assets - start'
 	@XCODE_DEV=$(shell xcode-select -p 2>/dev/null); \
 	if [ -n "$$XCODE_DEV" ] && [ -d "$$XCODE_DEV/Platforms/iPhoneOS.platform" ]; then \
@@ -883,7 +967,7 @@ lwgjl:
 	find "$$LWJGL41_DIR/bin/RELEASE" -name '*.jar' ! -name '*-natives-*' ! -name '*-sources.jar' -exec cp {} "$(SOURCEDIR)/JavaApp/libs/lwjgl41/" \; 2>/dev/null || true; \
 	echo '[Witch v$(VERSION)] lwgjl - end'
 
-jit-helper: native
+jit-helper:
 	echo '[Witch v$(VERSION)] jit-helper - start'
 	@if [ '$(PLATFORM)' != '2' ]; then \
 		echo 'Skipping Built-in StikJIT helper (iOS-only build)'; exit 0; \
@@ -905,12 +989,13 @@ jit-helper: native
 	cp -R $(STIKJIT_XCFRAMEWORK)/ios-arm64/StikJIT.framework $(WORKINGDIR)/Witch.app/Frameworks/
 	echo '[Witch v$(VERSION)] jit-helper - end'
 
-payload: native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper
+payload:
 	echo '[Witch v$(VERSION)] payload - start'
 	rm -f $(WORKINGDIR)/Witch.app/*.png
 	$(call METHOD_DIRCHECK,$(WORKINGDIR)/Witch.app/libs)
 	$(call METHOD_DIRCHECK,$(WORKINGDIR)/Witch.app/libs_caciocavallo)
 	$(call METHOD_DIRCHECK,$(WORKINGDIR)/Witch.app/libs_caciocavallo17)
+	mkdir -p $(WORKINGDIR)/Witch.app/Base.lproj
 	cp -R $(SOURCEDIR)/Natives/resources/en.lproj/LaunchScreen.storyboardc $(WORKINGDIR)/Witch.app/Base.lproj/ || exit 1
 	cp -R $(SOURCEDIR)/Natives/resources/* $(WORKINGDIR)/Witch.app/ || exit 1
 	if [ '$(PLATFORM)' = '2' ]; then \
@@ -1076,7 +1161,7 @@ deploy:
 	fi
 	echo '[Witch v$(VERSION)] deploy - end'
 
-package: payload
+package:
 	echo '[Witch v$(VERSION)] package - start'
 	if [ '$(TEAMID)' != '-1' ] && [ '$(SIGNING_TEAMID)' != '-1' ] && [ -f '$(PROVISIONING)' ] && [ '$(DETECTPLAT)' = 'Darwin' ]; then \
 		printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n	<key>application-identifier</key>\n	<string>$(TEAMID).org.angelauramc.amethyst</string>\n	<key>com.apple.developer.team-identifier</key>\n	<string>$(TEAMID)</string>\n	<key>get-task-allow</key>\n	<true/>\n	<key>keychain-access-groups</key>\n	<array>\n	<string>$(TEAMID).*</string>\n	<string>com.apple.token</string>\n	</array>\n</dict>\n</plist>' > entitlements.codesign.xml; \
@@ -1090,7 +1175,7 @@ package: payload
 	zip --symlinks -r $(OUTPUTDIR)/java_runtimes.zip java_runtimes; \
 	echo '[Witch v$(VERSION)] package - end'
 	
-dsym: payload
+dsym:
 	echo '[Witch v$(VERSION)] dsym - start'
 	dsymutil --arch arm64 $(OUTPUTDIR)/Payload/Witch.app/Witch; \
 	rm -rf $(OUTPUTDIR)/Witch.dSYM; \
@@ -1124,4 +1209,4 @@ clean:
 
 		
 
-.PHONY: all clean check native java jre lwgjl dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign
+.PHONY: all dash rebuild graph clean check native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign

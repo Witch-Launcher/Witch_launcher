@@ -214,7 +214,7 @@ jobs:
           export PATH=/opt/homebrew/bin:$PATH
           export RUNNER=0
           export JRE_BUILD_MODE=download
-          gmake jre 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
+          gmake jre-fetch 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
 
       # Trigger gmake compilation pipelines with inline stderr filtering and execute post-build binary optimization
       - name: Build sideload IPA & TrollStore tIPA
