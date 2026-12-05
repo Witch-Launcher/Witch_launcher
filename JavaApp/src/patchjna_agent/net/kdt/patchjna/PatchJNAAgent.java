@@ -45,6 +45,12 @@ public class PatchJNAAgent implements ClassFileTransformer {
                 System.out.println("PatchJNAAgent: Patched Forge Framebuffer.enableStencil - GL4ES stencil workaround");
                 return patched;
             }
+        } else if (className.equals("net/minecraftforge/fml/client/SplashProgress")) {
+            byte[] patched = patchMethod(classfileBuffer, "start", "()V", new byte[]{(byte) 0xB1}, 0);
+            if (patched != classfileBuffer) {
+                System.out.println("PatchJNAAgent: Disabled Forge SplashProgress - keep GL context on client thread during mod loading (ANGLE)");
+                return patched;
+            }
         }
         return classfileBuffer;
     }
