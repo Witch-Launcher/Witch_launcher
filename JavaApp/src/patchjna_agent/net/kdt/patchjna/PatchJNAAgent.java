@@ -45,12 +45,6 @@ public class PatchJNAAgent implements ClassFileTransformer {
                 System.out.println("PatchJNAAgent: Patched Forge Framebuffer.enableStencil - GL4ES stencil workaround");
                 return patched;
             }
-        } else if (className.equals("net/minecraftforge/fml/client/SplashProgress")) {
-            byte[] patched = patchMethod(classfileBuffer, "start", "()V", new byte[]{(byte) 0xB1}, 0);
-            if (patched != classfileBuffer) {
-                System.out.println("PatchJNAAgent: Disabled Forge SplashProgress - keep GL context on client thread during mod loading (ANGLE)");
-                return patched;
-            }
         }
         return classfileBuffer;
     }
@@ -171,6 +165,7 @@ public class PatchJNAAgent implements ClassFileTransformer {
     public static void premain(String args, Instrumentation instrumentation) {
         System.out.println("PatchJNAAgent: premain called");
         instrumentation.addTransformer(new PatchJNAAgent());
+        instrumentation.addTransformer(new SharedDrawableTransformer());
         instrumentation.addTransformer(new MetalCompatTransformer());
         instrumentation.addTransformer(new Vulkan14Transformer());
         instrumentation.addTransformer(new ShadercSyncTransformer());

@@ -1074,6 +1074,12 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     NSString *renderer = NSProcessInfo.processInfo.environment[@"AMETHYST_RENDERER"];
     BOOL angleDesktopGL = [renderer isEqualToString:@ RENDERER_NAME_MTL_ANGLE];
 
+    if (share && !share->surface) {
+        NSLog(@"[EGLBridge] gl_init_context: shared context requested but sharer has no surface");
+        free(bundle);
+        return NULL;
+    }
+
     const EGLint attribs[] = {
         EGL_RED_SIZE, 8,
         EGL_GREEN_SIZE, 8,
@@ -1148,6 +1154,28 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     }
     if (!bindResult) NSLog(@"[EGLBridge] bind failed: %p\n", handle.eglGetError());
 
+    if (share) {
+        // Forge 1.12's SplashProgress creates a SharedDrawable while the main
+        // window surface is still current on the client thread. ANGLE allows a
+        // surface to be current on only one thread (libANGLE validationEGL.cpp:
+        // "Surface can only be current on one thread"), and a second
+        // eglCreateWindowSurface on the same CAMetalLayer fails with
+        // EGL_BAD_ALLOC (0x3003). Desktop LWJGL2 gets away with it because
+        // WGL/GLX/NSGL allow one drawable to be bound to different contexts on
+        // different threads; ANGLE does not. Give the shared context its own
+        // pbuffer instead: the client thread only uploads textures and compiles
+        // shaders while mods load, it never swaps buffers.
+        bundle->config = share->config;
+        const EGLint pb_attribs[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
+        bundle->surface = handle.eglCreatePbufferSurface(g_EglDisplay, bundle->config, pb_attribs);
+        if (!bundle->surface) {
+            NSLog(@"[EGLBridge] eglCreatePbufferSurface failed for shared context: 0x%x", handle.eglGetError());
+            free(bundle);
+            return NULL;
+        }
+        NSLog(@"[EGLBridge] gl_init_context: shared context on pbuffer surface=%p (window surface=%p stays with splash thread)",
+              (void*)bundle->surface, (void*)share->surface);
+    } else {
     CALayer *layer = SurfaceViewController.surface.layer;
     // Safety net for ANGLE's iOS WSI (mirrors GameSurfaceView): the layer must
     // be a CAMetalLayer with BGRA8 + framebufferOnly=NO + non-zero drawableSize
@@ -1266,6 +1294,8 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
         walk(w, 0);
         NSLog(@"EGLBridge: [diag] window tree:%@", tree);
     }
+    }
+
     }
 
     const EGLint ctx_attribs[] = {
