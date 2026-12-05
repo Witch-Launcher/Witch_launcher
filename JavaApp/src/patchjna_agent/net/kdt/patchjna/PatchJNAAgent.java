@@ -39,16 +39,30 @@ public class PatchJNAAgent implements ClassFileTransformer {
                 }
             }
             if (result != classfileBuffer) return result;
+        } else if (className.equals("net/minecraft/client/shader/Framebuffer")) {
+            byte[] patched = patchReturnMethod(classfileBuffer, "enableStencil", "()Z", false, 1);
+            if (patched != classfileBuffer) {
+                System.out.println("PatchJNAAgent: Patched Forge Framebuffer.enableStencil - GL4ES stencil workaround");
+                return patched;
+            }
         }
         return classfileBuffer;
     }
 
     private static byte[] patchReturnMethod(byte[] classBytes, String methodName, String methodDesc, boolean returnValue) {
+        return patchReturnMethod(classBytes, methodName, methodDesc, returnValue, 0);
+    }
+
+    private static byte[] patchReturnMethod(byte[] classBytes, String methodName, String methodDesc, boolean returnValue, int maxLocals) {
         byte[] newCode = returnValue ? new byte[]{0x04, (byte) 0xAC} : new byte[]{0x03, (byte) 0xAC};
-        return patchMethod(classBytes, methodName, methodDesc, newCode);
+        return patchMethod(classBytes, methodName, methodDesc, newCode, maxLocals);
     }
 
     private static byte[] patchMethod(byte[] classBytes, String methodName, String methodDesc, byte[] newCode) {
+        return patchMethod(classBytes, methodName, methodDesc, newCode, 0);
+    }
+
+    private static byte[] patchMethod(byte[] classBytes, String methodName, String methodDesc, byte[] newCode, int maxLocals) {
         try {
             DataInputStream dis = new DataInputStream(new ByteArrayInputStream(classBytes));
             if (dis.readInt() != 0xCAFEBABE) return classBytes;
@@ -115,7 +129,7 @@ public class PatchJNAAgent implements ClassFileTransformer {
                     }
                     dos.writeInt(codeAttrLen);
                     dos.writeShort(1);
-                    dos.writeShort(0);
+                    dos.writeShort(maxLocals);
                     dos.writeInt(newCode.length);
                     dos.write(newCode);
                     dos.writeShort(0);
