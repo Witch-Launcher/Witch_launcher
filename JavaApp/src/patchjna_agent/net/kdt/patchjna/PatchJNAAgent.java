@@ -166,6 +166,7 @@ public class PatchJNAAgent implements ClassFileTransformer {
         System.out.println("PatchJNAAgent: premain called");
         instrumentation.addTransformer(new PatchJNAAgent());
         instrumentation.addTransformer(new SharedDrawableTransformer());
+        instrumentation.addTransformer(new SplashSyncTransformer());
         instrumentation.addTransformer(new MetalCompatTransformer());
         instrumentation.addTransformer(new Vulkan14Transformer());
         instrumentation.addTransformer(new ShadercSyncTransformer());
