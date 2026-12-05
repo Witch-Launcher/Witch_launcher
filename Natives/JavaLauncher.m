@@ -1667,6 +1667,19 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
         }
     } else {
         NSLog(@"[JavaLauncher] MirrorMappedCodeCache disabled on iOS %ld.%ld (classic JIT26 path)", (long)NSProcessInfo.processInfo.operatingSystemVersion.majorVersion, (long)NSProcessInfo.processInfo.operatingSystemVersion.minorVersion);
+
+        // JDK 8 aarch64 caps the code cache at 128 MB and commits it lazily
+        // (CodeCacheExpansionSize chunks, mprotect RW per chunk). In the
+        // RLCraft run of 2026-12-05 23:55 that lazy expansion started failing
+        // at ~37.5 MB committed ("CodeCache is full ... not enough contiguous
+        // free space left"), so HotSpot disabled the JIT compiler mid-load and
+        // the rest of the game ran in the interpreter (10-50x slower). Commit
+        // the whole reservation at VM init so no runtime expansion is needed;
+        // untouched pages stay zero-fill, and UseCodeCacheFlushing (default)
+        // recycles cold nmethods once the 128 MB fills.
+        margv[++margc] = "-XX:ReservedCodeCacheSize=128m";
+        margv[++margc] = "-XX:InitialCodeCacheSize=128m";
+        NSLog(@"[JavaLauncher] CodeCache pre-commit 128 MB (classic JIT path)");
     }
 
     // Disable Forge 1.16.x early progress window
