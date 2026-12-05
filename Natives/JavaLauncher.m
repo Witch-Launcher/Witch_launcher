@@ -1676,10 +1676,17 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
         // the rest of the game ran in the interpreter (10-50x slower). Commit
         // the whole reservation at VM init so no runtime expansion is needed;
         // untouched pages stay zero-fill, and UseCodeCacheFlushing (default)
-        // recycles cold nmethods once the 128 MB fills.
-        margv[++margc] = "-XX:ReservedCodeCacheSize=128m";
-        margv[++margc] = "-XX:InitialCodeCacheSize=128m";
-        NSLog(@"[JavaLauncher] CodeCache pre-commit 128 MB (classic JIT path)");
+        // recycles cold nmethods once the cache fills.
+        //
+        // Settings > Java > Code cache (MB) tunes the size (32..512 MB). The
+        // same value feeds both flags because Initial must never exceed
+        // Reserved; pre-committing Reserved at VM init is the whole point.
+        NSInteger codeCacheMB = getPrefInt(@"java.code_cache_size");
+        if (codeCacheMB < 32) codeCacheMB = 32;
+        if (codeCacheMB > 512) codeCacheMB = 512;
+        margv[++margc] = [NSString stringWithFormat:@"-XX:ReservedCodeCacheSize=%ldm", (long)codeCacheMB].UTF8String;
+        margv[++margc] = [NSString stringWithFormat:@"-XX:InitialCodeCacheSize=%ldm", (long)codeCacheMB].UTF8String;
+        NSLog(@"[JavaLauncher] CodeCache pre-commit %ld MB (classic JIT path)", (long)codeCacheMB);
     }
 
     // Disable Forge 1.16.x early progress window

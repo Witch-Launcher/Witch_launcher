@@ -568,6 +568,8 @@
 "preference.title.allocated_memory" = "Memory allocation (MB)";
 "preference.detail.allocated_memory" = "Controls how much memory is given to Minecraft";
 "preference.warn.allocated_memory" = "Due to limitations in the operating system itself, this option may cause instability at this and higher values. Proceed with caution.";
+"preference.title.code_cache" = "Code cache (MB)";
+"preference.detail.code_cache" = "JIT code cache committed at launch. Raise it if the JIT turns off during long modpack loads (Java 8 classic path).";
 "preference.title.custom_env" = "Environment variables";
 "preference.detail.custom_env" = "This option is under construction. Create and edit custom_env.txt in the meantime.";
 

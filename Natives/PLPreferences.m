@@ -188,7 +188,10 @@
             @"env_variables": @"",
             @"lwjgl_version": @"(auto)",
             @"auto_ram": @(!getEntitlementValue(@"com.apple.private.memorystatus")),
-            @"allocated_memory": [NSNumber numberWithFloat:roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.25)]
+            @"allocated_memory": [NSNumber numberWithFloat:roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.25)],
+            // JDK 8 code cache (MB): pre-committed at VM init so the classic
+            // JIT path never needs a mid-load expansion (which failed on iOS).
+            @"code_cache_size": @(128)
         }.mutableCopy,
         @"mobileglues": @{
             // Backend picker is the single source of truth:
