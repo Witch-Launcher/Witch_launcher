@@ -45,8 +45,33 @@ public class PatchJNAAgent implements ClassFileTransformer {
                 System.out.println("PatchJNAAgent: Patched Forge Framebuffer.enableStencil - GL4ES stencil workaround");
                 return patched;
             }
+        } else if (className.equals("mezz/jei/plugins/vanilla/anvil/AnvilRecipeMaker")) {
+            // JEI 4.16.x builds anvil recipes for every enchantable item times
+            // every enchantment (getBookEnchantmentRecipes). Large 1.12 packs
+            // (RLCraft: 185 mods) turn that into millions of ItemStacks, and
+            // the recipe list alone exhausts a sub-2 GB heap ("GC overhead
+            // limit exceeded" inside EnchantmentHelper.setEnchantments).
+            // Keep the anvil repair recipes, skip the unbounded book list.
+            if (shouldSkipJeiAnvilRecipes()) {
+                byte[] patched = patchMethod(classfileBuffer, "getBookEnchantmentRecipes",
+                    "(Ljava/util/List;Lmezz/jei/api/recipe/IVanillaRecipeFactory;Lmezz/jei/api/ingredients/IIngredientRegistry;)V",
+                    new byte[]{(byte) 0xB1}, 3);
+                if (patched != classfileBuffer) {
+                    System.out.println("PatchJNAAgent: JEI anvil book recipes disabled (max heap "
+                        + (Runtime.getRuntime().maxMemory() / (1024 * 1024)) + " MB)");
+                    return patched;
+                }
+            }
         }
         return classfileBuffer;
+    }
+
+    private static boolean shouldSkipJeiAnvilRecipes() {
+        String override = System.getProperty("witch.jei.skip_anvil");
+        if (override != null) {
+            return Boolean.parseBoolean(override);
+        }
+        return Runtime.getRuntime().maxMemory() <= 2L * 1024L * 1024L * 1024L;
     }
 
     private static byte[] patchReturnMethod(byte[] classBytes, String methodName, String methodDesc, boolean returnValue) {
@@ -107,6 +132,7 @@ public class PatchJNAAgent implements ClassFileTransformer {
             dos.write(header);
 
             int codeAttrLen = 12 + newCode.length;
+            boolean found = false;
 
             for (int mi = 0; mi < mc; mi++) {
                 int acc = dis.readUnsignedShort();
@@ -121,6 +147,7 @@ public class PatchJNAAgent implements ClassFileTransformer {
                 boolean isTarget = methodName.equals(cpUtf8[nameIdx]) && methodDesc.equals(cpUtf8[descIdx]);
 
                 if (isTarget) {
+                    found = true;
                     dos.writeShort(1);
                     if (codeUtf8Idx > 0) {
                         dos.writeShort(codeUtf8Idx);
@@ -149,6 +176,8 @@ public class PatchJNAAgent implements ClassFileTransformer {
                     }
                 }
             }
+
+            if (!found) return classBytes;
 
             byte[] rest = new byte[dis.available()];
             dis.readFully(rest);
