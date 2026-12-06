@@ -191,6 +191,9 @@
             @"allocated_memory": [NSNumber numberWithFloat:roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.25)],
             // JDK 8 code cache (MB): pre-committed at VM init so the classic
             // JIT path never needs a mid-load expansion (which failed on iOS).
+            // Auto keeps the previous fixed 128 MB pre-commit; turning it off
+            // uses code_cache_size (32..512 MB).
+            @"code_cache_auto": @YES,
             @"code_cache_size": @(128)
         }.mutableCopy,
         @"mobileglues": @{

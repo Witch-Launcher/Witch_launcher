@@ -401,6 +401,8 @@
 "preference.title.allocated_memory" = "Phân bổ bộ nhớ (MB)";
 "preference.detail.allocated_memory" = "Điều chỉnh số lượng bộ nhớ được cung cấp cho Minecraft";
 "preference.warn.allocated_memory" = "Do những giới hạn của hệ điều hành, tùy chọn này có thể gây ra sự cố với mức phân bổ này hoặc cao hơn. Chú ý khi tiếp tục.";
+"preference.title.code_cache_auto" = "Tự động bộ nhớ đệm JIT";
+"preference.detail.code_cache_auto" = "Bật: giữ cơ chế cũ cam kết sẵn 128 MB. Tắt: dùng kích thước bên dưới (32-512 MB).";
 "preference.title.code_cache" = "Bộ nhớ đệm mã JIT (MB)";
 "preference.detail.code_cache" = "Bộ nhớ đệm mã JIT được cam kết khi khởi chạy. Tăng lên nếu JIT bị tắt khi tải modpack lâu (đường JIT cổ điển của Java 8).";
 "preference.title.custom_env" = "Các chỉ số môi trường";

@@ -292,6 +292,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"picker", @"label": localize(@"preference.title.lwjgl_version", nil), @"key": @"java.lwjgl_version", @"options": lwjglItems, @"default": @"(auto)"},
             @{@"type": @"slider", @"label": localize(@"preference.title.allocated_memory", nil), @"key": @"java.allocated_memory", @"min": @256, @"max": @((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.85), @"suffix": @"MB"},
             @{@"type": @"switch", @"label": localize(@"preference.title.auto_ram", nil), @"key": @"java.auto_ram"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.code_cache_auto", nil), @"key": @"java.code_cache_auto"},
             @{@"type": @"slider", @"label": localize(@"preference.title.code_cache", nil), @"key": @"java.code_cache_size", @"min": @32, @"max": @512, @"suffix": @"MB"},
             @{@"type": @"text", @"label": localize(@"preference.title.java_args", nil), @"key": @"java.java_args", @"placeholder": @"-Xmx2G -Xms512M"},
             @{@"type": @"text", @"label": localize(@"preference.title.env_variables", nil), @"key": @"java.env_variables", @"placeholder": @"VAR=value"},
@@ -1430,6 +1431,9 @@ static BOOL isPercentPrefKey(NSString *key) {
             CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
             val = roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * autoRatio);
             disabled = YES;
+        } else if ([item[@"key"] isEqualToString:@"java.code_cache_size"] && getPrefBool(@"java.code_cache_auto")) {
+            val = 128;
+            disabled = YES;
         } else if ([item[@"key"] isEqualToString:@"amethyst_bg_blur"]) {
             val = ThemeManager.shared.backgroundBlurIntensity;
         } else if ([item[@"key"] isEqualToString:@"amethyst_ui_opacity"]) {
@@ -1667,7 +1671,7 @@ static BOOL isPercentPrefKey(NSString *key) {
     NSString *key = item[@"key"];
     if (![key isKindOfClass:[NSString class]] || key.length == 0) return;
     // Settings that need side effects stay on their page.
-    if ([key isEqualToString:@"java.auto_ram"]) {
+    if ([key isEqualToString:@"java.auto_ram"] || [key isEqualToString:@"java.code_cache_auto"]) {
         [self jumpToSearchResult:self.searchResults[indexPath.row]];
         return;
     }
@@ -1742,6 +1746,10 @@ static BOOL isPercentPrefKey(NSString *key) {
             float autoVal = roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * autoRatio);
             setPrefFloat(@"java.allocated_memory", autoVal);
         }
+        [self reloadTables];
+    } else if ([item[@"key"] isEqualToString:@"java.code_cache_auto"]) {
+        // The code cache slider is locked while Auto keeps the old 128 MB
+        // pre-commit behavior.
         [self reloadTables];
     } else if ([item[@"key"] isEqualToString:@"general.liquid_glass"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
