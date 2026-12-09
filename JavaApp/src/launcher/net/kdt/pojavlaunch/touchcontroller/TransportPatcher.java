@@ -124,6 +124,10 @@ public class TransportPatcher {
         }
         if (patched > 0) {
             System.out.println("[TCLoader] patched " + patched + " class(es) in TouchController jar(s)");
+        } else if (jars.isEmpty()) {
+            System.out.println("[TCLoader] no jars in " + Arrays.toString(MOD_DIRS));
+        } else {
+            System.out.println("[TCLoader] Transport not present in " + jars.size() + " mod jar(s)");
         }
     }
 
@@ -386,9 +390,9 @@ public class TransportPatcher {
             writeNative(out, nativeFlags, 13, 14); // new(String)J
             writeNative(out, nativeFlags, 15, 16); // receive(J[B)I
             writeNative(out, nativeFlags, 17, 18); // send(J[BII)V
-            writeNative(out, nativeFlags, 19, 20); // init()V
-            writeNative(out, nativeFlags, 15, 21); // receive([B)I
-            writeNative(out, nativeFlags, 17, 20); // send([BII)V
+            writeNative(out, nativeFlags, 19, 10); // init()V
+            writeNative(out, nativeFlags, 15, 20); // receive([B)I
+            writeNative(out, nativeFlags, 17, 21); // send([BII)V
 
             // <clinit>
             out.writeShort(0x0008);         // ACC_STATIC

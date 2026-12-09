@@ -31,15 +31,18 @@ SPV_CLASS := $(OUTPUTDIR)/lwjgl/org/lwjgl/util/shaderc/SPV.class
 SOURCES := $(filter-out $(SPV_SOURCE),$(SOURCES))
 CLASSES := $(SOURCES:$(SOURCEDIR)/%.java=$(OUTPUTDIR)/%.class)
 
-TARGETS := $(shell find $(SOURCEDIR) -mindepth 1 -maxdepth 1 -type d ! -name agent)
-TARGETS := $(TARGETS:$(SOURCEDIR)/%=$(OUTPUTDIR)/%.jar)
-TARGETS += $(OUTPUTDIR)/lwjgl-3.3.3.jar $(OUTPUTDIR)/lwjgl-3.3.6.jar $(OUTPUTDIR)/lwjgl-3.4.1.jar $(OUTPUTDIR)/cacio-init-agent.jar
-TARGETS += $(OUTPUTDIR)/fsr3-agent.jar
+# Named JAR_TARGETS, not TARGETS: command-line assignments propagate into
+# sub-makes via MAKEFLAGS, and a caller passing TARGETS=... would otherwise
+# override this list and break `all` ("No rule to make target 'package'").
+JAR_TARGETS := $(shell find $(SOURCEDIR) -mindepth 1 -maxdepth 1 -type d ! -name agent)
+JAR_TARGETS := $(JAR_TARGETS:$(SOURCEDIR)/%=$(OUTPUTDIR)/%.jar)
+JAR_TARGETS += $(OUTPUTDIR)/lwjgl-3.3.3.jar $(OUTPUTDIR)/lwjgl-3.3.6.jar $(OUTPUTDIR)/lwjgl-3.4.1.jar $(OUTPUTDIR)/cacio-init-agent.jar
+JAR_TARGETS += $(OUTPUTDIR)/fsr3-agent.jar
 
 # Add all jars to classpath and allow compiling with private API
 JCFLAGS := -J-Djava.io.tmpdir=$(JAVAC_TMPDIR) -cp "$(subst $() $(),:,$(wildcard $(SOURCEDIR)/*/):$(wildcard libs/*/*.jar))" -XDignore.symbol.file
 
-all: $(TARGETS)
+all: $(JAR_TARGETS)
 	
 # Sometimes the CI produces empty class file resulting in broken jar, so we check and abort here
 check_empty_classes:
