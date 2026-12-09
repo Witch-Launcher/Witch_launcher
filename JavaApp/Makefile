@@ -22,6 +22,13 @@ export TMPDIR := $(JAVAC_TMPDIR)
 $(shell mkdir -p $(JAVAC_TMPDIR))
 
 SOURCES := $(shell find $(SOURCEDIR) -type f -name '*.java')
+# The SPV overlay is generated against LWJGL 3.4.1 and must be compiled
+# against the 3.4.1 core jar only: libs/lwjgl41/lwjgl-system.jar is a stale
+# copy of org.lwjgl.system whose Configuration lacks the 3.4.1 fields, and
+# the generic classpath below would pick it before lwjgl.jar.
+SPV_SOURCE := $(SOURCEDIR)/lwjgl/org/lwjgl/util/shaderc/SPV.java
+SPV_CLASS := $(OUTPUTDIR)/lwjgl/org/lwjgl/util/shaderc/SPV.class
+SOURCES := $(filter-out $(SPV_SOURCE),$(SOURCES))
 CLASSES := $(SOURCES:$(SOURCEDIR)/%.java=$(OUTPUTDIR)/%.class)
 
 TARGETS := $(shell find $(SOURCEDIR) -mindepth 1 -maxdepth 1 -type d ! -name agent)
@@ -63,6 +70,19 @@ $(CLASSES): $(OUTPUTDIR)/%.class: $(SOURCEDIR)/%.java
 	fi; \
 	find "$$staging" \( -name "$$base.class" -o -name "$$base\$$*.class" \) -exec cp {} "$$out" \;
 
+# SPV overlay: LWJGL 3.4.1 classes only (see SPV_SOURCE above).
+$(SPV_CLASS): $(SPV_SOURCE) $(OUTPUTDIR)/lwjgl/org/jspecify/annotations/Nullable.class
+	@set -e; \
+	src="$<"; \
+	out="$(dir $@)"; \
+	echo "Compiling $$src (LWJGL 3.4.1 classpath)"; \
+	mkdir -p "$$out"; \
+	find "$$out" -maxdepth 1 \( -name "SPV.class" -o -name "SPV\$$*.class" \) -delete; \
+	staging="$$(mktemp -d)"; \
+	trap 'rm -rf "$$staging"' EXIT; \
+	"$(BOOTJDK)/javac" -J-Djava.io.tmpdir=$(JAVAC_TMPDIR) -cp "$(OUTPUTDIR)/lwjgl:libs/lwjgl41/lwjgl.jar:libs/lwjgl41/lwjgl-shaderc.jar" -XDignore.symbol.file -d "$$staging" "$$src"; \
+	find "$$staging" \( -name "SPV.class" -o -name "SPV\$$*.class" \) -exec cp {} "$$out" \;
+
 # The iOS shims (MacosUtil, GLFWNativeCocoa) are embedded into launcher.jar
 # (/macosfix/) so patchMacPlatformShims() can overwrite mod-bundled REAL copies
 # of those classes inside game-directory jars (Essential et al). They are read
@@ -90,7 +110,7 @@ $(OUTPUTDIR)/launcher.jar: $(CLASSES)
 	# so they keep working from the launcher jar.
 
 # Build LWJGL 3.3.3
-$(OUTPUTDIR)/lwjgl-3.3.3.jar: $(CLASSES)
+$(OUTPUTDIR)/lwjgl-3.3.3.jar: $(CLASSES) $(SPV_CLASS)
 	@set -e
 	@echo "Creating $@"
 	@mkdir -p $(OUTPUTDIR)/lwjgl33_lib
@@ -118,7 +138,7 @@ $(OUTPUTDIR)/lwjgl-3.3.3.jar: $(CLASSES)
 	@$(BOOTJDK)/jar -cf $@ -C $(OUTPUTDIR)/lwjgl33_lib .
 
 # Build LWJGL 3.3.6
-$(OUTPUTDIR)/lwjgl-3.3.6.jar: $(CLASSES)
+$(OUTPUTDIR)/lwjgl-3.3.6.jar: $(CLASSES) $(SPV_CLASS)
 	@set -e
 	@echo "Creating $@"
 	@mkdir -p $(OUTPUTDIR)/lwjgl36_lib
@@ -136,7 +156,7 @@ $(OUTPUTDIR)/lwjgl-3.3.6.jar: $(CLASSES)
 	@rm -rf $(OUTPUTDIR)/lwjgl36_lib/com/mojang/blaze3d
 	@$(BOOTJDK)/jar -cf $@ -C $(OUTPUTDIR)/lwjgl36_lib .
 
-$(OUTPUTDIR)/lwjgl-3.4.1.jar: $(CLASSES)
+$(OUTPUTDIR)/lwjgl-3.4.1.jar: $(CLASSES) $(SPV_CLASS)
 	@set -e
 	@echo "Creating $@"
 	@mkdir -p $(OUTPUTDIR)/lwjgl41_lib
