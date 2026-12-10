@@ -1696,16 +1696,23 @@ void CallbackBridge_nativeSendCursorPos(char event, CGFloat x, CGFloat y) {
 
 char getKeyModifiers(int key, int action) {
     static char currMods;
-    char mod;
+    char mod = 0;
     switch (key) {
         case GLFW_KEY_LEFT_SHIFT:
+        case GLFW_KEY_RIGHT_SHIFT:
             mod = GLFW_MOD_SHIFT;
             break;
         case GLFW_KEY_LEFT_CONTROL:
+        case GLFW_KEY_RIGHT_CONTROL:
             mod = GLFW_MOD_CONTROL;
             break;
         case GLFW_KEY_LEFT_ALT:
+        case GLFW_KEY_RIGHT_ALT:
             mod = GLFW_MOD_ALT;
+            break;
+        case GLFW_KEY_LEFT_SUPER:
+        case GLFW_KEY_RIGHT_SUPER:
+            mod = GLFW_MOD_SUPER;
             break;
         case GLFW_KEY_CAPS_LOCK:
             mod = GLFW_MOD_CAPS_LOCK;
@@ -1728,8 +1735,18 @@ void CallbackBridge_nativeSendKey(int key, int scancode, int action, int mods) {
     if (GLFW_invoke_Key) {
         if (isInputReady) {
             keyDownBuffer[MAX(0, key-31)]=(jbyte)action;
+            /* Keep the tracked modifier state current even when UIKit already
+             * supplied mods: hardware-keyboard key events carry
+             * UIKey.modifierFlags, and the old `if (mods == 0)` guard meant
+             * pressing Shift on a real keyboard never updated currMods.
+             * Mouse events are injected with mods=0 and read currMods, and
+             * Minecraft 1.21.9+ takes the modifiers from the click event
+             * instead of polling glfwGetKey, so Shift-click broke on 1.21.11
+             * while 1.21.4 and the SDL3 path (which syncs state separately)
+             * kept working. */
+            char trackedMods = getKeyModifiers(key, action);
             if (mods == 0) {
-                mods = getKeyModifiers(key, action);
+                mods = trackedMods;
             }
 
             if (isUseStackQueueCall) {

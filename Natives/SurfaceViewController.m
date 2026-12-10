@@ -140,6 +140,8 @@ static GameSurfaceView* pojavWindow;
 @property(nonatomic) NSArray<NSString *> *jarArgs;
 @property(nonatomic) int jarMinJavaVersion;
 
+- (void)executebtnKeycode:(int)keycode sender:(ControlButton *)sender held:(int)held;
+
 @end
 
 @implementation SurfaceViewController
@@ -1582,78 +1584,95 @@ static const NSTimeInterval kMinimumKeyHoldDuration = 0.1;
     [self executebtnNow:sender withAction:action];
 }
 
+- (void)executebtnKeycode:(int)keycode sender:(ControlButton *)sender held:(int)held {
+    if (keycode < 0) {
+        switch (keycode) {
+            case SPECIALBTN_KEYBOARD:
+                if (held == 0) {
+                    if (self.inputTextField.isFirstResponder) {
+                        [self.inputTextField resignFirstResponder];
+                    } else {
+                        [self applyKeyboardToolbarPreference];
+                        [self.inputTextField becomeFirstResponder];
+                        // Insert an undeletable space
+                        self.inputTextField.text = @" ";
+                    }
+                }
+                break;
+
+            case SPECIALBTN_MOUSEPRI:
+                CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_LEFT, held, 0);
+                break;
+
+            case SPECIALBTN_MOUSESEC:
+                CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_RIGHT, held, 0);
+                break;
+
+            case SPECIALBTN_MOUSEMID:
+                CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_MIDDLE, held, 0);
+                break;
+
+            case SPECIALBTN_TOGGLECTRL:
+                [self executebtn_special_togglebtn:held];
+                break;
+
+            case SPECIALBTN_SCROLLDOWN:
+                if (!held) {
+                    CallbackBridge_nativeSendScroll(0.0, 1.0);
+                }
+                break;
+
+            case SPECIALBTN_SCROLLUP:
+                if (!held) {
+                    CallbackBridge_nativeSendScroll(0.0, -1.0);
+                }
+                break;
+
+            case SPECIALBTN_VIRTUALMOUSE:
+                if (!isGrabbing && !held) {
+                    virtualMouseEnabled = !virtualMouseEnabled;
+                    self.mousePointerView.hidden = !virtualMouseEnabled;
+                    setPrefBool(@"control.virtmouse_enable", virtualMouseEnabled);
+                    AmethystSetSystemPointerHidden(self.view, virtualMouseEnabled);
+                    [self setNeedsUpdateOfPrefersPointerLocked];
+                }
+                break;
+
+            case SPECIALBTN_MENU:
+                if (!held) {
+                    [self actionOpenNavigationMenu];
+                }
+                break;
+
+            default:
+                NSLog(@"Warning: button %@ sent unknown special keycode: %d", sender.titleLabel.text, keycode);
+                break;
+        }
+    } else if (keycode > 0) {
+        // there's no key id 0, but we accidentally used -1 as a special key id, so we had to do that
+        // if (keycode == 0) { keycode = -1; }
+        // at the moment, send unknown keycode does nothing, may even cause performance issue, so ignore it
+        CallbackBridge_nativeSendKey(keycode, 0, held, 0);
+    }
+}
+
 - (void)executebtnNow:(ControlButton *)sender withAction:(int)action {
     int held = action == ACTION_DOWN;
-    for (int i = 0; i < 4; i++) {
-        int keycode = ((NSNumber *)sender.properties[@"keycodes"][i]).intValue;
-        if (keycode < 0) {
-            switch (keycode) {
-                case SPECIALBTN_KEYBOARD:
-                    if (held == 0) {
-                        if (self.inputTextField.isFirstResponder) {
-                            [self.inputTextField resignFirstResponder];
-                        } else {
-                            [self applyKeyboardToolbarPreference];
-                            [self.inputTextField becomeFirstResponder];
-                            // Insert an undeletable space
-                            self.inputTextField.text = @" ";
-                        }
-                    }
-                    break;
-
-                case SPECIALBTN_MOUSEPRI:
-                    CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_LEFT, held, 0);
-                    break;
-
-                case SPECIALBTN_MOUSESEC:
-                    CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_RIGHT, held, 0);
-                    break;
-
-                case SPECIALBTN_MOUSEMID:
-                    CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_MIDDLE, held, 0);
-                    break;
-
-                case SPECIALBTN_TOGGLECTRL:
-                    [self executebtn_special_togglebtn:held];
-                    break;
-
-                case SPECIALBTN_SCROLLDOWN:
-                    if (!held) {
-                        CallbackBridge_nativeSendScroll(0.0, 1.0);
-                    }
-                    break;
-
-                case SPECIALBTN_SCROLLUP:
-                    if (!held) {
-                        CallbackBridge_nativeSendScroll(0.0, -1.0);
-                    }
-                    break;
-
-                case SPECIALBTN_VIRTUALMOUSE:
-                    if (!isGrabbing && !held) {
-                        virtualMouseEnabled = !virtualMouseEnabled;
-                        self.mousePointerView.hidden = !virtualMouseEnabled;
-                        setPrefBool(@"control.virtmouse_enable", virtualMouseEnabled);
-                        AmethystSetSystemPointerHidden(self.view, virtualMouseEnabled);
-                        [self setNeedsUpdateOfPrefersPointerLocked];
-                    }
-                    break;
-
-                case SPECIALBTN_MENU:
-                    if (!held) {
-                        [self actionOpenNavigationMenu];
-                    }
-                    break;
-
-                default:
-                    NSLog(@"Warning: button %@ sent unknown special keycode: %d", sender.titleLabel.text, keycode);
-                    break;
+    /* Minecraft 1.21.9+ reads the modifiers attached to the click event
+     * instead of polling the keyboard state when the screen handles it, and
+     * the input bridge invokes the game callbacks synchronously in injection
+     * order. A combined control such as Shift + LMB must therefore inject the
+     * modifier/keys before the mouse button on press, and release the mouse
+     * button before the modifier keys on release; otherwise the click carries
+     * no Shift bit and quick-move (shift-click) never triggers. */
+    for (int pass = 0; pass < 2; pass++) {
+        BOOL specialPass = held ? (pass == 1) : (pass == 0);
+        for (int i = 0; i < 4; i++) {
+            int keycode = ((NSNumber *)sender.properties[@"keycodes"][i]).intValue;
+            if (keycode == 0 || (keycode < 0) != specialPass) {
+                continue;
             }
-        } else if (keycode > 0) {
-            // there's no key id 0, but we accidentally used -1 as a special key id, so we had to do that
-            // if (keycode == 0) { keycode = -1; }
-            // at the moment, send unknown keycode does nothing, may even cause performance issue, so ignore it
-            CallbackBridge_nativeSendKey(keycode, 0, held, 0);
+            [self executebtnKeycode:keycode sender:sender held:held];
         }
     }
 }
