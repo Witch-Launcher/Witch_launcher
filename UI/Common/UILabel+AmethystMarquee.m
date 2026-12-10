@@ -7,7 +7,9 @@
 NSNotificationName const AmethystMarqueeSettingDidChangeNotification = @"AmethystMarqueeSettingDidChangeNotification";
 
 static const CGFloat kMarqueePointsPerSecond = 34.0;
-static const CGFloat kMarqueeLoopGap = 160.0;
+// Blank space between two passes of the text. Keep it short so the repeat is
+// easy to follow instead of leaving the label empty for several seconds.
+static const CGFloat kMarqueeLoopGap = 40.0;
 static const NSTimeInterval kMarqueeStartPause = 0.9;
 
 #pragma mark - Per-label state
