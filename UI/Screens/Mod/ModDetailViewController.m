@@ -637,13 +637,11 @@ static NSString *const kVerCell = @"VerCell";
 
 - (void)doInstallToProfile:(NSDictionary *)ver {
     NSString *filename = ver[@"filename"] ?: @"mod.jar";
-    NSString *mcVersion = VersionDirectoryManager.shared.currentVersion;
-    if (mcVersion.length == 0) {
-        mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: @"1.21.4";
-    }
+    NSString *versionKey = [[InstalledModsManager shared] versionKeyForCurrentProfile];
+    NSString *mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: [VersionProfile cleanMinecraftVersion:versionKey];
 
     if (_isModpack) {
-        [self installModpack:ver mcVersion:mcVersion];
+        [self installModpack:ver mcVersion:versionKey];
         return;
     }
 
@@ -662,7 +660,7 @@ static NSString *const kVerCell = @"VerCell";
         NSString *projectType = strongMod[@"project_type"];
         if (![projectType isKindOfClass:[NSString class]] || projectType.length == 0) projectType = @"mod";
         NSString *ext = [[InstalledModsManager shared] extensionForProjectType:projectType];
-        NSString *contentDir = [[InstalledModsManager shared] dirForProjectType:projectType version:mcVersion];
+        NSString *contentDir = [[InstalledModsManager shared] dirForProjectType:projectType version:versionKey];
         NSString *targetPath = [contentDir stringByAppendingPathComponent:filename];
         if (![targetPath hasSuffix:[@"." stringByAppendingString:ext]]) targetPath = [targetPath stringByAppendingPathExtension:ext];
         [[NSFileManager defaultManager] createDirectoryAtPath:contentDir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -812,11 +810,7 @@ static NSString *const kVerCell = @"VerCell";
 }
 
 - (NSString *)dependencyModsDirectory {
-    NSString *version = VersionDirectoryManager.shared.currentVersion;
-    if (version.length == 0) {
-        version = VersionDirectoryManager.shared.currentProfile.mcVersion ?: @"";
-    }
-    return version.length > 0 ? [VersionDirectoryManager.shared modsPathForVersion:version] : @"";
+    return [[InstalledModsManager shared] modsDirForCurrentProfile];
 }
 
 - (BOOL)isDependencyInstalled:(NSString *)projectId filename:(NSString *)filename {
@@ -962,10 +956,8 @@ static NSString *const kVerCell = @"VerCell";
 
     [HapticManager.shared play:HapticTypeMedium];
     NSString *filename = dep[@"filename"] ?: @"mod.jar";
-    NSString *mcVersion = VersionDirectoryManager.shared.currentVersion;
-    if (mcVersion.length == 0) {
-        mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: @"1.21.4";
-    }
+    NSString *versionKey = [[InstalledModsManager shared] versionKeyForCurrentProfile];
+    NSString *mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: [VersionProfile cleanMinecraftVersion:versionKey];
 
     DownloadTask *hubTask = [[DownloadManager shared] beginTaskWithName:dep[@"title"] ?: filename type:DownloadTypeMod];
     __weak typeof(self) weakSelf = self;
@@ -978,7 +970,7 @@ static NSString *const kVerCell = @"VerCell";
     } completion:^(NSString *path, NSError *dlError) {
         [[DownloadManager shared] completeTask:hubTask error:dlError];
         if (!path) return;
-        NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:mcVersion];
+        NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:versionKey];
         NSString *targetPath = [modsDir stringByAppendingPathComponent:filename];
         if (![targetPath hasSuffix:@".jar"]) targetPath = [targetPath stringByAppendingPathExtension:@"jar"];
         [[NSFileManager defaultManager] createDirectoryAtPath:modsDir withIntermediateDirectories:YES attributes:nil error:nil];

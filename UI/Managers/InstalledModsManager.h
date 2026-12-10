@@ -22,6 +22,10 @@ extern NSString * const InstalledItemCategoryResourcePack;
 @property (class, readonly) InstalledModsManager *shared;
 
 // --- Directories for the current profile ---
+// Folder key of the version currently selected for launch (full version id,
+// e.g. "fabric-loader-0.16.9-1.21.4"), never the bare MC release for modded
+// profiles. Falls back to the selected launcher profile's lastVersionId.
+- (NSString *)versionKeyForCurrentProfile;
 - (NSString *)modsDirForCurrentProfile;
 - (NSString *)resourcePacksDirForCurrentProfile;
 - (NSString *)shaderPacksDirForCurrentProfile;

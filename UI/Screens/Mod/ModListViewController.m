@@ -946,7 +946,7 @@
         if (!best) best = versions.firstObject;
 
         NSString *filename = best[@"filename"] ?: @"mod.jar";
-        NSString *targetVersion = VersionDirectoryManager.shared.currentVersion ?: [weakSelf selectedVersion];
+        NSString *targetVersion = [[InstalledModsManager shared] versionKeyForCurrentProfile];
 
         [hubTask setCancelBlock:^{
             [weakSelf.currentDownloadTask cancel];
@@ -1285,14 +1285,8 @@ static const NSInteger kModActionLoadingTag = 9001;
 - (BOOL)isModInstalled:(NSDictionary *)version {
     NSString *filename = version[@"filename"] ?: @"";
     if (filename.length == 0) return NO;
-    
-    NSString *mcVersion = VersionDirectoryManager.shared.currentVersion;
-    VersionProfile *profile = VersionDirectoryManager.shared.currentProfile;
-    if (profile && profile.mcVersion) {
-        mcVersion = profile.mcVersion;
-    }
-    
-    NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:mcVersion];
+
+    NSString *modsDir = [[InstalledModsManager shared] modsDirForCurrentProfile];
     NSString *modPath = [modsDir stringByAppendingPathComponent:filename];
     if (![modPath hasSuffix:@".jar"]) {
         modPath = [modPath stringByAppendingPathExtension:@"jar"];
@@ -1302,11 +1296,7 @@ static const NSInteger kModActionLoadingTag = 9001;
 }
 
 - (NSString *)dependencyModsDirectory {
-    NSString *version = VersionDirectoryManager.shared.currentVersion;
-    if (version.length == 0) {
-        version = VersionDirectoryManager.shared.currentProfile.mcVersion ?: @"1.21.4";
-    }
-    return [VersionDirectoryManager.shared modsPathForVersion:version];
+    return [[InstalledModsManager shared] modsDirForCurrentProfile];
 }
 
 - (BOOL)isDependencyInstalled:(NSString *)projectId inModsDir:(NSString *)modsDir {
@@ -1422,11 +1412,9 @@ static const NSInteger kModActionLoadingTag = 9001;
                 }
 
                 NSString *filename = bestVer[@"filename"] ?: @"mod.jar";
-                NSString *mcVersion = VersionDirectoryManager.shared.currentVersion;
-                if (mcVersion.length == 0) {
-                    mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: @"1.21.4";
-                }
-                NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:mcVersion];
+                NSString *versionKey = [[InstalledModsManager shared] versionKeyForCurrentProfile];
+                NSString *mcVersion = profile.mcVersion ?: [VersionProfile cleanMinecraftVersion:versionKey];
+                NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:versionKey];
                 NSString *targetPath = [modsDir stringByAppendingPathComponent:filename];
                 if (![targetPath hasSuffix:@".jar"]) targetPath = [targetPath stringByAppendingPathExtension:@"jar"];
                 // Untracked but already on disk (manual install or old
@@ -1475,10 +1463,8 @@ static const NSInteger kModActionLoadingTag = 9001;
 
 - (void)installMainMod:(NSDictionary *)version {
     NSString *filename = version[@"filename"] ?: @"mod.jar";
-    NSString *mcVersion = VersionDirectoryManager.shared.currentVersion;
-    if (mcVersion.length == 0) {
-        mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: @"1.21.4";
-    }
+    NSString *versionKey = [[InstalledModsManager shared] versionKeyForCurrentProfile];
+    NSString *mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: [VersionProfile cleanMinecraftVersion:versionKey];
     
     __weak typeof(self) weakSelf = self;
     // Close the dependency-phase overlay; the main download lives in the
@@ -1498,7 +1484,7 @@ static const NSInteger kModActionLoadingTag = 9001;
     } completion:^(NSString *path, NSError *dlError) {
         [[DownloadManager shared] completeTask:hubTask error:dlError];
         if (!path) return;
-        NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:mcVersion];
+        NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:versionKey];
         NSString *targetPath = [modsDir stringByAppendingPathComponent:filename];
         if (![targetPath hasSuffix:@".jar"]) targetPath = [targetPath stringByAppendingPathExtension:@"jar"];
         [[NSFileManager defaultManager] createDirectoryAtPath:modsDir withIntermediateDirectories:YES attributes:nil error:nil];

@@ -837,6 +837,13 @@ static NSUInteger ModpackRemoveStaleFiles(NSString *versionDir, NSSet<NSString *
         PLProfiles.current.selectedProfileName = profileName;
         [PLProfiles.current save];
         VersionDirectoryManager.shared.currentVersion = versionName;
+        // The modpack install just created a version folder and switched the
+        // selected profile; without this the version/profile lists keep
+        // showing the old state until another version change or an app
+        // restart.
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"VersionDidChangeNotification"
+                                                            object:nil
+                                                          userInfo:@{@"version": versionName}];
 
         if (showAlert) {
             [overlay finishWithMessage:localize(@"common.installed_done", nil)];
