@@ -126,6 +126,26 @@
     [self showError:@"No Version" message:@"Please select a version from the sidebar first."];
 }
 
++ (void)showVanillaModsUnsupported {
+    [self showWithKind:AppErrorKindWarning
+                 title:@"mod.vanilla_unsupported_title"
+               message:@"mod.vanilla_unsupported"
+          primaryTitle:@"OK"
+        secondaryTitle:nil
+             onPrimary:nil
+           onSecondary:nil];
+}
+
++ (void)showVanillaShadersUnsupported {
+    [self showWithKind:AppErrorKindWarning
+                 title:@"mod.vanilla_unsupported_title"
+               message:@"shader.vanilla_unsupported"
+          primaryTitle:@"OK"
+        secondaryTitle:nil
+             onPrimary:nil
+           onSecondary:nil];
+}
+
 + (void)showValidation:(NSString *)field message:(NSString *)message {
     NSString *msg = message;
     if (!msg.length && field.length) {

@@ -19,6 +19,7 @@
 #import "utils.h"
 #import "AmethystBlurView.h"
 #import "AppSheet.h"
+#import "ErrorPresenter.h"
 
 static NSString *readInstallerVersionId(NSString *jarPath) {
     NSError *uzError;
@@ -88,6 +89,7 @@ static NSString *readInstallerVersionId(NSString *jarPath) {
 @property (nonatomic) UIButton *mcVersionBtn;
 @property (nonatomic) NSString *selectedMcVersion;
 @property (nonatomic) NSArray *availableMcVersions;
+@property (nonatomic) NSArray *modpackAllVersions;
 - (BOOL)isDependencyInstalled:(NSString *)projectId filename:(NSString *)filename;
 @end
 
@@ -422,12 +424,27 @@ static NSString *const kVerCell = @"VerCell";
                 }
             }
             dispatch_async(dispatch_get_main_queue(), ^{
+                self.modpackAllVersions = versions;
                 self.versions = versions;
                 self.availableMcVersions = [mcVersions array];
                 self.hasLoadedVersions = YES;
                 self.selectedMcVersion = nil;
                 [self.mcVersionBtn setTitle:[@"  " stringByAppendingString:localize(@"Select MC Version", nil)] forState:UIControlStateNormal];
                 self.versionTable.hidden = YES;
+                [self updateVersionTableHeight];
+                [self.versionTable reloadData];
+            });
+            return;
+        }
+
+        // Shaders are not tied to the selected Minecraft version or loader:
+        // every version works in any profile that can load shaders, so do not
+        // hide releases based on the profile we happen to be on.
+        NSString *projectType = _mod[@"project_type"];
+        if ([projectType isKindOfClass:NSString.class] && [projectType isEqualToString:@"shader"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.versions = versions;
+                self.hasLoadedVersions = YES;
                 [self updateVersionTableHeight];
                 [self.versionTable reloadData];
             });
@@ -481,7 +498,8 @@ static NSString *const kVerCell = @"VerCell";
         [self->_mcVersionBtn setTitle:[@"  " stringByAppendingString:mcVer] forState:UIControlStateNormal];
 
         NSMutableArray *filtered = [NSMutableArray array];
-        for (NSDictionary *ver in self->_versions) {
+        NSArray *source = self.modpackAllVersions.count > 0 ? self.modpackAllVersions : self->_versions;
+        for (NSDictionary *ver in source) {
             if ([ver[@"game_versions"] containsObject:mcVer]) {
                 [filtered addObject:ver];
             }
@@ -490,6 +508,7 @@ static NSString *const kVerCell = @"VerCell";
         self->_selectedVersionIndex = -1;
         self->_actionsContainer.hidden = YES;
         self->_depsContainer.hidden = YES;
+        self->_versionsExpanded = YES;
         self.versionTable.hidden = NO;
         [self updateVersionTableHeight];
         [self.versionTable reloadData];
@@ -612,6 +631,17 @@ static NSString *const kVerCell = @"VerCell";
     NSDictionary *ver = [self selectedVersionDict];
     if (!ver) return;
 
+    NSString *projectType = [_mod[@"project_type"] isKindOfClass:NSString.class] ? _mod[@"project_type"] : @"mod";
+    BOOL isShader = [projectType isEqualToString:@"shader"];
+    BOOL isModpack = _isModpack || [projectType isEqualToString:@"modpack"];
+    BOOL isMod = [projectType isEqualToString:@"mod"] || [projectType isEqualToString:@"plugin"];
+
+    if (VersionDirectoryManager.shared.currentVersionIsVanilla && !isModpack && (isMod || isShader)) {
+        if (isShader) [ErrorPresenter showVanillaShadersUnsupported];
+        else [ErrorPresenter showVanillaModsUnsupported];
+        return;
+    }
+
     VersionProfile *profile = VersionDirectoryManager.shared.currentProfile;
     NSString *currentVersion = profile.mcVersion ?: VersionDirectoryManager.shared.currentVersion ?: @"";
     NSString *currentLoader = [profile.modLoader lowercaseString] ?: [getPrefObject(@"internal.mod_loader") lowercaseString] ?: @"";
@@ -619,7 +649,9 @@ static NSString *const kVerCell = @"VerCell";
     BOOL versionCompatible = currentVersion.length == 0 || [ver[@"game_versions"] containsObject:currentVersion];
     BOOL loaderCompatible = currentLoader.length == 0 || [currentLoader isEqualToString:@"vanilla"] || [ver[@"loaders"] containsObject:currentLoader];
 
-    if (!versionCompatible || !loaderCompatible) {
+    // Modpacks carry their own Minecraft version and loader, and shaders are
+    // not tied to either, so a profile mismatch is not a real problem there.
+    if (!isModpack && !isShader && (!versionCompatible || !loaderCompatible)) {
         NSMutableArray *issues = [NSMutableArray array];
         if (!versionCompatible)
             [issues addObject:[NSString stringWithFormat:@"Version %@ not compatible with Minecraft %@", ver[@"version_number"], currentVersion]];

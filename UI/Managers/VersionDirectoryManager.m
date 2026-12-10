@@ -139,6 +139,10 @@
     return @"cube.box.fill";
 }
 
+- (BOOL)isVanilla {
+    return [VersionDirectoryManager isVanillaLoader:self.modLoader];
+}
+
 @end
 
 @implementation VersionDirectoryManager
@@ -195,6 +199,58 @@
     NSString *mcVersion = [VersionDirectoryManager.shared currentProfile] ? VersionDirectoryManager.shared.currentProfile.mcVersion : nil;
     NSString *detected = [self autoDetectLwjglVersionForMcVersion:mcVersion];
     return detected ?: @"3.3.3";
+}
+
++ (BOOL)isVanillaLoader:(NSString *)loader {
+    if (![loader isKindOfClass:NSString.class] || loader.length == 0) return YES;
+    return [loader caseInsensitiveCompare:@"Vanilla"] == NSOrderedSame;
+}
+
++ (BOOL)isVanillaVersionKey:(NSString *)versionKey {
+    if (![versionKey isKindOfClass:NSString.class] || versionKey.length == 0) return NO;
+
+    VersionDirectoryManager *mgr = VersionDirectoryManager.shared;
+    NSString *jsonPath = [[mgr versionPathForVersion:versionKey] stringByAppendingPathComponent:[versionKey stringByAppendingPathExtension:@"json"]];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:jsonPath]) {
+        return [[VersionProfile profileWithVersionId:versionKey] isVanilla];
+    }
+
+    // Not installed yet: infer from the version id so a Fabric/Forge id does
+    // not look like vanilla while its files are still downloading.
+    NSString *lower = versionKey.lowercaseString;
+    for (NSString *hint in @[@"fabric", @"quilt", @"forge", @"neoforge", @"optifine", @"labymod"]) {
+        if ([lower containsString:hint]) return NO;
+    }
+    return YES;
+}
+
++ (BOOL)isVanillaProfile:(NSDictionary *)profile {
+    if (![profile isKindOfClass:NSDictionary.class]) return NO;
+
+    id lastVersion = profile[@"lastVersionId"];
+    if ([lastVersion isKindOfClass:NSString.class] && [(NSString *)lastVersion length] > 0) {
+        NSString *versionKey = lastVersion;
+        NSString *jsonPath = [[VersionDirectoryManager.shared versionPathForVersion:versionKey] stringByAppendingPathComponent:[versionKey stringByAppendingPathExtension:@"json"]];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:jsonPath]) {
+            return [self isVanillaVersionKey:versionKey];
+        }
+    }
+
+    id loader = profile[@"modLoader"];
+    if ([loader isKindOfClass:NSString.class] && [(NSString *)loader length] > 0) {
+        return [self isVanillaLoader:loader];
+    }
+
+    if ([lastVersion isKindOfClass:NSString.class] && [(NSString *)lastVersion length] > 0) {
+        return [self isVanillaVersionKey:lastVersion];
+    }
+
+    return VersionDirectoryManager.shared.currentVersionIsVanilla;
+}
+
+- (BOOL)currentVersionIsVanilla {
+    if (self.currentProfile) return self.currentProfile.isVanilla;
+    return [VersionDirectoryManager isVanillaLoader:getPrefObject(@"internal.mod_loader")];
 }
 
 - (void)refreshCurrentProfile {
@@ -254,13 +310,21 @@
 
 - (void)ensureVersionDirectoriesForVersion:(NSString *)version {
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSArray *dirs = @[
-        [self modsPathForVersion:version],
-        [self savesPathForVersion:version],
-        [self resourcePacksPathForVersion:version],
-        [self shaderPacksPathForVersion:version],
-        [self serversPathForVersion:version],
-    ];
+    NSString *jsonPath = [[self versionPathForVersion:version] stringByAppendingPathComponent:[version stringByAppendingPathExtension:@"json"]];
+    // A version without JSON is still being installed (e.g. a modpack being
+    // unpacked), so keep the full layout until its JSON says otherwise.
+    BOOL deniedContentDirs = [fm fileExistsAtPath:jsonPath] &&
+        [[VersionProfile profileWithVersionId:version] isVanilla];
+    NSMutableArray *dirs = [NSMutableArray array];
+    if (!deniedContentDirs) {
+        [dirs addObject:[self modsPathForVersion:version]];
+    }
+    [dirs addObject:[self savesPathForVersion:version]];
+    [dirs addObject:[self resourcePacksPathForVersion:version]];
+    if (!deniedContentDirs) {
+        [dirs addObject:[self shaderPacksPathForVersion:version]];
+    }
+    [dirs addObject:[self serversPathForVersion:version]];
     for (NSString *dir in dirs) {
         [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     }

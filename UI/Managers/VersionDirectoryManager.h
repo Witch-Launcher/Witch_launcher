@@ -9,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)profileWithVersionId:(NSString *)versionId;
 + (NSString *)cleanMinecraftVersion:(NSString *)rawVersion;
 - (NSString *)iconName;
+- (BOOL)isVanilla;
 @end
 
 @interface VersionDirectoryManager : NSObject
@@ -20,6 +21,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (NSString *)autoDetectLwjglVersionForMcVersion:(NSString *)mcVersion;
 + (NSString *)resolveEffectiveLwjglVersion;
++ (BOOL)isVanillaLoader:(NSString *)loader;
++ (BOOL)isVanillaVersionKey:(NSString *)versionKey;
++ (BOOL)isVanillaProfile:(NSDictionary *)profile;
+- (BOOL)currentVersionIsVanilla;
 
 - (NSString *)instancePath;
 - (NSString *)versionsRootPath;

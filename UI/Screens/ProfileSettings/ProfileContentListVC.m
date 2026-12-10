@@ -77,10 +77,27 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 
 - (NSString *)contentDir {
     NSString *dir = [[InstalledModsManager shared] dirForCategory:self.category profile:self.profile];
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-    // One-time: legacy "<name>.off" -> "off/<name>".
-    [[InstalledModsManager shared] migrateLegacyOffFilesForCategory:self.category profile:self.profile];
+    if (![self isVanillaBlockedCategory]) {
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        // One-time: legacy "<name>.off" -> "off/<name>".
+        [[InstalledModsManager shared] migrateLegacyOffFilesForCategory:self.category profile:self.profile];
+    }
     return dir;
+}
+
+- (BOOL)isVanillaBlockedCategory {
+    BOOL managesMods = [self.category isEqualToString:InstalledItemCategoryMod];
+    BOOL managesShaders = [self.category isEqualToString:InstalledItemCategoryShaderPack];
+    if (!managesMods && !managesShaders) return NO;
+    return [VersionDirectoryManager isVanillaProfile:self.profile];
+}
+
+- (void)showVanillaBlockedAlert {
+    if ([self.category isEqualToString:InstalledItemCategoryShaderPack]) {
+        [ErrorPresenter showVanillaShadersUnsupported];
+    } else {
+        [ErrorPresenter showVanillaModsUnsupported];
+    }
 }
 
 // Fill display fields straight from the file when the manifest lacks them.
@@ -546,6 +563,10 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 #pragma mark - Import / share / rename / delete / browse
 
 - (void)importTapped {
+    if ([self isVanillaBlockedCategory]) {
+        [self showVanillaBlockedAlert];
+        return;
+    }
     [HapticManager.shared play:HapticTypeLight];
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.data"] inMode:UIDocumentPickerModeImport];
     picker.delegate = self;
@@ -554,6 +575,10 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if ([self isVanillaBlockedCategory]) {
+        [self showVanillaBlockedAlert];
+        return;
+    }
     BOOL isMod = [self.category isEqualToString:InstalledItemCategoryMod];
     NSString *dir = [self contentDir];
     NSUInteger imported = 0;
@@ -735,6 +760,10 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 }
 
 - (void)updateAllOutdated {
+    if ([self isVanillaBlockedCategory]) {
+        [self showVanillaBlockedAlert];
+        return;
+    }
     if (!_manifestItems) [self reloadContent];
     if (_manifestItems.count == 0) {
         [ErrorPresenter showInfo:@"Nothing to update" message:@"No managed files in this tab."];
@@ -751,6 +780,10 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 }
 
 - (void)updateAllTapped {
+    if ([self isVanillaBlockedCategory]) {
+        [self showVanillaBlockedAlert];
+        return;
+    }
     if (_manifestItems.count == 0) {
         [ErrorPresenter showInfo:@"Nothing to update" message:@"No managed files in this tab."];
         return;
@@ -790,6 +823,11 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 }
 
 - (void)installWithDependenciesForItem:(NSDictionary *)item isUpdate:(BOOL)isUpdate done:(void(^)(void))done {
+    if ([self isVanillaBlockedCategory]) {
+        [self showVanillaBlockedAlert];
+        if (done) done();
+        return;
+    }
     NSString *projectId = item[@"project_id"];
     if (![projectId isKindOfClass:[NSString class]] || projectId.length == 0) {
         if (done) done();
@@ -910,6 +948,12 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 
 - (void)downloadSingleJob:(NSDictionary *)job completion:(void(^)(BOOL ok))completion {
     NSString *recordCategory = job[@"recordCategory"] ?: self.category;
+    BOOL managesMods = [recordCategory isEqualToString:InstalledItemCategoryMod];
+    BOOL managesShaders = [recordCategory isEqualToString:InstalledItemCategoryShaderPack];
+    if ((managesMods || managesShaders) && [VersionDirectoryManager isVanillaProfile:self.profile]) {
+        if (completion) completion(NO);
+        return;
+    }
     NSString *filename = job[@"filename"];
     NSString *dir = [[InstalledModsManager shared] dirForCategory:recordCategory profile:self.profile];
     NSString *targetPath = [dir stringByAppendingPathComponent:filename];

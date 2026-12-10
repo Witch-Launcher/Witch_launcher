@@ -1212,6 +1212,9 @@
 "mod.download_only" = "Download Only";
 "mod.download_anyway" = "Download Anyway";
 "mod.compat_warning" = "Compatibility Warning";
+"mod.vanilla_unsupported_title" = "Minecraft Vanilla";
+"mod.vanilla_unsupported" = "This is the vanilla Minecraft version, so mods cannot be installed. Create or select a Fabric/Forge version to install mods.";
+"shader.vanilla_unsupported" = "This is the vanilla Minecraft version, so shaders cannot be installed. Create or select a modded version to install shaders.";
 "modpack.cf_saved_downloads" = "%@ saved to Downloads.\nCurseForge packs use manifest.json (not .mrpack), so one-tap profile install isn't supported — import the zip manually.";
 "map.installed_to_saves" = "%@ installed to saves.";
 "map.unpack_failed" = "The world archive could not be unpacked.";

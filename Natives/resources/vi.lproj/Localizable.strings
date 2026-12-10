@@ -1019,6 +1019,9 @@
 "mod.download_only" = "Chỉ tải về";
 "mod.download_anyway" = "Vẫn tải về";
 "mod.compat_warning" = "Cảnh báo tương thích";
+"mod.vanilla_unsupported_title" = "Minecraft Vanilla";
+"mod.vanilla_unsupported" = "Đây là phiên bản Minecraft Vanilla nên không thể cài mod. Hãy tạo hoặc chọn phiên bản Fabric/Forge để cài mod.";
+"shader.vanilla_unsupported" = "Đây là phiên bản Minecraft Vanilla nên không thể cài shader. Hãy tạo hoặc chọn phiên bản mod (Fabric/Forge...) để cài shader.";
 "modpack.cf_saved_downloads" = "%@ đã lưu vào Downloads.\nModpack CurseForge dùng manifest.json (không phải .mrpack) nên không hỗ trợ cài một chạm — hãy import file zip thủ công.";
 "map.installed_to_saves" = "%@ đã được cài vào saves.";
 "map.unpack_failed" = "Không giải nén được file thế giới.";

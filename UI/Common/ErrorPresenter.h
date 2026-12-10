@@ -18,6 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)showMissingAccountWithAction:(nullable void(^)(void))openAccounts;
 + (void)showDemoAccount;
 + (void)showMissingVersion;
++ (void)showVanillaModsUnsupported;
++ (void)showVanillaShadersUnsupported;
 + (void)showValidation:(nullable NSString *)field message:(nullable NSString *)message;
 + (void)showNetworkError:(nullable NSError *)error message:(nullable NSString *)fallback;
 + (void)showFileError:(nullable NSString *)action path:(nullable NSString *)path error:(nullable NSError *)error;

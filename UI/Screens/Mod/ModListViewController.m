@@ -18,6 +18,7 @@
 #import "AmethystBlurView.h"
 #import "utils.h"
 #import "AppSheet.h"
+#import "ErrorPresenter.h"
 
 @interface ModTagView : UIView
 @property (nonatomic) UILabel *label;
@@ -931,6 +932,10 @@
         showDialog(@"No Mod Selected", @"Tap a mod in the list first.");
         return;
     }
+    if (VersionDirectoryManager.shared.currentVersionIsVanilla) {
+        [ErrorPresenter showVanillaModsUnsupported];
+        return;
+    }
 
     DownloadTask *hubTask = [[DownloadManager shared] beginTaskWithName:(_selectedMod[@"title"] ?: @"Mod") type:DownloadTypeMod];
     __weak typeof(self) weakSelf = self;
@@ -1316,6 +1321,10 @@ static const NSInteger kModActionLoadingTag = 9001;
 }
 
 - (void)installModWithDependencies:(NSDictionary *)version {
+    if (VersionDirectoryManager.shared.currentVersionIsVanilla) {
+        [ErrorPresenter showVanillaModsUnsupported];
+        return;
+    }
     _dependencyInstallTasks = [NSMutableArray array];
     
     // First, install dependencies
