@@ -333,7 +333,7 @@ static CGFloat ResolveZalithSize(NSDictionary *size, NSString *dimension, CGSize
     joystick[@"sprintThreshold"] = @([ControlJoystick floatForProperties:extras key:@"sprintThreshold" fallback:0.8]);
     joystick[@"cameraSensitivity"] = @([ControlJoystick floatForProperties:extras key:@"cameraSensitivity" fallback:100.0]);
     joystick[@"invertY"] = @([ControlJoystick boolForProperties:extras key:@"invertY" fallback:NO]);
-    joystick[@"sprintTapCount"] = @([ControlJoystick keycodeForProperties:extras key:@"sprintTapCount" fallback:1]);
+    joystick[@"sprintTapCount"] = @([ControlJoystick keycodeForProperties:extras key:@"sprintTapCount" fallback:2]);
     joystick[@"autoSprintResume"] = @([ControlJoystick boolForProperties:extras key:@"autoSprintResume" fallback:YES]);
     joystick[@"menuMode"] = [ControlJoystick isMenuKeysMode:extras] ? @"keys" : @"mouse";
     joystick[@"menuKeyUp"] = @([ControlJoystick keycodeForProperties:extras key:@"menuKeyUp" fallback:GLFW_KEY_DPAD_UP]);
@@ -563,7 +563,7 @@ static CGFloat ResolveZalithSize(NSDictionary *size, NSString *dimension, CGSize
         extras[@"sprintThreshold"] = @([ControlJoystick floatForProperties:props key:@"sprintThreshold" fallback:0.8]);
         extras[@"cameraSensitivity"] = @([ControlJoystick floatForProperties:props key:@"cameraSensitivity" fallback:100.0]);
         extras[@"invertY"] = @([ControlJoystick boolForProperties:props key:@"invertY" fallback:NO]);
-        extras[@"sprintTapCount"] = @([ControlJoystick keycodeForProperties:props key:@"sprintTapCount" fallback:1]);
+        extras[@"sprintTapCount"] = @([ControlJoystick keycodeForProperties:props key:@"sprintTapCount" fallback:2]);
         extras[@"autoSprintResume"] = @([ControlJoystick boolForProperties:props key:@"autoSprintResume" fallback:YES]);
         extras[@"menuMode"] = [ControlJoystick isMenuKeysMode:props] ? @"keys" : @"mouse";
         extras[@"menuKeyUp"] = @([ControlJoystick keycodeForProperties:props key:@"menuKeyUp" fallback:GLFW_KEY_DPAD_UP]);

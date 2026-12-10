@@ -681,7 +681,7 @@
     dict[@"keyRight"] = @(GLFW_KEY_D);
     dict[@"sprintKey"] = @(GLFW_KEY_LEFT_CONTROL);
     dict[@"sprintThreshold"] = @(0.8);
-    dict[@"sprintTapCount"] = @1;
+    dict[@"sprintTapCount"] = @2;
     dict[@"autoSprintResume"] = @YES;
     dict[@"menuMode"] = @"mouse";
     dict[@"menuKeyUp"] = @(GLFW_KEY_DPAD_UP);
@@ -1969,7 +1969,7 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
                 localize(@"custom_controls.button_edit.joystick_sprint_taps.single", nil),
                 localize(@"custom_controls.button_edit.joystick_sprint_taps.double", nil)]];
             control.tag = CCSegmentTagJoystickSprintTaps;
-            int taps = [ControlJoystick keycodeForProperties:properties key:@"sprintTapCount" fallback:1];
+            int taps = [ControlJoystick keycodeForProperties:properties key:@"sprintTapCount" fallback:2];
             control.selectedSegmentIndex = taps >= 2 ? 1 : 0;
             [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
             [self styleSegmentedControl:control];

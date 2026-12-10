@@ -145,7 +145,7 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     self.keyLeft = [ControlJoystick keycodeForProperties:properties key:@"keyLeft" fallback:GLFW_KEY_A];
     self.keyRight = [ControlJoystick keycodeForProperties:properties key:@"keyRight" fallback:GLFW_KEY_D];
     self.sprintKey = [ControlJoystick keycodeForProperties:properties key:@"sprintKey" fallback:GLFW_KEY_LEFT_CONTROL];
-    self.sprintTapCount = MAX(1, MIN(2, [ControlJoystick keycodeForProperties:properties key:@"sprintTapCount" fallback:1]));
+    self.sprintTapCount = MAX(1, MIN(2, [ControlJoystick keycodeForProperties:properties key:@"sprintTapCount" fallback:2]));
     self.autoSprintResume = [ControlJoystick boolForProperties:properties key:@"autoSprintResume" fallback:YES];
     self.menuKeysMode = [ControlJoystick isMenuKeysMode:properties];
     self.menuKeyUp = [ControlJoystick keycodeForProperties:properties key:@"menuKeyUp" fallback:GLFW_KEY_DPAD_UP];
@@ -322,10 +322,18 @@ static const NSTimeInterval kSprintKeyTapGap = 0.1;
 - (void)pressSprintKey {
     if (self.sprintKey <= 0) return;
     self.sprintPressGeneration += 1;
-    [self sendSprintKeyTap:0 generation:self.sprintPressGeneration];
+    [self sendSprintKeyHoldWithTapsRemaining:self.sprintTapCount generation:self.sprintPressGeneration];
 }
 
-- (void)sendSprintKeyTap:(int)tapIndex generation:(NSUInteger)generation {
+// The auto re-sprint only needs to re-enable sprint, so a single hold is
+// enough; the configured tap count applies to the initial activation.
+- (void)pressSprintKeyOnce {
+    if (self.sprintKey <= 0) return;
+    self.sprintPressGeneration += 1;
+    [self sendSprintKeyHoldWithTapsRemaining:1 generation:self.sprintPressGeneration];
+}
+
+- (void)sendSprintKeyHoldWithTapsRemaining:(int)tapsRemaining generation:(NSUInteger)generation {
     if (self.sprintKey <= 0) return;
     self.sprintKeyPressed = YES;
     CallbackBridge_nativeSendKey(self.sprintKey, 0, 1, 0);
@@ -337,13 +345,13 @@ static const NSTimeInterval kSprintKeyTapGap = 0.1;
         }
         strongSelf.sprintKeyPressed = NO;
         CallbackBridge_nativeSendKey(strongSelf.sprintKey, 0, 0, 0);
-        if (tapIndex + 1 < strongSelf.sprintTapCount) {
+        if (tapsRemaining > 1) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSprintKeyTapGap * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 ControlJoystick *innerSelf = weakSelf;
                 if (innerSelf == nil || generation != innerSelf.sprintPressGeneration) {
                     return;
                 }
-                [innerSelf sendSprintKeyTap:tapIndex + 1 generation:generation];
+                [innerSelf sendSprintKeyHoldWithTapsRemaining:tapsRemaining - 1 generation:generation];
             });
         }
     });
@@ -360,7 +368,7 @@ static const NSTimeInterval kSprintKeyTapGap = 0.1;
 // sprint (wall hits, hunger, etc.). Re-tapping the sprint key periodically
 // lets vanilla re-enable it, matching a held sprint key without leaking the
 // Control modifier to every other key/click.
-static const NSTimeInterval kSprintResumeInterval = 0.4;
+static const NSTimeInterval kSprintResumeInterval = 0.6;
 
 - (void)startSprintResumeTimer {
     if (!self.autoSprintResume || self.sprintResumeTimer != nil) return;
@@ -375,7 +383,7 @@ static const NSTimeInterval kSprintResumeInterval = 0.4;
             [strongSelf stopSprintResumeTimer];
             return;
         }
-        [strongSelf pressSprintKey];
+        [strongSelf pressSprintKeyOnce];
     }];
     self.sprintResumeTimer = timer;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
