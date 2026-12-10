@@ -681,6 +681,13 @@
     dict[@"keyRight"] = @(GLFW_KEY_D);
     dict[@"sprintKey"] = @(GLFW_KEY_LEFT_CONTROL);
     dict[@"sprintThreshold"] = @(0.8);
+    dict[@"sprintTapCount"] = @1;
+    dict[@"autoSprintResume"] = @YES;
+    dict[@"menuMode"] = @"mouse";
+    dict[@"menuKeyUp"] = @(GLFW_KEY_DPAD_UP);
+    dict[@"menuKeyDown"] = @(GLFW_KEY_DPAD_DOWN);
+    dict[@"menuKeyLeft"] = @(GLFW_KEY_DPAD_LEFT);
+    dict[@"menuKeyRight"] = @(GLFW_KEY_DPAD_RIGHT);
     dict[@"deadzone"] = @(0.35);
     dict[@"cameraSensitivity"] = @(100);
     dict[@"invertY"] = @NO;
@@ -1047,6 +1054,7 @@ typedef NS_ENUM(NSInteger, CCMenuSection) {
     CCMenuSectionVisibility,
     CCMenuSectionJoystick,
     CCMenuSectionJoystickKeys,
+    CCMenuSectionJoystickMenuKeys,
 };
 
 typedef NS_ENUM(NSInteger, CCGeneralRow) {
@@ -1074,6 +1082,9 @@ typedef NS_ENUM(NSInteger, CCJoystickRow) {
     CCJoystickRowDeadzone,
     CCJoystickRowSprintThreshold,
     CCJoystickRowSprintKey,
+    CCJoystickRowSprintTaps,
+    CCJoystickRowAutoSprintResume,
+    CCJoystickRowMenuMode,
     CCJoystickRowForwardLock,
     CCJoystickRowCameraSensitivity,
     CCJoystickRowInvertY,
@@ -1085,12 +1096,15 @@ typedef NS_ENUM(NSInteger, CCSwitchTag) {
     CCSwitchTagSwipeable,
     CCSwitchTagForwardLock,
     CCSwitchTagInvertY,
+    CCSwitchTagAutoSprintResume,
 };
 
 typedef NS_ENUM(NSInteger, CCSegmentTag) {
     CCSegmentTagOrientation = 200,
     CCSegmentTagVisibility,
     CCSegmentTagJoystickMode,
+    CCSegmentTagJoystickSprintTaps,
+    CCSegmentTagJoystickMenuMode,
 };
 
 typedef NS_ENUM(NSInteger, CCTextFieldTag) {
@@ -1424,6 +1438,9 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
         if (![ControlJoystick isCameraMode:self.targetButton.properties]) {
             [sections addObject:@(CCMenuSectionJoystickKeys)];
         }
+        if ([ControlJoystick isMenuKeysMode:self.targetButton.properties]) {
+            [sections addObject:@(CCMenuSectionJoystickMenuKeys)];
+        }
     }
     self.sections = sections;
 }
@@ -1475,11 +1492,16 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
                 [rows addObject:@(CCJoystickRowDeadzone)];
                 [rows addObject:@(CCJoystickRowSprintThreshold)];
                 [rows addObject:@(CCJoystickRowSprintKey)];
+                [rows addObject:@(CCJoystickRowSprintTaps)];
+                [rows addObject:@(CCJoystickRowAutoSprintResume)];
                 [rows addObject:@(CCJoystickRowForwardLock)];
             }
+            [rows addObject:@(CCJoystickRowMenuMode)];
             return rows;
         }
         case CCMenuSectionJoystickKeys:
+            return @[@0, @1, @2, @3];
+        case CCMenuSectionJoystickMenuKeys:
             return @[@0, @1, @2, @3];
     }
     return @[];
@@ -1509,6 +1531,8 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
             return localize(@"custom_controls.section.joystick", nil);
         case CCMenuSectionJoystickKeys:
             return localize(@"custom_controls.button_edit.joystick_direction_keys", nil);
+        case CCMenuSectionJoystickMenuKeys:
+            return localize(@"custom_controls.button_edit.joystick_menu_keys", nil);
     }
     return nil;
 }
@@ -1861,16 +1885,24 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
     if ([property isEqualToString:@"keyLeft"]) return GLFW_KEY_A;
     if ([property isEqualToString:@"keyRight"]) return GLFW_KEY_D;
     if ([property isEqualToString:@"sprintKey"]) return GLFW_KEY_LEFT_CONTROL;
+    if ([property isEqualToString:@"menuKeyUp"]) return GLFW_KEY_DPAD_UP;
+    if ([property isEqualToString:@"menuKeyDown"]) return GLFW_KEY_DPAD_DOWN;
+    if ([property isEqualToString:@"menuKeyLeft"]) return GLFW_KEY_DPAD_LEFT;
+    if ([property isEqualToString:@"menuKeyRight"]) return GLFW_KEY_DPAD_RIGHT;
     return 0;
 }
 
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title tag:(CCSwitchTag)tag key:(NSString *)key tableView:(UITableView *)tableView {
+    return [self switchCellWithTitle:title tag:tag key:key fallback:NO tableView:tableView];
+}
+
+- (UITableViewCell *)switchCellWithTitle:(NSString *)title tag:(CCSwitchTag)tag key:(NSString *)key fallback:(BOOL)fallback tableView:(UITableView *)tableView {
     UITableViewCell *cell = [self inlineCellInTableView:tableView];
     cell.textLabel.text = title;
     UISwitch *toggle = [[UISwitch alloc] init];
     toggle.tag = tag;
     toggle.onTintColor = ThemeManager.shared.accentColor;
-    [toggle setOn:[ControlJoystick boolForProperties:self.targetButton.properties key:key fallback:NO] animated:NO];
+    [toggle setOn:[ControlJoystick boolForProperties:self.targetButton.properties key:key fallback:fallback] animated:NO];
     [toggle addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
     cell.accessoryView = toggle;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -1928,6 +1960,42 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
             return [self keyCellWithTitle:localize(@"custom_controls.button_edit.joystick_sprint_key", nil)
                                       code:code
                                  tableView:tableView];
+        }
+        case CCJoystickRowSprintTaps: {
+            CCStackedCell *cell = [self stackedCellInTableView:tableView];
+            cell.titleLabel.text = localize(@"custom_controls.button_edit.joystick_sprint_taps", nil);
+            cell.valueLabel.text = nil;
+            UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[
+                localize(@"custom_controls.button_edit.joystick_sprint_taps.single", nil),
+                localize(@"custom_controls.button_edit.joystick_sprint_taps.double", nil)]];
+            control.tag = CCSegmentTagJoystickSprintTaps;
+            int taps = [ControlJoystick keycodeForProperties:properties key:@"sprintTapCount" fallback:1];
+            control.selectedSegmentIndex = taps >= 2 ? 1 : 0;
+            [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
+            [self styleSegmentedControl:control];
+            [cell setControl:control];
+            return cell;
+        }
+        case CCJoystickRowAutoSprintResume: {
+            return [self switchCellWithTitle:localize(@"custom_controls.button_edit.joystick_auto_sprint_resume", nil)
+                                         tag:CCSwitchTagAutoSprintResume
+                                         key:@"autoSprintResume"
+                                    fallback:YES
+                                   tableView:tableView];
+        }
+        case CCJoystickRowMenuMode: {
+            CCStackedCell *cell = [self stackedCellInTableView:tableView];
+            cell.titleLabel.text = localize(@"custom_controls.button_edit.joystick_menu_mode", nil);
+            cell.valueLabel.text = nil;
+            UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[
+                localize(@"custom_controls.button_edit.joystick_menu_mode.mouse", nil),
+                localize(@"custom_controls.button_edit.joystick_menu_mode.keys", nil)]];
+            control.tag = CCSegmentTagJoystickMenuMode;
+            control.selectedSegmentIndex = [ControlJoystick isMenuKeysMode:properties] ? 1 : 0;
+            [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
+            [self styleSegmentedControl:control];
+            [cell setControl:control];
+            return cell;
         }
         case CCJoystickRowForwardLock: {
             return [self switchCellWithTitle:localize(@"custom_controls.button_edit.forward_lock", nil)
@@ -1998,6 +2066,17 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
             int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:keys[row] fallback:fallback];
             return [self keyCellWithTitle:titles[row] code:code tableView:tableView];
         }
+        case CCMenuSectionJoystickMenuKeys: {
+            NSArray<NSString *> *titles = @[
+                localize(@"custom_controls.button_edit.joystick_key_up", nil),
+                localize(@"custom_controls.button_edit.joystick_key_down", nil),
+                localize(@"custom_controls.button_edit.joystick_key_left", nil),
+                localize(@"custom_controls.button_edit.joystick_key_right", nil)];
+            NSArray<NSString *> *keys = @[@"menuKeyUp", @"menuKeyDown", @"menuKeyLeft", @"menuKeyRight"];
+            int fallback = [self joystickFallbackKeycodeForProperty:keys[row]];
+            int code = [ControlJoystick keycodeForProperties:self.targetButton.properties key:keys[row] fallback:fallback];
+            return [self keyCellWithTitle:titles[row] code:code tableView:tableView];
+        }
     }
     return [self inlineCellInTableView:tableView];
 }
@@ -2006,7 +2085,7 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
 
 - (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)indexPath {
     CCMenuSection section = [self sectionIdForIndex:indexPath.section];
-    if (section == CCMenuSectionMapping || section == CCMenuSectionJoystickKeys) {
+    if (section == CCMenuSectionMapping || section == CCMenuSectionJoystickKeys || section == CCMenuSectionJoystickMenuKeys) {
         return YES;
     }
     if (section == CCMenuSectionJoystick) {
@@ -2040,6 +2119,12 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
     }
     if (section == CCMenuSectionJoystickKeys) {
         NSArray<NSString *> *keys = @[@"keyUp", @"keyDown", @"keyLeft", @"keyRight"];
+        [HapticManager.shared play:HapticTypeSelection];
+        [self presentKeyPickerForProperty:keys[row] sourceView:cell];
+        return;
+    }
+    if (section == CCMenuSectionJoystickMenuKeys) {
+        NSArray<NSString *> *keys = @[@"menuKeyUp", @"menuKeyDown", @"menuKeyLeft", @"menuKeyRight"];
         [HapticManager.shared play:HapticTypeSelection];
         [self presentKeyPickerForProperty:keys[row] sourceView:cell];
         return;
@@ -2201,6 +2286,9 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
         case CCSwitchTagInvertY:
             key = @"invertY";
             break;
+        case CCSwitchTagAutoSprintResume:
+            key = @"autoSprintResume";
+            break;
         default:
             break;
     }
@@ -2231,6 +2319,18 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
         }
         case CCSegmentTagJoystickMode: {
             self.targetButton.properties[@"mode"] = sender.selectedSegmentIndex == 1 ? @"camera" : @"movement";
+            [self.targetButton update];
+            [self rebuildSections];
+            [self.tableView reloadData];
+            break;
+        }
+        case CCSegmentTagJoystickSprintTaps: {
+            self.targetButton.properties[@"sprintTapCount"] = @(sender.selectedSegmentIndex == 1 ? 2 : 1);
+            [self.targetButton update];
+            break;
+        }
+        case CCSegmentTagJoystickMenuMode: {
+            self.targetButton.properties[@"menuMode"] = sender.selectedSegmentIndex == 1 ? @"keys" : @"mouse";
             [self.targetButton update];
             [self rebuildSections];
             [self.tableView reloadData];

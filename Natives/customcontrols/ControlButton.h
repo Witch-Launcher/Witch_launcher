@@ -14,6 +14,8 @@
 @property BOOL canBeHidden, displayInGame, displayInMenu, isToggleOn;
 @property(nonatomic) NSMutableDictionary* properties;
 @property(nonatomic) UIColor* savedBackgroundColor;
+@property(nonatomic) NSTimeInterval keyDownTime;
+@property(nonatomic) NSUInteger keyPressGeneration;
 
 + (id)buttonWithProperties:(NSMutableDictionary *)propArray;
 

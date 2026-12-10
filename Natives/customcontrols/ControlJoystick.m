@@ -40,8 +40,16 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
 @property(nonatomic) BOOL cameraMode;
 @property(nonatomic) BOOL forwardLockEnabled;
 @property(nonatomic) BOOL invertY;
+@property(nonatomic) BOOL sprintKeyTapped;
+@property(nonatomic) BOOL sprintKeyPressed;
+@property(nonatomic) NSUInteger sprintPressGeneration;
+@property(nonatomic) BOOL autoSprintResume;
+@property(nonatomic) BOOL menuKeysMode;
+@property(nonatomic) int sprintTapCount;
 @property(nonatomic) int keyUp, keyDown, keyLeft, keyRight, sprintKey;
+@property(nonatomic) int menuKeyUp, menuKeyDown, menuKeyLeft, menuKeyRight;
 @property(nonatomic) CGFloat deadzone, sprintThreshold, cameraSensitivity;
+@property(nonatomic) NSTimer *sprintResumeTimer;
 @end
 
 @implementation ControlJoystick
@@ -74,6 +82,10 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
 
 + (BOOL)isCameraMode:(NSDictionary *)properties {
     return [[self stringForProperties:properties key:@"mode" fallback:@"movement"] caseInsensitiveCompare:@"camera"] == NSOrderedSame;
+}
+
++ (BOOL)isMenuKeysMode:(NSDictionary *)properties {
+    return [[self stringForProperties:properties key:@"menuMode" fallback:@"mouse"] caseInsensitiveCompare:@"keys"] == NSOrderedSame;
 }
 
 + (NSString *)displayNameForKeycode:(int)keycode {
@@ -133,6 +145,13 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     self.keyLeft = [ControlJoystick keycodeForProperties:properties key:@"keyLeft" fallback:GLFW_KEY_A];
     self.keyRight = [ControlJoystick keycodeForProperties:properties key:@"keyRight" fallback:GLFW_KEY_D];
     self.sprintKey = [ControlJoystick keycodeForProperties:properties key:@"sprintKey" fallback:GLFW_KEY_LEFT_CONTROL];
+    self.sprintTapCount = MAX(1, MIN(2, [ControlJoystick keycodeForProperties:properties key:@"sprintTapCount" fallback:1]));
+    self.autoSprintResume = [ControlJoystick boolForProperties:properties key:@"autoSprintResume" fallback:YES];
+    self.menuKeysMode = [ControlJoystick isMenuKeysMode:properties];
+    self.menuKeyUp = [ControlJoystick keycodeForProperties:properties key:@"menuKeyUp" fallback:GLFW_KEY_DPAD_UP];
+    self.menuKeyDown = [ControlJoystick keycodeForProperties:properties key:@"menuKeyDown" fallback:GLFW_KEY_DPAD_DOWN];
+    self.menuKeyLeft = [ControlJoystick keycodeForProperties:properties key:@"menuKeyLeft" fallback:GLFW_KEY_DPAD_LEFT];
+    self.menuKeyRight = [ControlJoystick keycodeForProperties:properties key:@"menuKeyRight" fallback:GLFW_KEY_DPAD_RIGHT];
     self.deadzone = ClampJoystickValue([ControlJoystick floatForProperties:properties key:@"deadzone" fallback:0.35], 0.0, 0.95);
     self.sprintThreshold = ClampJoystickValue([ControlJoystick floatForProperties:properties key:@"sprintThreshold" fallback:0.8], 0.0, 1.0);
     self.cameraSensitivity = ClampJoystickValue([ControlJoystick floatForProperties:properties key:@"cameraSensitivity" fallback:100.0], 1.0, 1000.0);
@@ -184,10 +203,22 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     CGFloat magnitude = ClampJoystickValue(radius / maxRadius, 0.0, 1.0);
 
     if (!isGrabbing) {
-        // Update virtual mouse position
-        lastXValue = xValue;
-        lastYValue = yValue;
-        [self releaseAllKeys];
+        // Sprint only applies while playing; re-arm it so closing a game menu
+        // can start sprint again on the next movement update.
+        self.sprintKeyTapped = NO;
+        [self stopSprintResumeTimer];
+        [self releaseSprintKeyNow];
+        if (self.menuKeysMode) {
+            // Menus: emulate the configured direction keys instead of the
+            // virtual mouse pointer.
+            lastXValue = lastYValue = 0;
+            [self updateMenuKeysForX:xValue Y:yValue magnitude:magnitude];
+        } else {
+            // Update virtual mouse position
+            lastXValue = xValue;
+            lastYValue = yValue;
+            [self releaseAllKeys];
+        }
         return;
     }
 
@@ -202,14 +233,7 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
         return;
     }
 
-    char direction = -1;
-    if (magnitude >= self.deadzone && (xValue != 0 || yValue != 0)) {
-        CGFloat degree = atan2f(yValue, xValue) * (180.0 / M_PI);
-        if (degree < 0) {
-            degree += 360;
-        }
-        direction = (int)((degree+22.5)/45.0) % 8;
-    }
+    char direction = [self directionForX:xValue Y:yValue magnitude:magnitude];
 
     BOOL sprint = direction >= 0 && self.sprintKey > 0 && magnitude >= self.sprintThreshold;
     [self updateMovementForDirection:direction sprint:sprint];
@@ -227,6 +251,11 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     if (!self.cameraMode && isGrabbing && self.forwardLockEnabled && self.fwdLockView && !self.fwdLockView.hidden &&
         CGRectContainsPoint(self.fwdLockView.frame, [touches.anyObject locationInView:self])) {
         self.fwdLockView.center = self.thumb.center;
+        // Forward lock keeps the movement keys held, but sprint is a short
+        // press now: re-arm it so pushing the stick again can re-trigger sprint.
+        self.sprintKeyTapped = NO;
+        [self stopSprintResumeTimer];
+        [self releaseSprintKeyNow];
         return;
     }
     self.thumb.center = self.mCenter;
@@ -249,6 +278,114 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     }
 }
 
+- (char)directionForX:(CGFloat)xValue Y:(CGFloat)yValue magnitude:(CGFloat)magnitude {
+    if (magnitude < self.deadzone || (xValue == 0 && yValue == 0)) {
+        return -1;
+    }
+    CGFloat degree = atan2f(yValue, xValue) * (180.0 / M_PI);
+    if (degree < 0) {
+        degree += 360;
+    }
+    return (char)((int)((degree+22.5)/45.0) % 8);
+}
+
+- (void)updateMenuKeysForX:(CGFloat)xValue Y:(CGFloat)yValue magnitude:(CGFloat)magnitude {
+    char direction = [self directionForX:xValue Y:yValue magnitude:magnitude];
+    NSMutableOrderedSet<NSNumber *> *keys = [NSMutableOrderedSet orderedSet];
+    if (direction >= 0) {
+        if (direction >= DIRECTION_NORTH_EAST && direction <= DIRECTION_NORTH_WEST) {
+            [keys addObject:@(self.menuKeyUp)];
+        }
+        if (direction >= DIRECTION_NORTH_WEST && direction <= DIRECTION_SOUTH_WEST) {
+            [keys addObject:@(self.menuKeyLeft)];
+        }
+        if (direction >= DIRECTION_SOUTH_WEST && direction <= DIRECTION_SOUTH_EAST) {
+            [keys addObject:@(self.menuKeyDown)];
+        }
+        if (direction == DIRECTION_SOUTH_EAST || direction == DIRECTION_EAST || direction == DIRECTION_NORTH_EAST) {
+            [keys addObject:@(self.menuKeyRight)];
+        }
+    }
+    [keys removeObject:@0];
+    [self applyHeldKeys:keys.array];
+}
+
+// Vanilla samples the sprint key state once per game tick (20 ticks/sec). A
+// down+up sent back-to-back can fall entirely between two samples and is then
+// never seen, which is why an instantaneous tap does not start sprinting.
+// Hold the key for a few ticks before releasing instead; this still avoids
+// keeping Ctrl held the whole time (which leaks the Control modifier into
+// every other key/click, e.g. Ctrl+Q drops a stack).
+static const NSTimeInterval kSprintKeyHoldDuration = 0.15;
+static const NSTimeInterval kSprintKeyTapGap = 0.1;
+
+- (void)pressSprintKey {
+    if (self.sprintKey <= 0) return;
+    self.sprintPressGeneration += 1;
+    [self sendSprintKeyTap:0 generation:self.sprintPressGeneration];
+}
+
+- (void)sendSprintKeyTap:(int)tapIndex generation:(NSUInteger)generation {
+    if (self.sprintKey <= 0) return;
+    self.sprintKeyPressed = YES;
+    CallbackBridge_nativeSendKey(self.sprintKey, 0, 1, 0);
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSprintKeyHoldDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        ControlJoystick *strongSelf = weakSelf;
+        if (strongSelf == nil || generation != strongSelf.sprintPressGeneration) {
+            return;
+        }
+        strongSelf.sprintKeyPressed = NO;
+        CallbackBridge_nativeSendKey(strongSelf.sprintKey, 0, 0, 0);
+        if (tapIndex + 1 < strongSelf.sprintTapCount) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSprintKeyTapGap * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                ControlJoystick *innerSelf = weakSelf;
+                if (innerSelf == nil || generation != innerSelf.sprintPressGeneration) {
+                    return;
+                }
+                [innerSelf sendSprintKeyTap:tapIndex + 1 generation:generation];
+            });
+        }
+    });
+}
+
+- (void)releaseSprintKeyNow {
+    self.sprintPressGeneration += 1;
+    if (!self.sprintKeyPressed) return;
+    self.sprintKeyPressed = NO;
+    CallbackBridge_nativeSendKey(self.sprintKey, 0, 0, 0);
+}
+
+// While the stick is still pushed into the sprint zone the game may drop the
+// sprint (wall hits, hunger, etc.). Re-tapping the sprint key periodically
+// lets vanilla re-enable it, matching a held sprint key without leaking the
+// Control modifier to every other key/click.
+static const NSTimeInterval kSprintResumeInterval = 0.4;
+
+- (void)startSprintResumeTimer {
+    if (!self.autoSprintResume || self.sprintResumeTimer != nil) return;
+    __weak typeof(self) weakSelf = self;
+    NSTimer *timer = [NSTimer timerWithTimeInterval:kSprintResumeInterval repeats:YES block:^(NSTimer *timer) {
+        ControlJoystick *strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            [timer invalidate];
+            return;
+        }
+        if (!strongSelf.sprintKeyTapped || !strongSelf.autoSprintResume || !isGrabbing) {
+            [strongSelf stopSprintResumeTimer];
+            return;
+        }
+        [strongSelf pressSprintKey];
+    }];
+    self.sprintResumeTimer = timer;
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopSprintResumeTimer {
+    [self.sprintResumeTimer invalidate];
+    self.sprintResumeTimer = nil;
+}
+
 - (void)updateMovementForDirection:(char)direction sprint:(BOOL)sprint {
     NSMutableOrderedSet<NSNumber *> *keys = [NSMutableOrderedSet orderedSet];
     if (direction >= 0) {
@@ -264,12 +401,26 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
         if (direction == DIRECTION_SOUTH_EAST || direction == DIRECTION_EAST || direction == DIRECTION_NORTH_EAST) {
             [keys addObject:@(self.keyRight)];
         }
-        if (sprint) {
-            [keys addObject:@(self.sprintKey)];
-        }
     }
     [keys removeObject:@0];
     [self applyHeldKeys:keys.array];
+
+    // Sprint is a short hold instead of a held key: keeping the sprint key
+    // (Ctrl by default) down makes every later key/click carry the Control
+    // modifier, which changes their meaning in-game (Ctrl+Q drops a stack,
+    // Ctrl+click, etc.). The hold lasts long enough for a game tick to sample
+    // it, unlike a down+up sent in the same frame.
+    if (sprint) {
+        if (!self.sprintKeyTapped) {
+            self.sprintKeyTapped = YES;
+            [self pressSprintKey];
+        }
+        [self startSprintResumeTimer];
+    } else {
+        self.sprintKeyTapped = NO;
+        [self stopSprintResumeTimer];
+        [self releaseSprintKeyNow];
+    }
 }
 
 - (void)applyHeldKeys:(NSArray<NSNumber *> *)keys {
@@ -293,6 +444,9 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
 }
 
 - (void)releaseAllKeys {
+    self.sprintKeyTapped = NO;
+    [self stopSprintResumeTimer];
+    [self releaseSprintKeyNow];
     [self applyHeldKeys:@[]];
 }
 
@@ -383,6 +537,16 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     self.alpha = [self.properties[@"opacity"] floatValue];
     self.alpha = MAX(self.alpha, isControlModifiable ? 0.1 : 0.01);
     self.layer.cornerRadius = MIN(self.frame.size.width, self.frame.size.height) / 2.0;
+}
+
+- (void)dealloc {
+    self.sprintPressGeneration += 1;
+    if (self.sprintKeyPressed) {
+        self.sprintKeyPressed = NO;
+        CallbackBridge_nativeSendKey(self.sprintKey, 0, 0, 0);
+    }
+    [_sprintResumeTimer invalidate];
+    [_cameraLink invalidate];
 }
 
 @end

@@ -189,6 +189,14 @@
 "custom_controls.button_edit.joystick_key_right" = "Right";
 "custom_controls.button_edit.joystick_camera_sensitivity" = "Camera sensitivity (%)";
 "custom_controls.button_edit.joystick_invert_y" = "Invert Y";
+"custom_controls.button_edit.joystick_sprint_taps" = "Sprint taps";
+"custom_controls.button_edit.joystick_sprint_taps.single" = "Single";
+"custom_controls.button_edit.joystick_sprint_taps.double" = "Double";
+"custom_controls.button_edit.joystick_auto_sprint_resume" = "Auto re-sprint";
+"custom_controls.button_edit.joystick_menu_mode" = "Menu mode";
+"custom_controls.button_edit.joystick_menu_mode.mouse" = "Mouse cursor";
+"custom_controls.button_edit.joystick_menu_mode.keys" = "Keys";
+"custom_controls.button_edit.joystick_menu_keys" = "Menu keys";
 "custom_controls.settings.title" = "Edit control";
 "custom_controls.settings.type.button" = "Button";
 "custom_controls.settings.type.joystick" = "Joystick";

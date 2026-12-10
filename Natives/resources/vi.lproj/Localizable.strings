@@ -1066,6 +1066,14 @@
 "custom_controls.button_edit.joystick_key_right" = "Phải";
 "custom_controls.button_edit.joystick_camera_sensitivity" = "Độ nhạy camera (%)";
 "custom_controls.button_edit.joystick_invert_y" = "Đảo trục Y";
+"custom_controls.button_edit.joystick_sprint_taps" = "Số lần nhấn chạy nhanh";
+"custom_controls.button_edit.joystick_sprint_taps.single" = "Một lần";
+"custom_controls.button_edit.joystick_sprint_taps.double" = "Hai lần";
+"custom_controls.button_edit.joystick_auto_sprint_resume" = "Tự nhấn lại khi mất chạy nhanh";
+"custom_controls.button_edit.joystick_menu_mode" = "Chế độ trong menu";
+"custom_controls.button_edit.joystick_menu_mode.mouse" = "Trỏ chuột";
+"custom_controls.button_edit.joystick_menu_mode.keys" = "Phím";
+"custom_controls.button_edit.joystick_menu_keys" = "Phím trong menu";
 "custom_controls.settings.title" = "Chỉnh sửa nút";
 "custom_controls.settings.type.button" = "Nút";
 "custom_controls.settings.type.joystick" = "Cần điều khiển";

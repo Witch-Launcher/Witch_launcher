@@ -7,6 +7,7 @@
 + (BOOL)boolForProperties:(NSDictionary *)properties key:(NSString *)key fallback:(BOOL)fallback;
 + (NSString *)stringForProperties:(NSDictionary *)properties key:(NSString *)key fallback:(NSString *)fallback;
 + (BOOL)isCameraMode:(NSDictionary *)properties;
++ (BOOL)isMenuKeysMode:(NSDictionary *)properties;
 + (NSString *)displayNameForKeycode:(int)keycode;
 
 @end

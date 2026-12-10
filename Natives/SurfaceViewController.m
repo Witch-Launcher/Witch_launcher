@@ -1538,7 +1538,51 @@ static GameSurfaceView* pojavWindow;
 
 #pragma mark - On-screen button functions
 
+// Vanilla only samples keyboard state once per game tick (50ms). A very quick
+// tap can be entirely missed, which breaks tick-polled inputs such as walking
+// and double-tap-W sprinting. Keep keyboard-only taps held for at least one
+// tick before sending the release event. Mouse buttons and special actions
+// are not affected.
+static const NSTimeInterval kMinimumKeyHoldDuration = 0.1;
+
+- (BOOL)isKeyboardOnlyButton:(ControlButton *)button {
+    BOOL hasKey = NO;
+    for (int i = 0; i < 4; i++) {
+        int keycode = ((NSNumber *)button.properties[@"keycodes"][i]).intValue;
+        if (keycode < 0) {
+            return NO;
+        }
+        if (keycode > 0) {
+            hasKey = YES;
+        }
+    }
+    return hasKey;
+}
+
 - (void)executebtn:(ControlButton *)sender withAction:(int)action {
+    if (action == ACTION_DOWN) {
+        sender.keyPressGeneration += 1;
+        sender.keyDownTime = CACurrentMediaTime();
+    } else if (action == ACTION_UP && [self isKeyboardOnlyButton:sender]) {
+        NSTimeInterval remaining = kMinimumKeyHoldDuration - (CACurrentMediaTime() - sender.keyDownTime);
+        if (remaining > 0) {
+            NSUInteger generation = sender.keyPressGeneration;
+            __weak ControlButton *weakSender = sender;
+            __weak SurfaceViewController *weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(remaining * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                ControlButton *strongSender = weakSender;
+                if (strongSender == nil || strongSender.keyPressGeneration != generation) {
+                    return;
+                }
+                [weakSelf executebtnNow:strongSender withAction:ACTION_UP];
+            });
+            return;
+        }
+    }
+    [self executebtnNow:sender withAction:action];
+}
+
+- (void)executebtnNow:(ControlButton *)sender withAction:(int)action {
     int held = action == ACTION_DOWN;
     for (int i = 0; i < 4; i++) {
         int keycode = ((NSNumber *)sender.properties[@"keycodes"][i]).intValue;
