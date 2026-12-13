@@ -1072,14 +1072,32 @@ payload:
 	   $(WORKINGDIR)/Witch.app/libs/lwjgl36_natives/libopenal.dylib
 	cp $(SOURCEDIR)/Natives/resources/Frameworks/libopenal.dylib \
 	   $(WORKINGDIR)/Witch.app/libs/lwjgl41_natives/libopenal.dylib
-	# LWJGL's libfreetype.dylib links CoreGraphics.framework (macOS-only).
-	# Replace with the JDK's freetype build which is statically compiled
-	# against iOS and doesn't need macOS frameworks.
-	cp $(SOURCEDIR)/depends/java-25-openjdk/lib/libfreetype.dylib \
+	# LWJGL's own libfreetype.dylib is a macOS-platform binary linking the
+	# versioned framework paths (/System/Library/Frameworks/*.framework/
+	# Versions/A/...), which dyld cannot resolve on iOS.
+	# The JDK runtime's freetype is tagged IOS but is built without the
+	# optional modules (BDF, PFR, cache, gzip, GX, OpenType, classic kern).
+	# LWJGL's bindings treat every FT_* symbol as required, so the FreeType
+	# Functions class initializer dies with "A required function is
+	# missing: FT_Get_BDF_Charset_ID", the font reload aborts (every glyph
+	# renders as a box) and the game later crashes in entity rendering.
+	# Use the full-featured, iOS-platform freetype kept in Natives/resources:
+	# built from freetype 2.13.3 with the iOS SDK (arm64, armv8.0 baseline,
+	# all modules enabled), so it is safe on A10/A11 and exports every
+	# LWJGL-required symbol with flat iOS framework paths.
+	@vtool -show-build $(SOURCEDIR)/Natives/resources/Frameworks/libfreetype.dylib 2>/dev/null | \
+		grep -q 'platform IOS' || \
+		{ echo 'ERROR: Natives/resources/Frameworks/libfreetype.dylib is not an iOS binary'; exit 1; }
+	@for sym in FT_Get_BDF_Charset_ID FT_Get_PFR_Metrics FT_TrueTypeGX_Validate FTC_Manager_New FT_Stream_OpenGzip FT_Error_String; do \
+		dyld_info -exports $(SOURCEDIR)/Natives/resources/Frameworks/libfreetype.dylib 2>/dev/null | \
+			grep -q " _$$sym$$" || \
+			{ echo "ERROR: Natives/resources/Frameworks/libfreetype.dylib is missing $$sym; LWJGL FreeType init will fail and MC fonts break"; exit 1; }; \
+	done
+	cp $(SOURCEDIR)/Natives/resources/Frameworks/libfreetype.dylib \
 	   $(WORKINGDIR)/Witch.app/libs/lwjgl33_natives/libfreetype.dylib
-	cp $(SOURCEDIR)/depends/java-25-openjdk/lib/libfreetype.dylib \
+	cp $(SOURCEDIR)/Natives/resources/Frameworks/libfreetype.dylib \
 	   $(WORKINGDIR)/Witch.app/libs/lwjgl36_natives/libfreetype.dylib
-	cp $(SOURCEDIR)/depends/java-25-openjdk/lib/libfreetype.dylib \
+	cp $(SOURCEDIR)/Natives/resources/Frameworks/libfreetype.dylib \
 	   $(WORKINGDIR)/Witch.app/libs/lwjgl41_natives/libfreetype.dylib
 	# LWJGL 3.4.x SDL binding (org.lwjgl.sdl.SDL) loads "SDL3"; provide the
 	# prebuilt iOS arm64 libSDL3 from amethyst-prebuilt-libraries in every
