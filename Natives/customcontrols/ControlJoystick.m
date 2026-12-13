@@ -45,6 +45,11 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
 @property(nonatomic) NSUInteger sprintPressGeneration;
 @property(nonatomic) BOOL autoSprintResume;
 @property(nonatomic) BOOL menuKeysMode;
+@property(nonatomic) BOOL menuHoldActive;
+@property(nonatomic) char menuHoldDirection;
+@property(nonatomic) NSUInteger menuHoldGeneration;
+@property(nonatomic) NSArray<NSNumber *> *menuHeldKeys;
+@property(nonatomic) NSTimer *menuRepeatTimer;
 @property(nonatomic) int sprintTapCount;
 @property(nonatomic) int keyUp, keyDown, keyLeft, keyRight, sprintKey;
 @property(nonatomic) int menuKeyUp, menuKeyDown, menuKeyLeft, menuKeyRight;
@@ -212,6 +217,7 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
             // Menus: emulate the configured direction keys instead of the
             // virtual mouse pointer.
             lastXValue = lastYValue = 0;
+            [self applyHeldKeys:@[]];
             [self updateMenuKeysForX:xValue Y:yValue magnitude:magnitude];
         } else {
             // Update virtual mouse position
@@ -220,6 +226,10 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
             [self releaseAllKeys];
         }
         return;
+    }
+
+    if (self.menuHoldActive) {
+        [self resetMenuKeyHold];
     }
 
     if (self.cameraMode) {
@@ -289,8 +299,7 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
     return (char)((int)((degree+22.5)/45.0) % 8);
 }
 
-- (void)updateMenuKeysForX:(CGFloat)xValue Y:(CGFloat)yValue magnitude:(CGFloat)magnitude {
-    char direction = [self directionForX:xValue Y:yValue magnitude:magnitude];
+- (NSArray<NSNumber *> *)menuKeysForDirection:(char)direction {
     NSMutableOrderedSet<NSNumber *> *keys = [NSMutableOrderedSet orderedSet];
     if (direction >= 0) {
         if (direction >= DIRECTION_NORTH_EAST && direction <= DIRECTION_NORTH_WEST) {
@@ -307,7 +316,73 @@ static CGFloat ClampJoystickValue(CGFloat value, CGFloat minValue, CGFloat maxVa
         }
     }
     [keys removeObject:@0];
-    [self applyHeldKeys:keys.array];
+    return keys.array;
+}
+
+- (void)tapMenuKeys:(NSArray<NSNumber *> *)keys {
+    for (NSNumber *key in keys) {
+        if (key.intValue <= 0) continue;
+        CallbackBridge_nativeSendKey(key.intValue, 0, 1, 0);
+        CallbackBridge_nativeSendKey(key.intValue, 0, 0, 0);
+    }
+}
+
+// Holding the joystick towards one menu direction should keep pressing that
+// key, like a keyboard auto-repeat. Only start repeating after a short delay
+// so a quick tap still counts as a single press; releasing and pushing again
+// restarts the delay from scratch.
+static const NSTimeInterval kMenuKeyRepeatDelay = 0.4;
+static const NSTimeInterval kMenuKeyRepeatInterval = 0.12;
+
+- (void)updateMenuKeysForX:(CGFloat)xValue Y:(CGFloat)yValue magnitude:(CGFloat)magnitude {
+    char direction = [self directionForX:xValue Y:yValue magnitude:magnitude];
+    if (self.menuHoldActive && direction == self.menuHoldDirection) {
+        return;
+    }
+
+    [self resetMenuKeyHold];
+    if (direction < 0) {
+        return;
+    }
+
+    self.menuHoldActive = YES;
+    self.menuHoldDirection = direction;
+    self.menuHeldKeys = [self menuKeysForDirection:direction];
+    [self tapMenuKeys:self.menuHeldKeys];
+
+    NSUInteger generation = self.menuHoldGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kMenuKeyRepeatDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        ControlJoystick *strongSelf = weakSelf;
+        if (strongSelf == nil || generation != strongSelf.menuHoldGeneration || !strongSelf.menuHoldActive) {
+            return;
+        }
+        [strongSelf startMenuKeyRepeat];
+    });
+}
+
+- (void)startMenuKeyRepeat {
+    if (self.menuRepeatTimer != nil) return;
+    __weak typeof(self) weakSelf = self;
+    NSTimer *timer = [NSTimer timerWithTimeInterval:kMenuKeyRepeatInterval repeats:YES block:^(NSTimer *timer) {
+        ControlJoystick *strongSelf = weakSelf;
+        if (strongSelf == nil || !strongSelf.menuHoldActive || isGrabbing) {
+            [timer invalidate];
+            return;
+        }
+        [strongSelf tapMenuKeys:strongSelf.menuHeldKeys];
+    }];
+    self.menuRepeatTimer = timer;
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+}
+
+- (void)resetMenuKeyHold {
+    self.menuHoldGeneration += 1;
+    self.menuHoldActive = NO;
+    self.menuHoldDirection = -1;
+    self.menuHeldKeys = @[];
+    [self.menuRepeatTimer invalidate];
+    self.menuRepeatTimer = nil;
 }
 
 // Vanilla samples the sprint key state once per game tick (20 ticks/sec). A
@@ -455,6 +530,7 @@ static const NSTimeInterval kSprintResumeInterval = 0.6;
     self.sprintKeyTapped = NO;
     [self stopSprintResumeTimer];
     [self releaseSprintKeyNow];
+    [self resetMenuKeyHold];
     [self applyHeldKeys:@[]];
 }
 
@@ -553,6 +629,7 @@ static const NSTimeInterval kSprintResumeInterval = 0.6;
         self.sprintKeyPressed = NO;
         CallbackBridge_nativeSendKey(self.sprintKey, 0, 0, 0);
     }
+    [self resetMenuKeyHold];
     [_sprintResumeTimer invalidate];
     [_cameraLink invalidate];
 }
