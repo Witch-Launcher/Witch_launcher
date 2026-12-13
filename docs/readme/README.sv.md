@@ -49,7 +49,7 @@ En gemenskapsbyggd iOS och iPadOS gaffel av Amethyst, underhållen av DuyAnh662 
 
 Witch bygger på arbetet från [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS och Amethyst-iOS-25. Det är ett oberoende projekt och är inte anslutet till Mojang Studios, Microsoft eller uppströms Amethyst-teamet.
 
-> **Aktuell version:** 0.0.4 · Se [`news.md`](../../news.md) för release notes.
+> **Aktuell version:** [`news.md`](../../news.md) för release notes.
 
 ---
 

@@ -49,7 +49,7 @@ Un fork iOS e iPadOS costruito dalla comunità di Amethyst, gestito da DuyAnh662
 
 Witch si basa sul lavoro di [Boardwalk](https://github.com/zhuowei/Boardwalk), della comunità [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS e Amethyst-iOS-25. È un progetto indipendente e non è affiliato con Mojang Studios, Microsoft o con il team a monte Amethyst.
 
-> **Versione corrente:** 0.0.4 · Vedi [`news.md`](../../news.md) per le note sulla versione.
+> **Versione corrente:** [`news.md`](../../news.md) per le note sulla versione.
 
 ---
 

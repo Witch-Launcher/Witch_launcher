@@ -49,7 +49,7 @@ Ang **Witch Launcher** ay isang independiyenteng tinidor na pinapanatili ng komu
 
 Witch ay itinayo sa gawain ng [Boardwalk](https://github.com/zhuowei/Boardwalk), ang [PojavLauncher](https://github.com/PojavLauncherTeam) na komunidad, Amethyst-iOS, at Amethyst-iOS-25. Ito ay isang independiyenteng proyekto at hindi kaakibat ng Mojang Studios, Microsoft, o ng upstream Amethyst na pangkat.
 
-> **Kasalukuyang bersyon:** 0.0.4 · Tingnan ang [`news.md`](../../news.md) para sa mga tala sa paglabas.
+> **Kasalukuyang bersyon:** [`news.md`](../../news.md) para sa mga tala sa paglabas.
 
 ---
 

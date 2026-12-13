@@ -49,7 +49,7 @@ DuyAnh662 (Za_d626) tərəfindən idarə olunan iOS və Amethyst icma tərəfind
 
 Witch Boardwalk](https://github.com/zhuowei/Boardwalk), PojavLauncher](https://github.com/PojavLauncherTeam) icmasının, Amethyst-iOS və Amethyst-iOS-25-ün işi üzərində qurulmuşdur. Bu, müstəqil layihədir və Mojang Studios, Microsoft və ya yuxarı Amethyst komandası ilə əlaqəli deyil.
 
-> **Cari versiya:** 0.0.4 · Buraxılış qeydləri üçün [`news.md`](../../news.md)-ə baxın.
+> **Cari versiya:** [`news.md`](../../news.md)-ə baxın.
 
 ---
 

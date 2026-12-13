@@ -49,7 +49,7 @@ DuyAnh662(Za_d626)가 유지 관리하는 Amethyst의 커뮤니티 구축 iOS �
 
 Witch는 [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam) 커뮤니티, Amethyst-iOS 및 Amethyst-iOS-25의 작업을 기반으로 합니다. 이는 독립적인 프로젝트이며 Mojang Studios, Microsoft 또는 업스트림 Amethyst 팀과 관련이 없습니다.
 
-> **현재 버전:** 0.0.4 · 출시 노트는 [`news.md`](../../news.md)을 참조하세요.
+> **현재 버전:** [`news.md`](../../news.md)을 참조하세요.
 
 ---
 

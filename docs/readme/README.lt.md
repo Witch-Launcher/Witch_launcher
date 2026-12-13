@@ -49,7 +49,7 @@ Bendruomenės sukurta iOS ir iPadOS šakė iš Amethyst, prižiūrima DuyAnh662 
 
 Witch remiasi [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam) bendruomenės, Amethyst-iOS ir Amethyst-iOS-25 darbais. Tai yra nepriklausomas projektas ir nesusijęs su Mojang Studios, Microsoft ar prieš srovę esančia Amethyst komanda.
 
-> **Dabartinė versija:** 0.0.4 · Išleidimo pastabas rasite [`news.md`](../../news.md).
+> **Dabartinė versija:** [`news.md`](../../news.md).
 
 ---
 

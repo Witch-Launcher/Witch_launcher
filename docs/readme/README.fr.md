@@ -49,7 +49,7 @@ Un fork iOS et iPadOS de Amethyst construit par la communauté, maintenu par Duy
 
 Witch s'appuie sur le travail de [Boardwalk](https://github.com/zhuowei/Boardwalk), de la communauté [PojavLauncher](https://github.com/PojavLauncherTeam), de Amethyst-iOS et de Amethyst-iOS-25. Il s'agit d'un projet indépendant et n'est pas affilié à Mojang Studios, Microsoft ou à l'équipe en amont Amethyst.
 
-> **Version actuelle :** 0.0.4 · Voir [`news.md`](../../news.md) pour les notes de version.
+> **Version actuelle :** [`news.md`](../../news.md) pour les notes de version.
 
 ---
 

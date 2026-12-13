@@ -49,7 +49,7 @@ Komunitne vytvorená vidlica iOS a iPadOS Amethyst, ktorú spravuje DuyAnh662 (Z
 
 Witch je postavený na práci [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam) spoločenstva, Amethyst-iOS a Amethyst-iOS-25. Je to nezávislý projekt a nie je pridružený k tímu Mojang Studios, Microsoft ani k predchádzajúcemu tímu Amethyst.
 
-> **Aktuálna verzia:** 0.0.4 · Pozri [`news.md`](../../news.md) pre poznámky k vydaniu.
+> **Aktuálna verzia:** [`news.md`](../../news.md) pre poznámky k vydaniu.
 
 ---
 

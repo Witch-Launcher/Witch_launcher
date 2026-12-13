@@ -49,7 +49,7 @@ Một nhánh iOS và iPadOS do cộng đồng xây dựng của Amethyst, đư�
 
 Witch được xây dựng dựa trên công việc của [Boardwalk](https://github.com/zhuowei/Boardwalk), cộng đồng [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS và Amethyst-iOS-25. Đây là một dự án độc lập và không liên kết với Mojang Studios, Microsoft hoặc nhóm Amethyst thượng nguồn.
 
-> **Phiên bản hiện tại:** 0.0.4 · Xem [`news.md`](../../news.md) để biết ghi chú phát hành.
+> **Phiên bản hiện tại:** [`news.md`](../../news.md) để biết ghi chú phát hành.
 
 ---
 

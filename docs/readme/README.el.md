@@ -49,7 +49,7 @@
 
 Η Witch βασίζεται στο έργο των [Boardwalk](https://github.com/zhuowei/Boardwalk), της κοινότητας [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS και Amethyst-iOS-25. Είναι ένα ανεξάρτητο έργο και δεν συνδέεται με την ομάδα Mojang Studios, Microsoft, ή την ανοδική ομάδα Amethyst.
 
-> **Τρέχουσα έκδοση:** 0.0.4 · Δείτε [`news.md`](../../news.md) για σημειώσεις έκδοσης.
+> **Τρέχουσα έκδοση:** [`news.md`](../../news.md) για σημειώσεις έκδοσης.
 
 ---
 

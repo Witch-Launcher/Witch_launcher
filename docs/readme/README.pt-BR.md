@@ -49,7 +49,7 @@ Uma bifurcação iOS e iPadOS de Amethyst construída pela comunidade, mantida p
 
 Witch baseia-se no trabalho de [Boardwalk](https://github.com/zhuowei/Boardwalk), da comunidade [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS e Amethyst-iOS-25. É um projeto independente e não é afiliado a Mojang Studios, Microsoft ou à equipe upstream Amethyst.
 
-> **Versão atual:** 0.0.4 · Veja [`news.md`](../../news.md) para notas de lançamento.
+> **Versão atual:** [`news.md`](../../news.md) para notas de lançamento.
 
 ---
 

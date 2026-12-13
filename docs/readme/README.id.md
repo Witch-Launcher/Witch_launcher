@@ -49,7 +49,7 @@ Garpu iOS dan iPadOS buatan komunitas dari Amethyst, dikelola oleh DuyAnh662 (Za
 
 Witch dibangun di atas karya [Boardwalk](https://github.com/zhuowei/Boardwalk), komunitas [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS, dan Amethyst-iOS-25. Ini adalah proyek independen dan tidak berafiliasi dengan Mojang Studios, Microsoft, atau tim hulu Amethyst.
 
-> **Versi saat ini:** 0.0.4 · Lihat [`news.md`](../../news.md) untuk catatan rilis.
+> **Versi saat ini:** [`news.md`](../../news.md) untuk catatan rilis.
 
 ---
 

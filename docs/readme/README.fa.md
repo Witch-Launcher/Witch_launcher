@@ -49,7 +49,7 @@
 
 Witch بر اساس کار [Boardwalk](https://github.com/zhuowei/Boardwalk)، [PojavLauncher](https://github.com/PojavLauncherTeam) جامعه، Amethyst-iOS و Amethyst-iOS-25 بنا شده است. این یک پروژه مستقل است و به Mojang Studios،Microsoft، یا تیم بالادست Amethyst وابسته نیست.
 
-> **نسخه فعلی:** 0.0.4 · برای یادداشت های انتشار به [`news.md`](../../news.md) مراجعه کنید.
+> **نسخه فعلی:** [`news.md`](../../news.md) مراجعه کنید.
 
 ---
 

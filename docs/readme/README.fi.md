@@ -49,7 +49,7 @@ Yhteisön rakentama iOS ja iPadOS Amethyst:n haarukka, jota ylläpitää DuyAnh6
 
 Witch perustuu [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam)-yhteisön, Amethyst-iOS:n ja Amethyst-iOS-25:n työhön. Se on itsenäinen projekti, eikä se ole sidoksissa Mojang Studios, Microsoft tai ylävirran Amethyst-tiimiin.
 
-> **Nykyinen versio:** 0.0.4 · Katso [`news.md`](../../news.md) julkaisutiedot.
+> **Nykyinen versio:** [`news.md`](../../news.md) julkaisutiedot.
 
 ---
 

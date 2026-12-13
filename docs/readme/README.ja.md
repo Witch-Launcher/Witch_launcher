@@ -49,7 +49,7 @@ iPhone および iPad の <strong>Minecraft: Java Edition。</strong><br>
 
 Witch は、[Boardwalk](https://github.com/zhuowei/Boardwalk)、[PojavLauncher](https://github.com/PojavLauncherTeam) コミュニティ、Amethyst-iOS、および Amethyst-iOS-25 の成果に基づいて構築されています。これは独立したプロジェクトであり、Mojang Studios、Microsoft、または上流の Amethyst チームとは提携していません。
 
-> **現在のバージョン:** 0.0.4 · リリース ノートについては、[`news.md`](../../news.md) を参照してください。
+> **現在のバージョン:** [`news.md`](../../news.md) を参照してください。
 
 ---
 

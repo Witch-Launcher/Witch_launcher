@@ -49,7 +49,7 @@ DuyAnh662 (Za_d626) басқаратын Amethyst iOS және iPadOS қауым
 
 Witch [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam) қауымдастығы, Amethyst-iOS және Amethyst-iOS-25 жұмысына негізделген. Бұл тәуелсіз жоба және Mojang Studios, Microsoft немесе жоғарғы Amethyst командасымен байланысты емес.
 
-> **Ағымдағы нұсқасы:** 0.0.4 · Шығарылым жазбалары үшін [`news.md`](../../news.md) бөлімін қараңыз.
+> **Ағымдағы нұсқасы:** [`news.md`](../../news.md) бөлімін қараңыз.
 
 ---
 

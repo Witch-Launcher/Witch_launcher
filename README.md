@@ -13,7 +13,7 @@
 
 [![Development Build](https://img.shields.io/github/actions/workflow/status/Witch-Launcher/Witch_launcher/development.yml?branch=beta&style=for-the-badge)](https://github.com/Witch-Launcher/Witch_launcher/actions/workflows/development.yml)
 ![Platform](https://img.shields.io/badge/platform-iOS%2014%2B%20%7C%20iPadOS-blue?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.0.4-8b5cf6?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.0.6-8b5cf6?style=for-the-badge)
 ![Languages](https://img.shields.io/badge/languages-52-f59e0b?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-GPL--3.0-22c55e?style=for-the-badge)
 
@@ -49,7 +49,7 @@
 
 Witch is built on the work of [Boardwalk](https://github.com/zhuowei/Boardwalk), the [PojavLauncher](https://github.com/PojavLauncherTeam) community, Amethyst-iOS, and Amethyst-iOS-25. It is an independent project and is not affiliated with Mojang Studios, Microsoft, or the upstream Amethyst team.
 
-> **Current version:** 0.0.4 · See [`news.md`](news.md) for release notes.
+> **Current version:** See [`news.md`](news.md) for release notes.
 
 ---
 

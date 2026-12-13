@@ -49,7 +49,7 @@ Račvanje iOS i iPadOS od Amethyst koje je izgradila zajednica, održava DuyAnh6
 
 Witch izgrađen je na radu [Boardwalk](https://github.com/zhuowei/Boardwalk), zajednice [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS i Amethyst-iOS-25. To je neovisan projekt i nije povezan s timom Mojang Studios, Microsoft ili uzvodnim timom Amethyst.
 
-> **Trenutna verzija:** 0.0.4 · Pogledajte [`news.md`](../../news.md) za napomene o izdanju.
+> **Trenutna verzija:** [`news.md`](../../news.md) za napomene o izdanju.
 
 ---
 

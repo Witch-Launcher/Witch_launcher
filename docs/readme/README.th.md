@@ -49,7 +49,7 @@
 
 Witch สร้างขึ้นจากผลงานของ [Boardwalk](https://github.com/zhuowei/Boardwalk), ชุมชน [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS และ Amethyst-iOS-25 เป็นโครงการอิสระและไม่มีส่วนเกี่ยวข้องกับทีมงาน Mojang Studios, Microsoft หรือทีมงานต้นน้ำ Amethyst
 
-> **เวอร์ชันปัจจุบัน:** 0.0.4 · ดูบันทึกประจำรุ่น [`news.md`](../../news.md)
+> **เวอร์ชันปัจจุบัน:** [`news.md`](../../news.md)
 
 ---
 

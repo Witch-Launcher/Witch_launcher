@@ -49,7 +49,7 @@ Stworzone przez społeczność rozwidlenie iOS i iPadOS Amethyst, obsługiwane p
 
 Witch opiera się na pracy [Boardwalk](https://github.com/zhuowei/Boardwalk), wspólnoty [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS i Amethyst-iOS-25. Jest to niezależny projekt i nie jest powiązany z Mojang Studios, Microsoft ani zespołem wyższego szczebla Amethyst.
 
-> **Aktualna wersja:** 0.0.4 · Zobacz [`news.md`](../../news.md), aby uzyskać informacje o wydaniu.
+> **Aktualna wersja:** [`news.md`](../../news.md), aby uzyskać informacje o wydaniu.
 
 ---
 

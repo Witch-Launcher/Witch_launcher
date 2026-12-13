@@ -49,7 +49,7 @@
 
 Witch је изграђен на раду [Boardwalk](https://github.com/zhuowei/Boardwalk), заједнице [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS и Amethyst-iOS-25. То је независан пројекат и није повезан са Mojang Studios, Microsoft или претходним Amethyst тимом.
 
-> **Тренутна верзија:** 0.0.4 · Погледајте [`news.md`](../../news.md) за белешке о издању.
+> **Тренутна верзија:** [`news.md`](../../news.md) за белешке о издању.
 
 ---
 

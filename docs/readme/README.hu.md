@@ -49,7 +49,7 @@ A **Witch Launcher** a [Amethyst](https://github.com/AngelAuraMC/Amethyst-iOS) f
 
 Witch [Boardwalk](https://github.com/zhuowei/Boardwalk), a [PojavLauncher](https://github.com/PojavLauncherTeam) közösség, Amethyst-iOS és Amethyst-iOS-25 munkájára épül. Ez egy független projekt, és nem áll kapcsolatban a Mojang Studios, Microsoft vagy az upstream Amethyst csapatával.
 
-> **Jelenlegi verzió:** 0.0.4 · Lásd a [`news.md`](../../news.md) kiadási megjegyzéseket.
+> **Jelenlegi verzió:** [`news.md`](../../news.md) kiadási megjegyzéseket.
 
 ---
 

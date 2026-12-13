@@ -49,7 +49,7 @@ O furcă iOS și iPadOS construită de comunitate din Amethyst, întreținută d
 
 Witch este construit pe lucrarea [Boardwalk](https://github.com/zhuowei/Boardwalk), comunitatea [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS și Amethyst-iOS-25. Este un proiect independent și nu este afiliat la Mojang Studios, Microsoft sau echipa din amonte Amethyst.
 
-> **Versiunea curentă:** 0.0.4 · Consultați [`news.md`](../../news.md) pentru notele de lansare.
+> **Versiunea curentă:** [`news.md`](../../news.md) pentru notele de lansare.
 
 ---
 

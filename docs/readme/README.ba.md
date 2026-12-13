@@ -49,7 +49,7 @@
 
 Witch [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam) йәмәғәтселеге, Amethyst-iOS һәм Amethyst-iOS-25 эштәре буйынса төҙөлгән. Был бойондороҡһоҙ проект һәм Mojang Studios, Microsoft, йәки өҫкө Amethyst командаһы менән бәйле түгел.
 
-> **Ағымдағы версия:** 0.0.4 · Релиз тураһында иҫкәрмәләр өсөн [`news.md`](../../news.md) ҡарағыҙ.
+> **Ағымдағы версия:** [`news.md`](../../news.md) ҡарағыҙ.
 
 ---
 

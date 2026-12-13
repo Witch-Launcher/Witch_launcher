@@ -49,7 +49,7 @@ Kogukonna ehitatud iOS ja iPadOS kahvel Amethyst, mida haldab DuyAnh662 (Za_d626
 
 Witch on üles ehitatud [Boardwalk](https://github.com/zhuowei/Boardwalk), [PojavLauncher](https://github.com/PojavLauncherTeam) kogukonna, Amethyst-iOS ja Amethyst-iOS-25 tööle. See on iseseisev projekt ega ole seotud Mojang Studios, Microsoft ega ülesvoolu Amethyst meeskonnaga.
 
-> **Praegune versioon:** 0.0.4 · Vaadake väljalaskemärkmeid [`news.md`](../../news.md).
+> **Praegune versioon:** [`news.md`](../../news.md).
 
 ---
 

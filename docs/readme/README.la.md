@@ -49,7 +49,7 @@ Communitas constructa iOS et iPadOS furca Amethyst defenditur DuyAnh662 (Za_d626
 
 Witch aedificatur in opere [Boardwalk](https://github.com/zhuowei/Boardwalk), communitatis [PojavLauncher](https://github.com/PojavLauncherTeam) communitatis, Amethyst-iOS et Amethyst-iOS-25. Munus independens est nec cum Mojang Studios, Microsoft, vel flumine Amethyst consociatur.
 
-> **Versio Current:** 0.0.4 · Vide [`news.md`](../../news.md) notas emissio.
+> **Versio Current:** [`news.md`](../../news.md) notas emissio.
 
 ---
 

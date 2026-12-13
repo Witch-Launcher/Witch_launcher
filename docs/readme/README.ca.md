@@ -49,7 +49,7 @@ Una bifurcació iOS i iPadOS construïda per la comunitat de Amethyst, mantingud
 
 Witch està construït sobre l'obra de [Boardwalk](https://github.com/zhuowei/Boardwalk), la comunitat [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS i Amethyst-iOS-25. És un projecte independent i no està afiliat a Mojang Studios, Microsoft ni a l'equip de Amethyst amunt.
 
-> **Versió actual:** 0.0.4 · Vegeu [`news.md`](../../news.md) per a les notes de la versió.
+> **Versió actual:** [`news.md`](../../news.md) per a les notes de la versió.
 
 ---
 

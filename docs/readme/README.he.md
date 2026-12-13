@@ -49,7 +49,7 @@
 
 Witch בנוי על עבודתם של [Boardwalk](https://github.com/zhuowei/Boardwalk), הקהילה [PojavLauncher](https://github.com/PojavLauncherTeam), Amethyst-iOS, ו-Amethyst-iOS-25. זהו פרויקט עצמאי ואינו מזוהה עם Mojang Studios, Microsoft, או צוות ה-upstream Amethyst.
 
-> **גרסה נוכחית:** 0.0.4 · ראה [`news.md`](../../news.md) עבור הערות מהדורה.
+> **גרסה נוכחית:** [`news.md`](../../news.md) עבור הערות מהדורה.
 
 ---
 
