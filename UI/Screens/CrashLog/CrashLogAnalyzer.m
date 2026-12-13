@@ -142,6 +142,218 @@ static unsigned long long fileSizeOf(NSString * _Nullable path) {
     return attrs ? [attrs fileSize] : 0;
 }
 
+#pragma mark - Missing dependency parser
+
+static NSString *CleanModToken(NSString *raw) {
+    if (![raw isKindOfClass:[NSString class]]) return nil;
+    NSString *s = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    s = [s stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"'\".,;:()[]{}"]];
+    return s.length > 0 ? s : nil;
+}
+
+static NSString *PlatformKey(NSString *raw) {
+    if (![raw isKindOfClass:[NSString class]]) return @"";
+    NSString *lower = raw.lowercaseString;
+    NSMutableString *out = [NSMutableString string];
+    for (NSUInteger i = 0; i < lower.length; i++) {
+        unichar c = [lower characterAtIndex:i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [out appendFormat:@"%C", c];
+    }
+    return out;
+}
+
+static BOOL IsPlatformDependency(NSString *identifier, NSString *name) {
+    static NSSet<NSString *> *platform = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        platform = [NSSet setWithArray:@[
+            @"minecraft", @"forge", @"neoforge", @"fabricloader", @"quiltloader",
+            @"java", @"fml", @"liteloader", @"mcp",
+        ]];
+    });
+    NSString *ident = PlatformKey(identifier);
+    NSString *title = PlatformKey(name);
+    return (ident.length > 0 && [platform containsObject:ident]) ||
+           (title.length > 0 && [platform containsObject:title]);
+}
+
+static void AddMissingMod(NSMutableOrderedSet<NSString *> *seen,
+                          NSMutableArray<NSDictionary<NSString *, NSString *> *> *out,
+                          NSString *identifier,
+                          NSString *name,
+                          NSString *requiredBy,
+                          NSString *requirement) {
+    NSString *ident = CleanModToken(identifier);
+    NSString *title = CleanModToken(name);
+    if (ident.length == 0) ident = title;
+    if (ident.length == 0) return;
+    if (IsPlatformDependency(ident, title)) return;
+    NSString *key = ident.lowercaseString;
+    if ([seen containsObject:key]) return;
+    [seen addObject:key];
+    if (out.count >= 50) return;
+    NSString *req = CleanModToken(requirement);
+    if (req.length == 0) req = @"";
+    [out addObject:@{
+        @"id": ident,
+        @"name": title.length > 0 ? title : ident,
+        @"required_by": CleanModToken(requiredBy) ?: @"",
+        @"requirement": req,
+    }];
+}
+
+static void ScanMissingModsInLines(NSArray<NSString *> *lines,
+                                   NSMutableOrderedSet<NSString *> *seen,
+                                   NSMutableArray<NSDictionary<NSString *, NSString *> *> *out) {
+    static NSRegularExpression *installParen = nil;
+    static NSRegularExpression *installPlain = nil;
+    static NSRegularExpression *ofParen = nil;
+    static NSRegularExpression *ofPlain = nil;
+    static NSRegularExpression *isMissingParen = nil;
+    static NSRegularExpression *modDecl = nil;
+    static NSRegularExpression *forgeModId = nil;
+    static NSRegularExpression *forgeRequested = nil;
+    static NSRegularExpression *missingDep = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        installParen = [NSRegularExpression regularExpressionWithPattern:
+            @"Install\\s+(?:mod\\s+)?[\"']([^\"']+)[\"']\\s*\\(([^)]+)\\)\\s*,\\s*which is missing"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        installPlain = [NSRegularExpression regularExpressionWithPattern:
+            @"Install\\s+(?:mod\\s+)?[\"']?([^,'\"\\n]+?)[\"']?\\s*,\\s*which is missing"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        ofParen = [NSRegularExpression regularExpressionWithPattern:
+            @"of\\s+(?:mod\\s+)?[\"']([^\"']+)[\"']\\s*\\(([^)]+)\\)\\s*,\\s*which is missing"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        ofPlain = [NSRegularExpression regularExpressionWithPattern:
+            @"of\\s+(?:mod\\s+)?[\"']([^\"']+)[\"']\\s*,\\s*which is missing"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        isMissingParen = [NSRegularExpression regularExpressionWithPattern:
+            @"[\"']([^\"']+)[\"']\\s*\\(([^)]+)\\)\\s+(?:is|are) missing"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        modDecl = [NSRegularExpression regularExpressionWithPattern:
+            @"Mod\\s+[\"']([^\"']+)[\"']\\s*\\(([^)]+)\\)"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        forgeModId = [NSRegularExpression regularExpressionWithPattern:
+            @"Mod ID:\\s*[\"']?([A-Za-z0-9_.-]+)[\"']?"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        forgeRequested = [NSRegularExpression regularExpressionWithPattern:
+            @"Requested by:\\s*[\"']?([A-Za-z0-9_. -]+?)[\"']?\\s*$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+        missingDep = [NSRegularExpression regularExpressionWithPattern:
+            @"Missing\\s+(?:mods?|dependencies?)\\s*[:=]?\\s*\\[?[\"']?([A-Za-z0-9_.-]+)"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+
+    BOOL forgeBlock = NO;
+    for (NSString *line in lines) {
+        if ([line rangeOfString:@"Missing or unsupported mandatory dependencies"
+                        options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            forgeBlock = YES;
+            break;
+        }
+    }
+
+    for (NSString *line in lines) {
+        @autoreleasepool {
+            NSRange full = NSMakeRange(0, line.length);
+            BOOL mentionsMissing = [line rangeOfString:@"missing"
+                                               options:NSCaseInsensitiveSearch].location != NSNotFound;
+            if (!mentionsMissing && !forgeBlock) continue;
+
+            NSString *requiredBy = nil;
+            NSTextCheckingResult *decl = [modDecl firstMatchInString:line options:0 range:full];
+            if (decl && decl.numberOfRanges > 1) {
+                requiredBy = [line substringWithRange:[decl rangeAtIndex:1]];
+            }
+
+            NSTextCheckingResult *m = [installParen firstMatchInString:line options:0 range:full];
+            if (m && m.numberOfRanges > 2) {
+                AddMissingMod(seen, out,
+                              [line substringWithRange:[m rangeAtIndex:2]],
+                              [line substringWithRange:[m rangeAtIndex:1]],
+                              requiredBy, nil);
+                continue;
+            }
+            m = [ofParen firstMatchInString:line options:0 range:full];
+            if (m && m.numberOfRanges > 2) {
+                AddMissingMod(seen, out,
+                              [line substringWithRange:[m rangeAtIndex:2]],
+                              [line substringWithRange:[m rangeAtIndex:1]],
+                              requiredBy, nil);
+                continue;
+            }
+            m = [installPlain firstMatchInString:line options:0 range:full];
+            if (m && m.numberOfRanges > 1) {
+                AddMissingMod(seen, out,
+                              [line substringWithRange:[m rangeAtIndex:1]],
+                              nil, requiredBy, nil);
+                continue;
+            }
+            m = [ofPlain firstMatchInString:line options:0 range:full];
+            if (m && m.numberOfRanges > 1) {
+                AddMissingMod(seen, out,
+                              [line substringWithRange:[m rangeAtIndex:1]],
+                              nil, requiredBy, nil);
+                continue;
+            }
+            m = [isMissingParen firstMatchInString:line options:0 range:full];
+            if (m && m.numberOfRanges > 2) {
+                AddMissingMod(seen, out,
+                              [line substringWithRange:[m rangeAtIndex:2]],
+                              [line substringWithRange:[m rangeAtIndex:1]],
+                              requiredBy, nil);
+                continue;
+            }
+            if (forgeBlock) {
+                m = [forgeModId firstMatchInString:line options:0 range:full];
+                if (m && m.numberOfRanges > 1) {
+                    NSString *reqBy = nil;
+                    NSTextCheckingResult *req = [forgeRequested firstMatchInString:line options:0 range:full];
+                    if (req && req.numberOfRanges > 1) {
+                        reqBy = [line substringWithRange:[req rangeAtIndex:1]];
+                    }
+                    AddMissingMod(seen, out,
+                                  [line substringWithRange:[m rangeAtIndex:1]],
+                                  nil, reqBy, nil);
+                    continue;
+                }
+            }
+            m = [missingDep firstMatchInString:line options:0 range:full];
+            if (m && m.numberOfRanges > 1) {
+                AddMissingMod(seen, out,
+                              [line substringWithRange:[m rangeAtIndex:1]],
+                              nil, nil, nil);
+            }
+        }
+    }
+}
+
+static void ScanMissingModsInFile(NSString * _Nullable path,
+                                  NSMutableOrderedSet<NSString *> *seen,
+                                  NSMutableArray<NSDictionary<NSString *, NSString *> *> *out) {
+    if (path.length == 0) return;
+    NSArray<NSString *> *tail = [WitchLogSnapshotter tailLinesOfFile:path maxLines:8000];
+    if (tail.count > 0) ScanMissingModsInLines(tail, seen, out);
+    // Large logs: the loader failure may be near the head of the file.
+    if (tail.count >= 8000) {
+        NSString *head = [WitchLogSnapshotter cappedHeadOfFile:path maxBytes:512 * 1024];
+        if (head.length > 0) {
+            NSArray<NSString *> *lines = [head componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+            ScanMissingModsInLines(lines, seen, out);
+        }
+    }
+}
+
+static NSArray<NSDictionary<NSString *, NSString *> *> *DetectMissingMods(NSString * _Nullable logPath,
+                                                                          NSString * _Nullable crashPath) {
+    NSMutableOrderedSet<NSString *> *seen = [NSMutableOrderedSet orderedSet];
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *out = [NSMutableArray array];
+    ScanMissingModsInFile(logPath, seen, out);
+    ScanMissingModsInFile(crashPath, seen, out);
+    return out.count > 0 ? [out copy] : @[];
+}
+
 + (CrashLogAnalyzerResult *)analyzeWithExitCode:(int)code {
     NSString *logPath = latestLogPath();
     NSString *crashPath = newestCrashReport();
@@ -163,6 +375,7 @@ static unsigned long long fileSizeOf(NSString * _Nullable path) {
     result.crashReportPath = crashPath;
     result.hsErrPath = hsErrPath;
     result.totalBytes = total;
+    result.missingMods = DetectMissingMods(logPath, crashPath);
     result.excerpt = snap.excerpt.length > 0 ? snap.excerpt : @"(empty log)";
     result.snapshot = snap.snapshot;
     switch (snap.category) {
@@ -170,6 +383,7 @@ static unsigned long long fileSizeOf(NSString * _Nullable path) {
         case WitchLogCategoryError: result.category = CrashLogCategoryError; break;
         default: result.category = CrashLogCategoryRaw; break;
     }
+    if (result.missingMods.count > 0) result.category = CrashLogCategoryModConflict;
 
     // Backward compat: materialize fullLog only when small enough to be safe
     // in a UITextView / JSON body. Large logs use indexed viewer + Deep Upload.

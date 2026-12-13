@@ -20,6 +20,10 @@ typedef NS_ENUM(NSInteger, CrashLogCategory) {
 @property (nonatomic, copy, nullable) NSString *latestLogPath;
 @property (nonatomic, copy, nullable) NSString *crashReportPath;
 @property (nonatomic, copy, nullable) NSString *hsErrPath;
+/// Missing mod dependencies parsed from the log/crash report. Each entry:
+/// @{ @"id": ..., @"name": ..., @"required_by": ..., @"requirement": ... }.
+/// Empty when the crash was not caused by missing dependencies.
+@property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *missingMods;
 @property (nonatomic) unsigned long long totalBytes;
 @end
 

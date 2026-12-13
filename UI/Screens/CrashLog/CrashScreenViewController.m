@@ -10,6 +10,11 @@
 #import <limits.h>
 #import "AppSheet.h"
 #import "ErrorPresenter.h"
+#import "ModSourceService.h"
+#import "ModrinthService.h"
+#import "InstalledModsManager.h"
+#import "VersionDirectoryManager.h"
+#import "HapticManager.h"
 
 static NSString *categoryLocalizedKey(CrashLogCategory category) {
     switch (category) {
@@ -19,10 +24,81 @@ static NSString *categoryLocalizedKey(CrashLogCategory category) {
     }
 }
 
+static NSString *MissingModNormalize(NSString *raw) {
+    if (![raw isKindOfClass:[NSString class]]) return @"";
+    NSMutableString *out = [NSMutableString string];
+    NSString *lower = raw.lowercaseString;
+    for (NSUInteger i = 0; i < lower.length; i++) {
+        unichar c = [lower characterAtIndex:i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            [out appendFormat:@"%C", c];
+        }
+    }
+    return out;
+}
+
+static BOOL MissingModIsDigit(unichar c) { return c >= '0' && c <= '9'; }
+static BOOL MissingModIsLetter(unichar c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+/// A jar's normalized name starts with the mod id, then a version or a loader
+/// suffix ("sodium-fabric-0.5.8"). Plain containment would let "sodium" match
+/// "sodium-extra", so require a token boundary on both sides.
+static BOOL MissingModFilenameHasToken(NSString *normFile, NSString *token) {
+    if (normFile.length == 0 || token.length < 3) return NO;
+    NSRange search = NSMakeRange(0, normFile.length);
+    while (search.length > 0) {
+        NSRange r = [normFile rangeOfString:token options:0 range:search];
+        if (r.location == NSNotFound) break;
+        BOOL leftOK = (r.location == 0) ||
+                      !MissingModIsLetter([normFile characterAtIndex:r.location - 1]);
+        BOOL rightOK = NO;
+        NSUInteger end = NSMaxRange(r);
+        if (end >= normFile.length) {
+            rightOK = YES;
+        } else {
+            unichar c = [normFile characterAtIndex:end];
+            if (MissingModIsDigit(c)) {
+                rightOK = YES;
+            } else if (c == 'v' && end + 1 < normFile.length &&
+                       MissingModIsDigit([normFile characterAtIndex:end + 1])) {
+                rightOK = YES;
+            } else {
+                NSString *suffix = [normFile substringFromIndex:end];
+                for (NSString *loader in @[@"fabric", @"forge", @"neoforge", @"quilt",
+                                           @"common", @"universal", @"mc", @"jar"]) {
+                    if (![suffix hasPrefix:loader]) continue;
+                    NSUInteger n = loader.length;
+                    if (suffix.length == n) { rightOK = YES; break; }
+                    unichar d = [suffix characterAtIndex:n];
+                    if (MissingModIsDigit(d) ||
+                        (d == 'v' && n + 1 < suffix.length &&
+                         MissingModIsDigit([suffix characterAtIndex:n + 1]))) {
+                        rightOK = YES;
+                        break;
+                    }
+                }
+            }
+        }
+        if (leftOK && rightOK) return YES;
+        NSUInteger nextLoc = r.location + 1;
+        if (nextLoc >= normFile.length) break;
+        search = NSMakeRange(nextLoc, normFile.length - nextLoc);
+    }
+    return NO;
+}
+
 typedef NS_ENUM(NSInteger, LogViewMode) {
     LogViewModeExcerpt = 0, // last 100 lines of current file
     LogViewModeFull,        // indexed whole file, virtualized rows
     LogViewModeResults,     // search hits (tap to jump)
+    LogViewModeMissingMods, // install/enable missing dependency mods
+};
+
+typedef NS_ENUM(NSInteger, CrashSectionKind) {
+    CrashSectionKindLog = 0,
+    CrashSectionKindCrashReport,
+    CrashSectionKindHsErr,
+    CrashSectionKindMissingMods,
 };
 
 static const NSUInteger kWindowRadius = 200;   // lines before target
@@ -71,6 +147,17 @@ static const NSUInteger kMaxSearchHits = 2000;
 
 @property (nonatomic, strong) UITableView *logTable;
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
+
+@property (nonatomic, copy) NSArray<NSNumber *> *visibleSectionKinds;
+@property (nonatomic) CrashSectionKind selectedSectionKind;
+@property (nonatomic, strong) NSMutableArray<NSMutableDictionary *> *missingModRows;
+@property (nonatomic) BOOL missingModsPrepared;
+@property (nonatomic) BOOL installingAllMissingMods;
+@property (nonatomic) NSUInteger missingModsInstallDone;
+@property (nonatomic) NSUInteger missingModsInstallTotal;
+@property (nonatomic, strong) UIView *missingModsHeader;
+@property (nonatomic, strong) UILabel *missingModsHeaderLabel;
+@property (nonatomic, strong) CustomButton *installAllMissingButton;
 
 @property (nonatomic, strong) NSLayoutConstraint *summaryWidthConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *summaryHeightConstraint;
@@ -173,6 +260,178 @@ static const NSUInteger kMaxSearchHits = 2000;
 
 @end
 
+#pragma mark - Missing mod cell
+
+@interface MissingModCell : UITableViewCell
+@property (nonatomic, strong) UIImageView *iconView;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *subtitleLabel;
+@property (nonatomic, strong) UIButton *actionButton;
+@property (nonatomic, strong) UIActivityIndicatorView *spinner;
+@property (nonatomic, strong) UIView *separator;
+@property (nonatomic, copy) NSString *status;
+@property (nonatomic, copy) void (^onAction)(void);
+- (void)applyTheme:(ThemeManager *)theme;
+- (void)configureWithRow:(NSDictionary *)row;
+@end
+
+@implementation MissingModCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+    if (self) {
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
+        self.backgroundColor = UIColor.clearColor;
+        self.contentView.backgroundColor = UIColor.clearColor;
+
+        _iconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"puzzlepiece.extension.fill"]];
+        _iconView.contentMode = UIViewContentModeScaleAspectFit;
+        [self.contentView addSubview:_iconView];
+
+        _titleLabel = [[UILabel alloc] init];
+        _titleLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+        _titleLabel.numberOfLines = 1;
+        _titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        [self.contentView addSubview:_titleLabel];
+
+        _subtitleLabel = [[UILabel alloc] init];
+        _subtitleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
+        _subtitleLabel.numberOfLines = 1;
+        _subtitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        [self.contentView addSubview:_subtitleLabel];
+
+        _actionButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        _actionButton.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+        _actionButton.layer.cornerRadius = 8;
+        _actionButton.layer.borderWidth = 1;
+        _actionButton.clipsToBounds = YES;
+        [_actionButton addTarget:self action:@selector(actionTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self.contentView addSubview:_actionButton];
+
+        _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+        _spinner.hidesWhenStopped = YES;
+        _spinner.userInteractionEnabled = NO;
+        [self.contentView addSubview:_spinner];
+
+        _separator = [[UIView alloc] init];
+        [self.contentView addSubview:_separator];
+    }
+    return self;
+}
+
+- (void)actionTapped {
+    if (self.onAction) self.onAction();
+}
+
+- (void)applyTheme:(ThemeManager *)theme {
+    _titleLabel.textColor = theme.primaryTextColor;
+    _subtitleLabel.textColor = theme.secondaryTextColor;
+    _iconView.tintColor = theme.accentColor;
+    _separator.backgroundColor = [theme.separatorColor colorWithAlphaComponent:0.45];
+    _spinner.color = theme.accentColor;
+
+    NSString *status = self.status ?: @"missing";
+    UIColor *accent = theme.accentColor;
+    UIColor *contrast = [theme contrastTextColorForBackground:accent];
+    if ([status isEqualToString:@"installed"]) {
+        _actionButton.backgroundColor = UIColor.clearColor;
+        _actionButton.layer.borderColor = UIColor.clearColor.CGColor;
+        [_actionButton setTitleColor:theme.secondaryTextColor forState:UIControlStateNormal];
+        _actionButton.enabled = NO;
+    } else if ([status isEqualToString:@"disabled"]) {
+        _actionButton.backgroundColor = UIColor.clearColor;
+        _actionButton.layer.borderColor = accent.CGColor;
+        [_actionButton setTitleColor:accent forState:UIControlStateNormal];
+        _actionButton.enabled = YES;
+    } else if ([status isEqualToString:@"resolving"] || [status isEqualToString:@"downloading"]) {
+        _actionButton.backgroundColor = [theme.separatorColor colorWithAlphaComponent:0.32];
+        _actionButton.layer.borderColor = UIColor.clearColor.CGColor;
+        [_actionButton setTitleColor:theme.secondaryTextColor forState:UIControlStateNormal];
+        _actionButton.enabled = NO;
+    } else {
+        _actionButton.backgroundColor = accent;
+        _actionButton.layer.borderColor = accent.CGColor;
+        [_actionButton setTitleColor:contrast forState:UIControlStateNormal];
+        _actionButton.enabled = YES;
+    }
+}
+
+- (void)configureWithRow:(NSDictionary *)row {
+    NSString *status = [row[@"status"] isKindOfClass:[NSString class]] ? row[@"status"] : @"missing";
+    self.status = status;
+
+    NSString *title = row[@"title"];
+    if (![title isKindOfClass:[NSString class]] || title.length == 0) title = row[@"name"];
+    if (![title isKindOfClass:[NSString class]] || title.length == 0) title = row[@"id"];
+    _titleLabel.text = title ?: @"";
+
+    NSString *subtitle = nil;
+    if ([status isEqualToString:@"installed"]) {
+        subtitle = localize(@"mod.dependency_installed", nil);
+    } else if ([status isEqualToString:@"disabled"]) {
+        subtitle = localize(@"crash.screen.missing_mods.disabled_note", nil);
+    } else if ([status isEqualToString:@"resolving"]) {
+        subtitle = localize(@"crash.screen.missing_mods.resolving", nil);
+    } else if ([status isEqualToString:@"downloading"]) {
+        double p = [row[@"progress"] doubleValue];
+        subtitle = [NSString stringWithFormat:localize(@"crash.screen.missing_mods.downloading", nil),
+                    (int)(MAX(0, MIN(1, p)) * 100)];
+    } else if ([status isEqualToString:@"failed"]) {
+        subtitle = row[@"error"] ?: localize(@"crash.screen.missing_mods.failed", nil);
+    } else {
+        NSString *reqBy = row[@"required_by"];
+        if ([reqBy isKindOfClass:[NSString class]] && reqBy.length > 0) {
+            subtitle = [NSString stringWithFormat:localize(@"crash.screen.missing_mods.required_by", nil), reqBy];
+        } else {
+            subtitle = localize(@"mod.dependency_missing", nil);
+        }
+    }
+    _subtitleLabel.text = subtitle ?: @"";
+
+    NSString *actionTitle = nil;
+    BOOL spinner = NO;
+    if ([status isEqualToString:@"installed"]) {
+        actionTitle = localize(@"crash.screen.missing_mods.enabled", nil);
+    } else if ([status isEqualToString:@"disabled"]) {
+        actionTitle = localize(@"crash.screen.missing_mods.enable", nil);
+    } else if ([status isEqualToString:@"resolving"]) {
+        actionTitle = @"";
+        spinner = YES;
+    } else if ([status isEqualToString:@"downloading"]) {
+        actionTitle = [NSString stringWithFormat:@"%d%%", (int)(MAX(0, MIN(1, [row[@"progress"] doubleValue])) * 100)];
+    } else if ([status isEqualToString:@"failed"]) {
+        actionTitle = localize(@"crash.screen.missing_mods.retry", nil);
+    } else {
+        actionTitle = localize(@"crash.screen.missing_mods.download", nil);
+    }
+    [_actionButton setTitle:actionTitle forState:UIControlStateNormal];
+    if (spinner) [_spinner startAnimating];
+    else [_spinner stopAnimating];
+
+    [self applyTheme:ThemeManager.shared];
+    [self setNeedsLayout];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect bounds = self.contentView.bounds;
+    CGFloat inset = 12.0;
+    CGFloat iconSize = 28.0;
+    CGFloat buttonWidth = 92.0;
+    CGFloat textX = inset + iconSize + 10.0;
+    CGFloat textWidth = MAX(0, CGRectGetWidth(bounds) - textX - buttonWidth - inset - 10.0);
+    CGFloat height = CGRectGetHeight(bounds);
+    _iconView.frame = CGRectMake(inset, (height - iconSize) / 2.0, iconSize, iconSize);
+    _titleLabel.frame = CGRectMake(textX, 8.0, textWidth, 20.0);
+    _subtitleLabel.frame = CGRectMake(textX, height - 26.0, textWidth, 18.0);
+    _actionButton.frame = CGRectMake(CGRectGetWidth(bounds) - inset - buttonWidth,
+                                     (height - 32.0) / 2.0, buttonWidth, 32.0);
+    _spinner.center = _actionButton.center;
+    _separator.frame = CGRectMake(textX, height - 0.5, MAX(0, CGRectGetWidth(bounds) - textX - inset), 0.5);
+}
+
+@end
+
 @implementation CrashScreenViewController
 
 - (instancetype)initWithExitCode:(int)code {
@@ -227,6 +486,7 @@ static const NSUInteger kMaxSearchHits = 2000;
         fabs(size.height - self.lastLayoutSize.height) > 0.5) {
         [self updateLayoutForSize:size];
     }
+    [self layoutMissingModsTableHeader];
 }
 
 - (void)dealloc {
@@ -441,12 +701,8 @@ static const NSUInteger kMaxSearchHits = 2000;
         [_toolbarStack.bottomAnchor constraintEqualToAnchor:_toolbarCard.bottomAnchor constant:-10],
     ]];
 
-    _fileSegments = [[UISegmentedControl alloc] initWithItems:@[
-        localize(@"crash.screen.file.log", nil),
-        localize(@"crash.screen.file.crash", nil),
-        localize(@"crash.screen.file.hserr", nil),
-    ]];
-    _fileSegments.selectedSegmentIndex = 0;
+    _fileSegments = [[UISegmentedControl alloc] initWithItems:@[]];
+    _fileSegments.selectedSegmentIndex = UISegmentedControlNoSegment;
     [ThemeManager.shared styleSegmentedControl:_fileSegments];
     [_fileSegments addTarget:self action:@selector(actionSwitchFile) forControlEvents:UIControlEventValueChanged];
     [_toolbarStack addArrangedSubview:_fileSegments];
@@ -514,6 +770,7 @@ static const NSUInteger kMaxSearchHits = 2000;
     _logTable.estimatedRowHeight = 40;
     _logTable.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [_logTable registerClass:[CrashLogCell class] forCellReuseIdentifier:@"LogCell"];
+    [_logTable registerClass:[MissingModCell class] forCellReuseIdentifier:@"MissingModCell"];
     [_contentStack addArrangedSubview:_logTable];
     [_logTable.heightAnchor constraintGreaterThanOrEqualToConstant:100].active = YES;
     [_logTable setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];
@@ -552,10 +809,12 @@ static const NSUInteger kMaxSearchHits = 2000;
 }
 
 - (void)updateNavVisibility {
+    BOOL mods = (self.viewMode == LogViewModeMissingMods);
     BOOL full = (self.viewMode == LogViewModeFull);
     _navRow.hidden = !full;
-    // File segments stay visible in every mode so users can switch files.
-    _fileSegments.hidden = NO;
+    _logSearchBar.hidden = mods;
+    _toggleButton.hidden = mods;
+    _fileSegments.hidden = (self.visibleSectionKinds.count <= 1);
 }
 
 - (void)updateBackground {
@@ -596,8 +855,11 @@ static const NSUInteger kMaxSearchHits = 2000;
                                                                        attributes:@{NSForegroundColorAttributeName: theme.secondaryTextColor}];
 
     for (UITableViewCell *cell in _logTable.visibleCells) {
-        if ([cell isKindOfClass:[CrashLogCell class]]) [(CrashLogCell *)cell applyTheme:theme];
+        if ([cell respondsToSelector:@selector(applyTheme:)]) {
+            [(id)cell applyTheme:theme];
+        }
     }
+    _missingModsHeaderLabel.textColor = theme.primaryTextColor;
 }
 
 - (void)clearLineCache {
@@ -620,6 +882,9 @@ static const NSUInteger kMaxSearchHits = 2000;
 
 - (void)applyAnalysis:(CrashLogAnalyzerResult *)analysis {
     self.analysis = analysis;
+    self.missingModsPrepared = NO;
+    self.missingModRows = nil;
+    self.installingAllMissingMods = NO;
     [_loadingIndicator stopAnimating];
 
     self.codeLabel.text = [NSString stringWithFormat:localize(@"crash.screen.code", nil), self.exitCode];
@@ -632,68 +897,153 @@ static const NSUInteger kMaxSearchHits = 2000;
     } else {
         self.versionLabel.text = [NSString stringWithFormat:@"Witch v%@", ver];
     }
-    [self updateFileSegments];
-    // Default to the first AVAILABLE file (not always latestlog): if the game
-    // never wrote latestlog but did write a crash report, show the crash.
-    NSInteger firstAvailable = 0;
-    if (analysis.latestLogPath.length && [[NSFileManager defaultManager] fileExistsAtPath:analysis.latestLogPath]) {
-        firstAvailable = 0;
-    } else if (analysis.crashReportPath.length && [[NSFileManager defaultManager] fileExistsAtPath:analysis.crashReportPath]) {
-        firstAvailable = 1;
-    } else if (analysis.hsErrPath.length && [[NSFileManager defaultManager] fileExistsAtPath:analysis.hsErrPath]) {
-        firstAvailable = 2;
+
+    // Missing dependencies are the most actionable crash: show that tab first.
+    CrashSectionKind preferred = CrashSectionKindLog;
+    if (analysis.missingMods.count > 0) {
+        preferred = CrashSectionKindMissingMods;
+    } else if (analysis.crashReportPath.length &&
+               [[NSFileManager defaultManager] fileExistsAtPath:analysis.crashReportPath]) {
+        preferred = CrashSectionKindCrashReport;
+    } else if (analysis.hsErrPath.length &&
+               [[NSFileManager defaultManager] fileExistsAtPath:analysis.hsErrPath]) {
+        preferred = CrashSectionKindHsErr;
     }
-    self.fileSegments.selectedSegmentIndex = firstAvailable;
+    [self rebuildFileSegmentsPreferringKind:preferred];
     [self openCurrentFileExcerpt];
+    [self scheduleAvailabilityRefresh];
+}
+
+/// Crash reports are often flushed to disk a moment after the crash screen
+/// appears. Re-scan once or twice so their tabs appear without a manual retap.
+- (void)scheduleAvailabilityRefresh {
+    __weak typeof(self) weakSelf = self;
+    for (NSNumber *delay in @[@1.5, @4.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            typeof(self) strong = weakSelf;
+            if (!strong) return;
+            [strong updateFileSegments];
+        });
+    }
+}
+
+- (BOOL)fileExistsForSectionKind:(CrashSectionKind)kind {
+    if (!self.analysis) return NO;
+    if (kind == CrashSectionKindMissingMods) return self.analysis.missingMods.count > 0;
+    if (kind == CrashSectionKindLog) {
+        return self.analysis.latestLogPath.length &&
+               [[NSFileManager defaultManager] fileExistsAtPath:self.analysis.latestLogPath];
+    }
+    if (kind == CrashSectionKindCrashReport) {
+        return self.analysis.crashReportPath.length &&
+               [[NSFileManager defaultManager] fileExistsAtPath:self.analysis.crashReportPath];
+    }
+    if (kind == CrashSectionKindHsErr) {
+        return self.analysis.hsErrPath.length &&
+               [[NSFileManager defaultManager] fileExistsAtPath:self.analysis.hsErrPath];
+    }
+    return NO;
+}
+
+- (NSString *)titleForSectionKind:(CrashSectionKind)kind {
+    if (kind == CrashSectionKindCrashReport) return localize(@"crash.screen.file.crash", nil);
+    if (kind == CrashSectionKindHsErr) return localize(@"crash.screen.file.hserr", nil);
+    if (kind == CrashSectionKindMissingMods) {
+        return [NSString stringWithFormat:localize(@"crash.screen.file.missing_mods", nil),
+                (unsigned long)self.analysis.missingMods.count];
+    }
+    return localize(@"crash.screen.file.log", nil);
 }
 
 - (void)updateFileSegments {
-    // NEVER disable segments: a nil cached path often just means the analyzer
-    // ran before the crash report was flushed to disk. Tapping re-scans live
-    // (see pathForSegment:) and shows a friendly "no file" state instead of
-    // a dead button ("có file mà không cho xem").
-    for (NSInteger i = 0; i < 3; i++) [_fileSegments setEnabled:YES forSegmentAtIndex:i];
-    // Annotate titles with availability: "Crash •" when present.
-    NSString *logT = localize(@"crash.screen.file.log", nil);
-    NSString *crashT = localize(@"crash.screen.file.crash", nil);
-    NSString *hsT = localize(@"crash.screen.file.hserr", nil);
-    BOOL hasLog = self.analysis.latestLogPath.length && [[NSFileManager defaultManager] fileExistsAtPath:self.analysis.latestLogPath];
-    BOOL hasCrash = self.analysis.crashReportPath.length && [[NSFileManager defaultManager] fileExistsAtPath:self.analysis.crashReportPath];
-    BOOL hasHs = self.analysis.hsErrPath.length && [[NSFileManager defaultManager] fileExistsAtPath:self.analysis.hsErrPath];
-    [_fileSegments setTitle:hasLog ? [logT stringByAppendingString:@" •"] : logT forSegmentAtIndex:0];
-    [_fileSegments setTitle:hasCrash ? [crashT stringByAppendingString:@" •"] : crashT forSegmentAtIndex:1];
-    [_fileSegments setTitle:hasHs ? [hsT stringByAppendingString:@" •"] : hsT forSegmentAtIndex:2];
+    [self rebuildFileSegmentsPreferringKind:self.selectedSectionKind];
 }
 
-- (nullable NSString *)pathForSegment:(NSInteger)seg {
-    // Live rescan: if the cached path is nil or vanished, ask the analyzer
-    // again (cheap stat + dir listing, no file reads). This picks up crash
-    // reports written after the crash screen appeared.
+- (void)rebuildFileSegmentsPreferringKind:(CrashSectionKind)preferred {
     if (self.analysis) [CrashLogAnalyzer refreshPathsForResult:self.analysis];
+
+    NSMutableArray<NSNumber *> *kinds = [NSMutableArray array];
+    if ([self fileExistsForSectionKind:CrashSectionKindLog]) [kinds addObject:@(CrashSectionKindLog)];
+    if ([self fileExistsForSectionKind:CrashSectionKindCrashReport]) [kinds addObject:@(CrashSectionKindCrashReport)];
+    if ([self fileExistsForSectionKind:CrashSectionKindHsErr]) [kinds addObject:@(CrashSectionKindHsErr)];
+    if ([self fileExistsForSectionKind:CrashSectionKindMissingMods]) [kinds addObject:@(CrashSectionKindMissingMods)];
+
+    BOOL changed = ![kinds isEqualToArray:self.visibleSectionKinds];
+    self.visibleSectionKinds = kinds;
+
+    if (changed) {
+        [_fileSegments removeAllSegments];
+        for (NSInteger i = 0; i < (NSInteger)kinds.count; i++) {
+            CrashSectionKind kind = (CrashSectionKind)kinds[i].integerValue;
+            [_fileSegments insertSegmentWithTitle:[self titleForSectionKind:kind] atIndex:i animated:NO];
+        }
+    } else {
+        for (NSInteger i = 0; i < (NSInteger)kinds.count; i++) {
+            CrashSectionKind kind = (CrashSectionKind)kinds[i].integerValue;
+            [_fileSegments setTitle:[self titleForSectionKind:kind] forSegmentAtIndex:i];
+        }
+    }
+
+    NSInteger currentIndex = _fileSegments.selectedSegmentIndex;
+    NSInteger targetIndex = NSNotFound;
+    NSInteger preferredIndex = [kinds indexOfObject:@(preferred)];
+    if (preferredIndex != NSNotFound) {
+        targetIndex = preferredIndex;
+    } else if (currentIndex >= 0 && currentIndex < (NSInteger)kinds.count &&
+               self.selectedSectionKind < CrashSectionKindMissingMods + 1 &&
+               [kinds[currentIndex] integerValue] == self.selectedSectionKind) {
+        targetIndex = currentIndex;
+    } else if (kinds.count > 0) {
+        targetIndex = 0;
+    }
+
+    if (targetIndex != NSNotFound && targetIndex < (NSInteger)kinds.count) {
+        _fileSegments.selectedSegmentIndex = targetIndex;
+        self.selectedSectionKind = (CrashSectionKind)kinds[targetIndex].integerValue;
+    } else {
+        _fileSegments.selectedSegmentIndex = UISegmentedControlNoSegment;
+    }
+
+    // Never show a switch button for a file that does not exist. With only one
+    // available destination the segmented control is just noise.
+    _fileSegments.hidden = (kinds.count <= 1);
+    [self updateNavVisibility];
+}
+
+- (nullable NSString *)pathForSectionKind:(CrashSectionKind)kind {
+    if (!self.analysis) return nil;
     NSString *p = nil;
-    if (seg == 1) p = self.analysis.crashReportPath;
-    else if (seg == 2) p = self.analysis.hsErrPath;
-    else p = self.analysis.latestLogPath;
+    switch (kind) {
+        case CrashSectionKindCrashReport: p = self.analysis.crashReportPath; break;
+        case CrashSectionKindHsErr: p = self.analysis.hsErrPath; break;
+        case CrashSectionKindLog: p = self.analysis.latestLogPath; break;
+        default: return nil;
+    }
     if (p.length && [[NSFileManager defaultManager] fileExistsAtPath:p]) return p;
     // Fallback direct query (in case refresh kept a stale nil).
-    if (seg == 1) {
+    if (kind == CrashSectionKindCrashReport) {
         NSString *fresh = [CrashLogAnalyzer newestCrashReportPath];
         if (fresh.length) { self.analysis.crashReportPath = fresh; return fresh; }
-    } else if (seg == 2) {
+    } else if (kind == CrashSectionKindHsErr) {
         NSString *fresh = [CrashLogAnalyzer newestHsErrPath];
         if (fresh.length) { self.analysis.hsErrPath = fresh; return fresh; }
-    } else {
+    } else if (kind == CrashSectionKindLog) {
         NSString *fresh = [CrashLogAnalyzer latestLogPath];
         if (fresh.length && [[NSFileManager defaultManager] fileExistsAtPath:fresh]) {
             self.analysis.latestLogPath = fresh; return fresh;
         }
     }
-    return p;
+    return nil;
 }
 
-- (NSString *)displayNameForSegment:(NSInteger)seg {
-    if (seg == 1) return localize(@"crash.screen.file.crash", nil);
-    if (seg == 2) return localize(@"crash.screen.file.hserr", nil);
+- (NSString *)displayNameForSectionKind:(CrashSectionKind)kind {
+    if (kind == CrashSectionKindCrashReport) return localize(@"crash.screen.file.crash", nil);
+    if (kind == CrashSectionKindHsErr) return localize(@"crash.screen.file.hserr", nil);
+    if (kind == CrashSectionKindMissingMods) {
+        return [NSString stringWithFormat:localize(@"crash.screen.file.missing_mods", nil),
+                (unsigned long)self.analysis.missingMods.count];
+    }
     return localize(@"crash.screen.file.log", nil);
 }
 
@@ -714,11 +1064,9 @@ static const NSUInteger kMaxSearchHits = 2000;
 }
 
 - (void)openCurrentFileExcerpt {
-    NSInteger seg = self.fileSegments.selectedSegmentIndex;
-    NSString *path = [self pathForSegment:seg];
     [self updateFileSegments];
-    self.currentPath = path;
-    self.viewMode = LogViewModeExcerpt;
+    CrashSectionKind kind = self.selectedSectionKind;
+
     self.showingFullLog = NO;
     [self.toggleButton setTitle:localize(@"crash.screen.toggle_full", nil) forState:UIControlStateNormal];
     [self.indexer cancel];
@@ -733,9 +1081,28 @@ static const NSUInteger kMaxSearchHits = 2000;
     self.filteredExcerpt = nil;
     self.searchQuery = nil;
     self.logSearchBar.text = @"";
+
+    if (kind == CrashSectionKindMissingMods) {
+        self.currentPath = nil;
+        self.viewMode = LogViewModeMissingMods;
+        self.reader = nil;
+        [self prepareMissingModsIfNeeded];
+        self.logTable.tableHeaderView = [self missingModsTableHeader];
+        [self updateMissingModsHeaderState];
+        self.matchLabel.text = [NSString stringWithFormat:localize(@"crash.screen.missing_mods.count", nil),
+                                (unsigned long)self.missingModRows.count];
+        [self updateNavVisibility];
+        [self.logTable reloadData];
+        return;
+    }
+
+    NSString *path = [self pathForSectionKind:kind];
+    self.currentPath = path;
+    self.viewMode = LogViewModeExcerpt;
+    self.logTable.tableHeaderView = nil;
     [self updateNavVisibility];
     if (!path.length || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
-        NSString *name = [self displayNameForSegment:seg];
+        NSString *name = [self displayNameForSectionKind:kind];
         NSString *base = localize(@"ai.no_log_file", nil);
         self.excerptLines = @[[NSString stringWithFormat:@"%@ (%@)", base, name]];
         self.filteredExcerpt = nil;
@@ -772,12 +1139,22 @@ static const NSUInteger kMaxSearchHits = 2000;
 }
 
 - (void)actionSwitchFile {
+    NSInteger selectedIndex = self.fileSegments.selectedSegmentIndex;
+    if (selectedIndex >= 0 && selectedIndex < (NSInteger)self.visibleSectionKinds.count) {
+        self.selectedSectionKind = (CrashSectionKind)self.visibleSectionKinds[selectedIndex].integerValue;
+    }
+    [self.view endEditing:YES];
     self.searchQuery = nil;
     self.logSearchBar.text = @"";
-    // Refresh availability dots immediately so the user sees what exists.
+    // Refresh availability immediately so the user sees what exists.
     [self updateFileSegments];
-    if (self.showingFullLog) [self enterFullMode];
-    else [self openCurrentFileExcerpt];
+    if (self.selectedSectionKind == CrashSectionKindMissingMods) {
+        [self openCurrentFileExcerpt];
+    } else if (self.showingFullLog) {
+        [self enterFullMode];
+    } else {
+        [self openCurrentFileExcerpt];
+    }
 }
 
 #pragma mark - Full mode (sparse index + virtualized rows)
@@ -787,6 +1164,7 @@ static const NSUInteger kMaxSearchHits = 2000;
     // Rescan before toggling: the file may have appeared since analysis.
     [CrashLogAnalyzer refreshPathsForResult:self.analysis];
     [self updateFileSegments];
+    if (self.selectedSectionKind == CrashSectionKindMissingMods) return;
     if (self.showingFullLog) {
         [self openCurrentFileExcerpt];
     } else {
@@ -795,9 +1173,13 @@ static const NSUInteger kMaxSearchHits = 2000;
 }
 
 - (void)enterFullMode {
-    NSInteger seg = self.fileSegments.selectedSegmentIndex;
-    NSString *path = [self pathForSegment:seg];
     [self updateFileSegments];
+    CrashSectionKind kind = self.selectedSectionKind;
+    if (kind == CrashSectionKindMissingMods) {
+        [self openCurrentFileExcerpt];
+        return;
+    }
+    NSString *path = [self pathForSectionKind:kind];
     if (!path.length || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
         // Do NOT fall back to latestlog here — that showed the wrong file and
         // made users think Crash/hs_err "không cho xem". Stay on excerpt with
@@ -847,6 +1229,506 @@ static const NSUInteger kMaxSearchHits = 2000;
         // Start at the tail (where crashes are) with a real window loaded.
         if (info.lineCount > 0) [strong jumpToLine:info.lineCount - 1];
     }];
+}
+
+#pragma mark - Missing mods (auto-detected from log)
+
+- (NSString *)missingModsDirectory {
+    return InstalledModsManager.shared.modsDirForCurrentProfile;
+}
+
+- (NSString *)existingFilenameForMissingRow:(NSDictionary *)row {
+    NSString *ident = row[@"id"];
+    NSString *name = row[@"name"];
+    NSString *projectId = row[@"project_id"];
+    NSString *normIdent = MissingModNormalize(ident);
+    NSString *normName = MissingModNormalize(name);
+    NSString *normProject = MissingModNormalize(projectId);
+    NSString *modsDir = [self missingModsDirectory];
+    if (modsDir.length == 0) return nil;
+    NSString *offDir = [modsDir stringByAppendingPathComponent:@"off"];
+    NSFileManager *fm = [NSFileManager defaultManager];
+
+    for (NSDictionary *item in [InstalledModsManager.shared allInstalledForCategory:InstalledItemCategoryMod]) {
+        NSString *filename = item[@"filename"];
+        if (![filename isKindOfClass:[NSString class]] || filename.length == 0) continue;
+        NSString *pid = MissingModNormalize(item[@"project_id"]);
+        NSString *title = MissingModNormalize(item[@"title"]);
+        NSString *normFile = MissingModNormalize(filename);
+        BOOL match = (normIdent.length > 0 && [pid isEqualToString:normIdent]) ||
+                     (normProject.length > 0 && [pid isEqualToString:normProject]) ||
+                     (normName.length > 0 && [title isEqualToString:normName]) ||
+                     MissingModFilenameHasToken(normFile, normIdent) ||
+                     MissingModFilenameHasToken(normFile, normProject) ||
+                     MissingModFilenameHasToken(normFile, normName);
+        if (!match) continue;
+        if ([fm fileExistsAtPath:[modsDir stringByAppendingPathComponent:filename]] ||
+            [fm fileExistsAtPath:[offDir stringByAppendingPathComponent:filename]]) {
+            return filename;
+        }
+    }
+
+    for (NSString *dir in @[modsDir, offDir]) {
+        for (NSString *filename in [fm contentsOfDirectoryAtPath:dir error:nil] ?: @[]) {
+            if (![filename.lowercaseString hasSuffix:@".jar"]) continue;
+            NSString *normFile = MissingModNormalize(filename);
+            if (MissingModFilenameHasToken(normFile, normIdent) ||
+                MissingModFilenameHasToken(normFile, normProject) ||
+                MissingModFilenameHasToken(normFile, normName)) {
+                return filename;
+            }
+        }
+    }
+    return nil;
+}
+
+- (void)prepareMissingModsIfNeeded {
+    if (self.missingModsPrepared) return;
+    self.missingModsPrepared = YES;
+    NSMutableArray<NSMutableDictionary *> *rows = [NSMutableArray array];
+    for (NSDictionary *info in self.analysis.missingMods ?: @[]) {
+        NSMutableDictionary *row = [info mutableCopy];
+        row[@"status"] = @"missing";
+        row[@"progress"] = @0;
+        row[@"busy"] = @NO;
+        NSString *existing = [self existingFilenameForMissingRow:row];
+        if (existing.length > 0) {
+            row[@"filename"] = existing;
+            BOOL enabled = [InstalledModsManager.shared isEnabledForFilename:existing
+                                                                   category:InstalledItemCategoryMod];
+            row[@"status"] = enabled ? @"installed" : @"disabled";
+        }
+        [rows addObject:row];
+    }
+    self.missingModRows = rows;
+    [self updateMissingModsHeaderState];
+    for (NSMutableDictionary *row in rows) {
+        if ([row[@"status"] isEqualToString:@"missing"]) {
+            [self resolveMissingModRow:row completion:nil];
+        }
+    }
+}
+
+- (void)updateMissingModRowInUI:(NSMutableDictionary *)row {
+    NSUInteger index = [self.missingModRows indexOfObjectIdenticalTo:row];
+    if (index == NSNotFound) return;
+    if (self.viewMode == LogViewModeMissingMods) {
+        NSIndexPath *ip = [NSIndexPath indexPathForRow:(NSInteger)index inSection:0];
+        MissingModCell *cell = (MissingModCell *)[self.logTable cellForRowAtIndexPath:ip];
+        if (cell) [cell configureWithRow:row];
+    }
+    [self updateMissingModsHeaderState];
+}
+
+- (void)resolveMissingModRow:(NSMutableDictionary *)row completion:(void (^)(BOOL))completion {
+    if (!row) {
+        if (completion) completion(NO);
+        return;
+    }
+    if (row[@"resolvedVersion"] && row[@"resolvedMod"]) {
+        if (completion) completion(YES);
+        return;
+    }
+    NSMutableArray *waiters = row[@"resolveWaiters"];
+    if (waiters) {
+        if (completion) [waiters addObject:[completion copy]];
+        return;
+    }
+    waiters = [NSMutableArray array];
+    row[@"resolveWaiters"] = waiters;
+    if (completion) [waiters addObject:[completion copy]];
+
+    BOOL wasResolving = [row[@"status"] isEqualToString:@"missing"] ||
+                        [row[@"status"] isEqualToString:@"failed"] ||
+                        [row[@"status"] isEqualToString:@"resolving"];
+    if (wasResolving) row[@"status"] = @"resolving";
+    [self updateMissingModRowInUI:row];
+
+    __weak typeof(self) weakSelf = self;
+    void (^finish)(BOOL, NSDictionary *) = ^(BOOL ok, NSDictionary *project) {
+        NSArray *callbacks = [row[@"resolveWaiters"] copy];
+        [row removeObjectForKey:@"resolveWaiters"];
+        typeof(self) strong = weakSelf;
+        if (!strong) return;
+        if (ok) {
+            NSString *title = project[@"title"];
+            if ([title isKindOfClass:[NSString class]] && title.length > 0) row[@"title"] = title;
+            NSString *icon = project[@"icon_url"];
+            if ([icon isKindOfClass:[NSString class]]) row[@"icon_url"] = icon;
+        }
+        NSString *existing = [strong existingFilenameForMissingRow:row];
+        if (existing.length > 0) {
+            row[@"filename"] = existing;
+            BOOL enabled = [InstalledModsManager.shared isEnabledForFilename:existing
+                                                                   category:InstalledItemCategoryMod];
+            row[@"status"] = enabled ? @"installed" : @"disabled";
+        } else if (wasResolving) {
+            row[@"status"] = ok ? @"missing" : @"failed";
+            if (!ok) row[@"error"] = localize(@"crash.screen.missing_mods.failed", nil);
+        }
+        [strong updateMissingModRowInUI:row];
+        for (void (^cb)(BOOL) in callbacks) cb(ok);
+    };
+
+    void (^loadVersionsForProject)(NSDictionary *) = ^(NSDictionary *project) {
+        typeof(self) strong = weakSelf;
+        if (!strong) return;
+        NSString *pid = project[@"project_id"];
+        if (![pid isKindOfClass:[NSString class]] || pid.length == 0) pid = row[@"id"];
+        NSDictionary *mod = @{@"project_id": pid ?: @"", @"_source": @"modrinth"};
+        [ModSourceService loadVersionsForMod:mod completion:^(NSArray<NSDictionary *> *versions, NSError *error) {
+            typeof(self) s = weakSelf;
+            if (!s) return;
+            if (error || versions.count == 0) { finish(NO, project); return; }
+            NSDictionary *best = [s bestVersionForMissingRow:row versions:versions];
+            if (!best) { finish(NO, project); return; }
+            row[@"project_id"] = pid ?: @"";
+            row[@"resolvedMod"] = mod;
+            row[@"resolvedVersion"] = best;
+            finish(YES, project);
+        }];
+    };
+
+    NSString *identifier = row[@"id"];
+    if (![identifier isKindOfClass:[NSString class]] || identifier.length == 0) identifier = row[@"name"];
+    NSString *displayName = row[@"name"];
+    if (![displayName isKindOfClass:[NSString class]] || displayName.length == 0) displayName = identifier;
+    if (![identifier isKindOfClass:[NSString class]] || identifier.length == 0) {
+        finish(NO, nil);
+        return;
+    }
+    if (![displayName isKindOfClass:[NSString class]] || displayName.length == 0) displayName = identifier;
+
+    [ModrinthService.shared loadProjectDetails:identifier completion:^(NSDictionary *raw, NSError *error) {
+        if ([raw isKindOfClass:[NSDictionary class]] &&
+            [raw[@"id"] isKindOfClass:[NSString class]] && [raw[@"id"] length] > 0) {
+            NSDictionary *project = @{
+                @"project_id": raw[@"id"],
+                @"title": raw[@"title"] ?: displayName ?: identifier,
+                @"icon_url": ([raw[@"icon_url"] isKindOfClass:[NSString class]] ? raw[@"icon_url"] : @""),
+            };
+            loadVersionsForProject(project);
+            return;
+        }
+        [ModrinthService.shared searchProjectsWithType:@"mod"
+                                                 query:displayName ?: identifier
+                                                offset:0
+                                                 limit:8
+                                        categoryFilter:nil
+                                          loaderFilter:nil
+                                     gameVersionFilter:nil
+                                           completion:^(NSArray<NSDictionary *> *hits, NSError *searchError) {
+            NSDictionary *hit = nil;
+            NSString *normIdent = MissingModNormalize(identifier);
+            NSString *normName = MissingModNormalize(displayName);
+            for (NSDictionary *candidate in hits) {
+                NSString *pid = MissingModNormalize(candidate[@"project_id"]);
+                NSString *title = MissingModNormalize(candidate[@"title"]);
+                BOOL match = (normIdent.length > 0 && [pid isEqualToString:normIdent]) ||
+                             (normName.length > 0 && [title isEqualToString:normName]) ||
+                             (normIdent.length >= 4 && pid.length >= 4 &&
+                              ([pid containsString:normIdent] || [normIdent containsString:pid])) ||
+                             (normName.length >= 4 && title.length >= 4 &&
+                              ([title containsString:normName] || [normName containsString:title]));
+                if (match) { hit = candidate; break; }
+            }
+            if (!hit) { finish(NO, nil); return; }
+            NSDictionary *project = @{
+                @"project_id": hit[@"project_id"] ?: @"",
+                @"title": hit[@"title"] ?: displayName ?: identifier,
+                @"icon_url": ([hit[@"icon_url"] isKindOfClass:[NSString class]] ? hit[@"icon_url"] : @""),
+            };
+            loadVersionsForProject(project);
+        }];
+    }];
+}
+
+- (NSDictionary *)bestVersionForMissingRow:(NSDictionary *)row versions:(NSArray<NSDictionary *> *)versions {
+    (void)row;
+    VersionProfile *profile = VersionDirectoryManager.shared.currentProfile;
+    NSString *mc = profile.mcVersion ?: VersionDirectoryManager.shared.currentVersion ?: @"";
+    NSString *loader = profile.modLoader.lowercaseString ?: @"";
+    BOOL vanilla = loader.length == 0 || [loader isEqualToString:@"vanilla"];
+    NSDictionary *mcMatch = nil;
+    NSDictionary *loaderMatch = nil;
+    for (NSDictionary *ver in versions) {
+        NSArray *gameVersions = ver[@"game_versions"];
+        NSArray *loaders = ver[@"loaders"];
+        BOOL vm = mc.length == 0 || [gameVersions containsObject:mc];
+        BOOL lm = vanilla || [loaders containsObject:loader] ||
+                  ([loader isEqualToString:@"quilt"] && [loaders containsObject:@"fabric"]);
+        if (vm && lm) return ver;
+        if (vm && !mcMatch) mcMatch = ver;
+        if (lm && !loaderMatch) loaderMatch = ver;
+    }
+    // Never install a build for the wrong game version or loader: that only
+    // turns a missing dependency into a different crash.
+    if (mc.length > 0 && !vanilla) return nil;
+    if (mc.length > 0) return mcMatch;
+    if (!vanilla) return loaderMatch;
+    return versions.firstObject;
+}
+
+- (void)installMissingModRow:(NSMutableDictionary *)row completion:(void (^)(BOOL))completion {
+    if (!row) {
+        if (completion) completion(NO);
+        return;
+    }
+    if ([row[@"status"] isEqualToString:@"installed"]) {
+        if (completion) completion(YES);
+        return;
+    }
+    if ([row[@"busy"] boolValue]) {
+        if (completion) completion(NO);
+        return;
+    }
+    row[@"busy"] = @YES;
+
+    __weak typeof(self) weakSelf = self;
+    if ([row[@"status"] isEqualToString:@"disabled"]) {
+        NSString *filename = row[@"filename"];
+        BOOL ok = filename.length > 0 &&
+            [InstalledModsManager.shared setEnabled:YES forFilename:filename category:InstalledItemCategoryMod];
+        row[@"busy"] = @NO;
+        if (ok) {
+            row[@"status"] = @"installed";
+            [HapticManager.shared play:HapticTypeSuccess];
+        } else {
+            row[@"status"] = @"failed";
+            row[@"error"] = localize(@"crash.screen.missing_mods.enable_failed", nil);
+        }
+        [self updateMissingModRowInUI:row];
+        if (completion) completion(ok);
+        return;
+    }
+
+    void (^proceed)(void) = ^{
+        typeof(self) strong = weakSelf;
+        if (!strong) return;
+        NSDictionary *version = row[@"resolvedVersion"];
+        NSDictionary *mod = row[@"resolvedMod"];
+        if (![version isKindOfClass:[NSDictionary class]] || ![mod isKindOfClass:[NSDictionary class]]) {
+            row[@"busy"] = @NO;
+            row[@"status"] = @"failed";
+            row[@"error"] = localize(@"crash.screen.missing_mods.failed", nil);
+            [strong updateMissingModRowInUI:row];
+            if (completion) completion(NO);
+            return;
+        }
+        if ([strong missingModsDirectory].length == 0) {
+            row[@"busy"] = @NO;
+            row[@"status"] = @"failed";
+            row[@"error"] = localize(@"crash.screen.missing_mods.failed", nil);
+            [strong updateMissingModRowInUI:row];
+            if (completion) completion(NO);
+            return;
+        }
+        row[@"status"] = @"downloading";
+        row[@"progress"] = @0;
+        [strong updateMissingModRowInUI:row];
+        [ModSourceService downloadVersion:version ofMod:mod progress:^(float p) {
+            row[@"progress"] = @(p);
+            [strong updateMissingModRowInUI:row];
+        } completion:^(NSString *path, NSError *error) {
+            void (^handle)(void) = ^{
+            typeof(self) s = weakSelf;
+            if (!s) return;
+            if (!path) {
+                row[@"busy"] = @NO;
+                row[@"status"] = @"failed";
+                row[@"error"] = error.localizedDescription ?: localize(@"crash.screen.missing_mods.failed", nil);
+                [s updateMissingModRowInUI:row];
+                if (completion) completion(NO);
+                return;
+            }
+            NSString *filename = version[@"filename"];
+            if (![filename isKindOfClass:[NSString class]] || filename.length == 0) filename = @"mod.jar";
+            filename = filename.lastPathComponent;
+            if (filename.length == 0 || [filename isEqualToString:@"."] || [filename isEqualToString:@".."]) {
+                filename = @"mod.jar";
+            }
+            if (![filename.lowercaseString hasSuffix:@".jar"]) {
+                filename = [filename stringByAppendingPathExtension:@"jar"];
+            }
+            NSString *modsDir = [s missingModsDirectory];
+            if (modsDir.length == 0) {
+                row[@"busy"] = @NO;
+                row[@"status"] = @"failed";
+                row[@"error"] = localize(@"crash.screen.missing_mods.failed", nil);
+                [s updateMissingModRowInUI:row];
+                if (completion) completion(NO);
+                return;
+            }
+            NSString *targetPath = [modsDir stringByAppendingPathComponent:filename];
+            NSString *offPath = [[modsDir stringByAppendingPathComponent:@"off"]
+                                 stringByAppendingPathComponent:filename];
+            NSError *moveError = nil;
+            [[NSFileManager defaultManager] createDirectoryAtPath:modsDir
+                                      withIntermediateDirectories:YES attributes:nil error:nil];
+            [[NSFileManager defaultManager] removeItemAtPath:targetPath error:nil];
+            [[NSFileManager defaultManager] moveItemAtPath:path toPath:targetPath error:&moveError];
+            if (moveError) {
+                row[@"busy"] = @NO;
+                row[@"status"] = @"failed";
+                row[@"error"] = moveError.localizedDescription ?: localize(@"crash.screen.missing_mods.failed", nil);
+                [s updateMissingModRowInUI:row];
+                if (completion) completion(NO);
+                return;
+            }
+            [[NSFileManager defaultManager] removeItemAtPath:offPath error:nil];
+            VersionProfile *profile = VersionDirectoryManager.shared.currentProfile;
+            NSString *mcVersion = profile.mcVersion ?: VersionDirectoryManager.shared.currentVersion ?: @"";
+            NSString *loader = profile.modLoader.lowercaseString ?: @"";
+            [[InstalledModsManager shared] recordProjectId:(row[@"project_id"] ?: row[@"id"] ?: @"")
+                                                     title:(row[@"title"] ?: row[@"name"] ?: row[@"id"] ?: filename)
+                                             versionNumber:(version[@"version_number"] ?: @"")
+                                                  filename:targetPath.lastPathComponent
+                                                   iconURL:(row[@"icon_url"] ?: @"")
+                                                    source:@"modrinth"
+                                                  category:InstalledItemCategoryMod
+                                                 mcVersion:mcVersion
+                                                    loader:loader
+                                               projectType:@"mod"
+                                                   profile:nil];
+            row[@"filename"] = targetPath.lastPathComponent;
+            row[@"status"] = @"installed";
+            row[@"busy"] = @NO;
+            [HapticManager.shared play:HapticTypeSuccess];
+            [s updateMissingModRowInUI:row];
+            if (completion) completion(YES);
+            };
+            if (NSThread.isMainThread) handle();
+            else dispatch_async(dispatch_get_main_queue(), handle);
+        }];
+    };
+
+    if (row[@"resolvedVersion"]) {
+        proceed();
+    } else {
+        [self resolveMissingModRow:row completion:^(BOOL ok) {
+            if (ok) {
+                proceed();
+            } else {
+                row[@"busy"] = @NO;
+                if (![row[@"status"] isEqualToString:@"disabled"] &&
+                    ![row[@"status"] isEqualToString:@"installed"]) {
+                    row[@"status"] = @"failed";
+                }
+                [weakSelf updateMissingModRowInUI:row];
+                if (completion) completion(NO);
+            }
+        }];
+    }
+}
+
+- (void)actionInstallAllMissingMods {
+    if (self.installingAllMissingMods) return;
+    NSMutableArray<NSMutableDictionary *> *pending = [NSMutableArray array];
+    for (NSMutableDictionary *row in self.missingModRows) {
+        if (![row[@"status"] isEqualToString:@"installed"] && ![row[@"busy"] boolValue]) {
+            [pending addObject:row];
+        }
+    }
+    if (pending.count == 0) return;
+    self.installingAllMissingMods = YES;
+    self.missingModsInstallDone = 0;
+    self.missingModsInstallTotal = pending.count;
+    [self updateMissingModsHeaderState];
+    [self installMissingModRows:pending index:0];
+}
+
+- (void)installMissingModRows:(NSArray<NSMutableDictionary *> *)rows index:(NSUInteger)index {
+    if (index >= rows.count) {
+        self.installingAllMissingMods = NO;
+        self.missingModsInstallDone = 0;
+        self.missingModsInstallTotal = 0;
+        [self updateMissingModsHeaderState];
+        if (self.viewMode == LogViewModeMissingMods) [self.logTable reloadData];
+        return;
+    }
+    NSMutableDictionary *row = rows[index];
+    [self installMissingModRow:row completion:^(BOOL ok) {
+        (void)ok;
+        self.missingModsInstallDone = index + 1;
+        [self updateMissingModsHeaderState];
+        [self installMissingModRows:rows index:index + 1];
+    }];
+}
+
+- (UIView *)missingModsTableHeader {
+    if (_missingModsHeader) return _missingModsHeader;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 58)];
+    header.backgroundColor = UIColor.clearColor;
+
+    _missingModsHeaderLabel = [[UILabel alloc] init];
+    _missingModsHeaderLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    _missingModsHeaderLabel.textColor = ThemeManager.shared.primaryTextColor;
+    _missingModsHeaderLabel.numberOfLines = 1;
+    _missingModsHeaderLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [header addSubview:_missingModsHeaderLabel];
+
+    _installAllMissingButton = [[CustomButton alloc] initWithStyle:CustomButtonStylePrimary
+                                                            title:localize(@"crash.screen.missing_mods.install_all", nil)];
+    [_installAllMissingButton addTarget:self
+                                 action:@selector(actionInstallAllMissingMods)
+                       forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:_installAllMissingButton];
+
+    _missingModsHeader = header;
+    [self layoutMissingModsTableHeader];
+    return header;
+}
+
+- (void)layoutMissingModsTableHeader {
+    if (!_missingModsHeader || self.logTable.tableHeaderView != _missingModsHeader) return;
+    CGFloat width = self.logTable.bounds.size.width;
+    if (width <= 1) return;
+    CGRect frame = _missingModsHeader.frame;
+    BOOL widthChanged = (frame.size.width != width);
+    frame.size.width = width;
+    frame.size.height = 58;
+    _missingModsHeader.frame = frame;
+    CGFloat buttonWidth = 104;
+    _missingModsHeaderLabel.frame = CGRectMake(14, 8, MAX(0, width - 14 * 2 - buttonWidth - 12), 20);
+    _installAllMissingButton.frame = CGRectMake(width - 14 - buttonWidth, 13, buttonWidth, 32);
+    if (widthChanged) self.logTable.tableHeaderView = _missingModsHeader;
+}
+
+- (void)updateMissingModsHeaderState {
+    if (!_missingModsHeader) [self missingModsTableHeader];
+    NSUInteger total = self.missingModRows.count;
+    NSUInteger installed = 0;
+    for (NSDictionary *row in self.missingModRows) {
+        if ([row[@"status"] isEqualToString:@"installed"]) installed++;
+    }
+    if (self.installingAllMissingMods) {
+        _missingModsHeaderLabel.text = [NSString stringWithFormat:
+            localize(@"crash.screen.missing_mods.installing", nil),
+            (unsigned long)self.missingModsInstallDone,
+            (unsigned long)self.missingModsInstallTotal];
+        [_installAllMissingButton setTitle:localize(@"crash.screen.missing_mods.installing_short", nil)
+                                  forState:UIControlStateNormal];
+        _installAllMissingButton.enabled = NO;
+    } else {
+        if (total > 0 && installed >= total) {
+            _missingModsHeaderLabel.text = localize(@"crash.screen.missing_mods.all_installed", nil);
+        } else if (installed > 0) {
+            _missingModsHeaderLabel.text = [NSString stringWithFormat:
+                localize(@"crash.screen.missing_mods.progress", nil),
+                (unsigned long)installed, (unsigned long)total];
+        } else {
+            _missingModsHeaderLabel.text = [NSString stringWithFormat:
+                localize(@"crash.screen.missing_mods.title", nil), (unsigned long)total];
+        }
+        [_installAllMissingButton setTitle:localize(@"crash.screen.missing_mods.install_all", nil)
+                                  forState:UIControlStateNormal];
+        _installAllMissingButton.enabled = installed < total;
+    }
+    _installAllMissingButton.alpha = _installAllMissingButton.enabled ? 1.0 : 0.5;
+    if (self.viewMode == LogViewModeMissingMods && self.logTable.tableHeaderView != _missingModsHeader) {
+        self.logTable.tableHeaderView = _missingModsHeader;
+    }
+    [self layoutMissingModsTableHeader];
 }
 
 #pragma mark - Windowed cache (only viewport lives in RAM)
@@ -959,9 +1841,16 @@ static const NSUInteger kMaxSearchHits = 2000;
             return (self.filteredExcerpt ?: self.excerptLines).count;
         case LogViewModeResults:
             return self.hitLines.count;
+        case LogViewModeMissingMods:
+            return self.missingModRows.count;
         default:
             return self.indexing ? 0 : (NSInteger)self.totalLines;
     }
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (self.viewMode == LogViewModeMissingMods) return 70.0;
+    return 40.0;
 }
 
 - (nullable NSString *)lineTextAtIndexPath:(NSIndexPath *)indexPath {
@@ -975,11 +1864,26 @@ static const NSUInteger kMaxSearchHits = 2000;
             return indexPath.row < (NSInteger)self.hitTexts.count ? self.hitTexts[indexPath.row] : nil;
         case LogViewModeFull:
             return self.lineCache[@((NSUInteger)indexPath.row)];
+        case LogViewModeMissingMods:
+            return nil;
     }
     return nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (self.viewMode == LogViewModeMissingMods) {
+        MissingModCell *cell = (MissingModCell *)[tableView dequeueReusableCellWithIdentifier:@"MissingModCell" forIndexPath:indexPath];
+        if (indexPath.row < (NSInteger)self.missingModRows.count) {
+            NSMutableDictionary *row = self.missingModRows[indexPath.row];
+            [cell applyTheme:ThemeManager.shared];
+            [cell configureWithRow:row];
+            __weak typeof(self) weakSelf = self;
+            cell.onAction = ^{
+                [weakSelf installMissingModRow:row completion:nil];
+            };
+        }
+        return cell;
+    }
     CrashLogCell *cell = (CrashLogCell *)[tableView dequeueReusableCellWithIdentifier:@"LogCell" forIndexPath:indexPath];
     [cell applyTheme:ThemeManager.shared];
 
@@ -1034,6 +1938,11 @@ static const NSUInteger kMaxSearchHits = 2000;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:NO];
+    if (self.viewMode == LogViewModeMissingMods && indexPath.row < (NSInteger)self.missingModRows.count) {
+        [self installMissingModRow:self.missingModRows[indexPath.row] completion:nil];
+        return;
+    }
     if (self.viewMode == LogViewModeResults && indexPath.row < (NSInteger)self.hitLines.count) {
         NSUInteger line = [self.hitLines[indexPath.row] unsignedIntegerValue];
         self.viewMode = LogViewModeFull;
@@ -1081,6 +1990,7 @@ static const NSUInteger kMaxSearchHits = 2000;
 }
 
 - (void)runSearch:(NSString *)query {
+    if (self.viewMode == LogViewModeMissingMods) return;
     NSString *q = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     self.searchQuery = q;
     self.searchSeq++;
