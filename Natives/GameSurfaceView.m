@@ -31,6 +31,22 @@ extern int windowWidth, windowHeight;
 // size at eglCreateWindowSurface time, otherwise EGL returns
 // EGL_BAD_NATIVE_WINDOW (0x300B) and Minecraft aborts with
 // "No supported graphics backend was found".
+// Uncapped present: WITCH_UNCAPPED_PRESENT is exported by JavaLauncher from
+// video.uncapped before the game surface exists. When on, every CAMetalLayer
+// consumer gets allowsNextDrawableTimeout=NO: nextDrawable returns nil instead
+// of blocking the render thread until the panel releases a drawable. Each
+// backend handles nil by dropping that frame (TGLMT/TGLES already do; ANGLE
+// Metal renders into a private texture and drops at swap), so the game loop is
+// no longer pinned to the display refresh. Zink does not use a CAMetalLayer.
+static BOOL amethystUncappedPresent(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        const char *value = getenv("WITCH_UNCAPPED_PRESENT");
+        cached = (value != NULL && strcmp(value, "1") == 0) ? 1 : 0;
+    }
+    return cached == 1;
+}
+
 // framebufferOnly=NO is needed because MobileGL/ANGLE does readbacks
 // (glReadPixels diagnostics) and compositing on the same drawable.
 - (void)configureMetalLayerIfNeeded {
@@ -47,6 +63,9 @@ extern int windowWidth, windowHeight;
     if (ml.pixelFormat != wantFormat) {
         ml.pixelFormat = wantFormat;
     }
+    // Uncapped: never wait for a free drawable. Limited/normal: let Metal pace
+    // the render thread to the display (the historic behaviour).
+    ml.allowsNextDrawableTimeout = amethystUncappedPresent() ? NO : YES;
     // Allow shader-read / readback on the drawable (MobileGL diagnostics,
     // ANGLE copy paths). Keeps Metal validation from rejecting the surface.
     ml.framebufferOnly = NO;
