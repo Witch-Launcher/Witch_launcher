@@ -176,6 +176,7 @@ static void tglmt_swap_buffers(void) {
     if (!g_tglmtWin || !p_SwapBuffers) return;
     CALayer *layer = g_tglmtLayer ?: SurfaceViewController.surface.layer;
     if (![layer isKindOfClass:CAMetalLayer.class]) return;
+    pojavNoteRenderFrame();
     if (!p_SwapBuffers(g_tglmtWin, (__bridge void *)layer)) {
         NSLog(@"[TGLMT] present FAILED (format/size mismatch?)");
     }

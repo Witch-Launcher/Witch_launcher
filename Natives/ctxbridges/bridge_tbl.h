@@ -29,6 +29,9 @@ static inline basic_render_window_t* br_get_current() {
     return currentBundle;
 }
 
-// Bumps the final-present counter used by pojavSwapCount() for renderers whose
-// final presentation is a CALayer (Zink/Mesa), not a CAMetalLayer drawable.
-void pojavNoteFinalPresent(void);
+// Counts one finished render frame. Each backend calls this from its own swap
+// path (br_swap_buffers) or, for the native Vulkan renderer, from the
+// vkQueuePresentKHR hook MoltenVK exposes. The FPS widget, perf recorder and
+// JVM watchdog all read the single counter through pojavSwapCount(); nothing
+// here touches Core Animation, so measuring never changes pacing/presentation.
+void pojavNoteRenderFrame(void);

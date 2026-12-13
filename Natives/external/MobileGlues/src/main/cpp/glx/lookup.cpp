@@ -11,6 +11,7 @@
 #include "../gl/envvars.h"
 #include "../gl/log.h"
 #include "../gl/mg.h"
+#include "../gles/loader.h"
 #include "../includes.h"
 #include <EGL/egl.h>
 #include <cstdio>
@@ -51,7 +52,21 @@ void* glXGetProcAddress(const char* name) {
     LOG()
     std::string real_func_name = handle_multidraw_func_name(std::string(name));
 #ifdef __APPLE__
-    return dlsym((void*)(~(uintptr_t)0), real_func_name.c_str());
+    // The layer can be dlopen()ed by a wrapper (SimpleFPEWrapper) long after
+    // its host GLES backend was loaded. dlsym(RTLD_NEXT) then starts at this
+    // image and finds neither the host nor this layer, so every GL lookup
+    // returned nullptr. Prefer this layer's own exports (its wrappers are the
+    // front end the application talks to when the layer *is* the GL library,
+    // and they dispatch to the same host), then the exact host handle
+    // load_libs() captured (MOBILEGL_IOS_HOST_GLES), then the flat scope.
+    void* proc = dlsym(RTLD_SELF, real_func_name.c_str());
+    if (!proc && gles != nullptr && gles != RTLD_DEFAULT) proc = dlsym(gles, real_func_name.c_str());
+    if (!proc) proc = dlsym(RTLD_DEFAULT, real_func_name.c_str());
+    if (!proc) {
+        LOG_W("Failed to get OpenGL function: %s", real_func_name.c_str())
+        return nullptr;
+    }
+    return proc;
 #else
 
     void* proc = nullptr;

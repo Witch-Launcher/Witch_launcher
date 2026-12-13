@@ -4,6 +4,7 @@
 #import "LauncherPreferences.h"
 #import "PLProfiles.h"
 #import "MinecraftResourceUtils.h"
+#import "SimpleFPEConfig.h"
 #import "utils.h"
 #import "ErrorPresenter.h"
 #import "HapticManager.h"
@@ -71,6 +72,7 @@
         ]},
         @{@"title": @"Video", @"items": @[
             @{@"type": @"picker", @"label": localize(@"preference.title.renderer", nil), @"key": @"renderer", @"options": [self buildRendererOptions]},
+            @{@"type": @"switch", @"label": @"SimpleFPEWrapper", @"key": @"simplefpe", @"globalKey": @"simplefpe.enabled", @"detail": @"Fixed-function GL over EGL (iOS 16.3+)"},
             @{@"type": @"picker", @"label": localize(@"preference.title.lwjgl_version", nil), @"key": @"lwjglVersion", @"options": _lwjglList},
         ]},
         @{@"title": @"Controls", @"items": @[
@@ -123,6 +125,14 @@
     } else if (value) {
         _profile[key] = value;
     }
+}
+
+- (NSString *)effectiveRenderer {
+    NSString *renderer = _profile[@"renderer"];
+    if (![renderer isKindOfClass:[NSString class]] || renderer.length == 0) {
+        renderer = getPrefObject(@"renderer");
+    }
+    return renderer.length > 0 ? renderer : @"auto";
 }
 
 - (NSString *)rendererDisplayForKey:(NSString *)key {
@@ -254,6 +264,8 @@
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    NSDictionary *item = _sections[indexPath.section][@"items"][indexPath.row];
+    if ([item[@"type"] isEqualToString:@"switch"]) return 64;
     return 48;
 }
 
@@ -304,6 +316,18 @@
             cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
             cell.detailTextLabel.textColor = ThemeManager.shared.accentColor;
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        } else if ([type isEqualToString:@"switch"]) {
+            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
+            cell.textLabel.font = [UIFont systemFontOfSize:15];
+            cell.detailTextLabel.font = [UIFont systemFontOfSize:12];
+            cell.detailTextLabel.numberOfLines = 2;
+            cell.backgroundColor = ThemeManager.shared.cardBackgroundColor;
+            cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
+            cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            UISwitch *sw = [[UISwitch alloc] init];
+            [sw addTarget:self action:@selector(simpleFPEToggled:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = sw;
         }
     }
 
@@ -328,6 +352,32 @@
     } else if ([type isEqualToString:@"version"]) {
         NSString *v = self.pendingVersion ?: @"(not set)";
         cell.detailTextLabel.text = v;
+    } else if ([type isEqualToString:@"switch"]) {
+        cell.textLabel.text = item[@"label"];
+        cell.detailTextLabel.text = item[@"detail"];
+        UISwitch *sw = (UISwitch *)cell.accessoryView;
+        sw.enabled = YES;
+        id v = _profile[item[@"key"]];
+        BOOL on;
+        if ([v isKindOfClass:[NSNumber class]]) {
+            on = [v boolValue];
+        } else if ([v isKindOfClass:[NSString class]] && [v length] > 0) {
+            on = [v boolValue];
+        } else {
+            NSString *globalKey = item[@"globalKey"];
+            on = globalKey ? [getPrefObject(globalKey) boolValue] : NO;
+        }
+        if ([item[@"key"] isEqualToString:@"simplefpe"]) {
+            if (![SimpleFPEConfig isSupportedOnThisDevice]) {
+                on = NO;
+                sw.enabled = NO;
+                cell.detailTextLabel.text = @"Requires iOS 16.3 or newer";
+            } else if (![SimpleFPEConfig isRendererSupported:[self effectiveRenderer]]) {
+                on = NO;
+                cell.detailTextLabel.text = @"Select MobileGL, MobileGlues, ANGLE, LTW, or Mesa EGL";
+            }
+        }
+        sw.on = on;
     }
 
     return cell;
@@ -363,6 +413,37 @@
     if (!ip) return;
     NSDictionary *item = _sections[ip.section][@"items"][ip.row];
     [self setProfileValue:sender.text ?: @"" forKey:item[@"key"]];
+}
+
+- (void)simpleFPEToggled:(UISwitch *)sender {
+    [HapticManager.shared play:HapticTypeLight];
+    UIView *v = sender.superview;
+    while (v && ![v isKindOfClass:[UITableViewCell class]]) v = v.superview;
+    NSIndexPath *ip = [_tableView indexPathForCell:(UITableViewCell *)v];
+    if (!ip) return;
+    NSDictionary *item = _sections[ip.section][@"items"][ip.row];
+
+    if (sender.on && ![SimpleFPEConfig isSupportedOnThisDevice]) {
+        sender.on = NO;
+        [ErrorPresenter showInfo:@"SimpleFPEWrapper" message:@"Requires iOS 16.3 or newer."];
+        return;
+    }
+    NSString *renderer = [self effectiveRenderer];
+    if (sender.on && ![SimpleFPEConfig isRendererSupported:renderer]) {
+        sender.on = NO;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"SimpleFPEWrapper" message:@"SimpleFPEWrapper works with MobileGL, MobileGlues, ANGLE/TinyANGLE, LTW, and Mesa EGL. Switch this profile to MobileGL, or pick another supported renderer in Video settings." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        __weak typeof(self) weakSelf = self;
+        [alert addAction:[UIAlertAction actionWithTitle:@"Switch to MobileGL" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [weakSelf setProfileValue:@ RENDERER_NAME_MOBILEGL forKey:@"renderer"];
+            [weakSelf setProfileValue:@"1" forKey:@"simplefpe"];
+            [weakSelf.tableView reloadData];
+            [HapticManager.shared play:HapticTypeMedium];
+        }]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    [self setProfileValue:(sender.on ? @"1" : @"0") forKey:item[@"key"]];
 }
 
 - (void)showPickerForItem:(NSDictionary *)item {

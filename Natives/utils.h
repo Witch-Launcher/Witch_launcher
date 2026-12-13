@@ -47,7 +47,9 @@
 // MobileGL: desktop OpenGL 4.2+ implementation via Vulkan/MoltenVK backend
 #define RENDERER_NAME_MOBILEGL "libMobileGL.dylib"
 // SimpleFPEWrapper: translates Minecraft's fixed-function OpenGL (GL 1.x)
-// into GLES 3.x. Loaded as opengl.libname; SFPEW_EGL points at MobileGL.
+// into GLES 3.x / desktop GL 3.2+. Loaded as opengl.libname; SFPEW_EGL points
+// at the active renderer's EGL front-end (MobileGL, MobileGlues, ANGLE,
+// LTW, Mesa EGL).
 #define RENDERER_NAME_SIMPLEFPE "libSimpleFPEWrapper.dylib"
 // TGLMT: OpenGL 4.6 Core -> Metal directly (libtglmt.dylib, no MoltenVK,
 // no ANGLE). Vanilla boot path, A11+. Selected from the renderer picker;

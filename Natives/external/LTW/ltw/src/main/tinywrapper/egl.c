@@ -8,6 +8,8 @@
 #include "string_utils.h"
 #include "env.h"
 #include <string.h>
+#include <dlfcn.h>
+#include <EGL/eglext.h>
 
 thread_local context_t *current_context;
 unordered_map* context_map;
@@ -280,4 +282,80 @@ EGLBoolean eglMakeCurrent (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGL
     }
     current_context = tw_context;
     return EGL_TRUE;
+}
+
+// ── EGL pass-through entry points ─────────────────────────────────────────
+//
+// LTW only wraps the context lifecycle. SimpleFPEWrapper (and hosts that
+// resolve EGL with dlsym on this image) also need the remaining EGL entry
+// points. Resolve them from the exact host library captured by proc_init()
+// instead of dlsym(RTLD_DEFAULT): the latter can find LTW's own exports first
+// when the wrapper is loaded RTLD_GLOBAL and recurse.
+static void* ltw_host_egl_symbol(const char* name) {
+    if (host_egl_handle != NULL) {
+        void* symbol = dlsym(host_egl_handle, name);
+        if (symbol != NULL) return symbol;
+    }
+    return host_eglGetProcAddress != NULL
+        ? (void*)host_eglGetProcAddress(name) : NULL;
+}
+
+#define LTW_EGL_FORWARD(ret, name, failure, params, args) \
+    ret name params { \
+        static ret (*host) params; \
+        if (host == NULL) host = (ret (*) params)ltw_host_egl_symbol(#name); \
+        return host != NULL ? host args : failure; \
+    }
+
+LTW_EGL_FORWARD(EGLBoolean, eglSwapBuffers, EGL_FALSE,
+                (EGLDisplay dpy, EGLSurface surface), (dpy, surface))
+LTW_EGL_FORWARD(EGLContext, eglGetCurrentContext, EGL_NO_CONTEXT, (void), ())
+LTW_EGL_FORWARD(EGLDisplay, eglGetCurrentDisplay, EGL_NO_DISPLAY, (void), ())
+LTW_EGL_FORWARD(EGLSurface, eglGetCurrentSurface, EGL_NO_SURFACE,
+                (EGLint readdraw), (readdraw))
+LTW_EGL_FORWARD(EGLint, eglGetError, EGL_NOT_INITIALIZED, (void), ())
+LTW_EGL_FORWARD(EGLDisplay, eglGetDisplay, EGL_NO_DISPLAY,
+                (EGLNativeDisplayType display_id), (display_id))
+LTW_EGL_FORWARD(EGLBoolean, eglInitialize, EGL_FALSE,
+                (EGLDisplay dpy, EGLint *major, EGLint *minor), (dpy, major, minor))
+LTW_EGL_FORWARD(EGLBoolean, eglTerminate, EGL_FALSE, (EGLDisplay dpy), (dpy))
+LTW_EGL_FORWARD(EGLBoolean, eglChooseConfig, EGL_FALSE,
+                (EGLDisplay dpy, const EGLint *attrib_list, EGLConfig *configs,
+                 EGLint config_size, EGLint *num_config),
+                (dpy, attrib_list, configs, config_size, num_config))
+LTW_EGL_FORWARD(EGLBoolean, eglGetConfigs, EGL_FALSE,
+                (EGLDisplay dpy, EGLConfig *configs, EGLint config_size,
+                 EGLint *num_config),
+                (dpy, configs, config_size, num_config))
+LTW_EGL_FORWARD(EGLBoolean, eglGetConfigAttrib, EGL_FALSE,
+                (EGLDisplay dpy, EGLConfig config, EGLint attribute, EGLint *value),
+                (dpy, config, attribute, value))
+LTW_EGL_FORWARD(EGLSurface, eglCreateWindowSurface, EGL_NO_SURFACE,
+                (EGLDisplay dpy, EGLConfig config, EGLNativeWindowType win,
+                 const EGLint *attrib_list),
+                (dpy, config, win, attrib_list))
+LTW_EGL_FORWARD(EGLSurface, eglCreatePbufferSurface, EGL_NO_SURFACE,
+                (EGLDisplay dpy, EGLConfig config, const EGLint *attrib_list),
+                (dpy, config, attrib_list))
+LTW_EGL_FORWARD(EGLBoolean, eglDestroySurface, EGL_FALSE,
+                (EGLDisplay dpy, EGLSurface surface), (dpy, surface))
+LTW_EGL_FORWARD(EGLBoolean, eglQuerySurface, EGL_FALSE,
+                (EGLDisplay dpy, EGLSurface surface, EGLint attribute, EGLint *value),
+                (dpy, surface, attribute, value))
+LTW_EGL_FORWARD(EGLBoolean, eglBindAPI, EGL_FALSE, (EGLenum api), (api))
+LTW_EGL_FORWARD(const char *, eglQueryString, NULL,
+                (EGLDisplay dpy, EGLint name), (dpy, name))
+LTW_EGL_FORWARD(EGLBoolean, eglSwapInterval, EGL_FALSE,
+                (EGLDisplay dpy, EGLint interval), (dpy, interval))
+LTW_EGL_FORWARD(EGLBoolean, eglReleaseThread, EGL_FALSE, (void), ())
+
+EGLBoolean eglSwapBuffersWithDamageEXT(EGLDisplay dpy, EGLSurface surface,
+                                       EGLint *rects, EGLint n_rects) {
+    static EGLBoolean (*host)(EGLDisplay, EGLSurface, EGLint *, EGLint);
+    if (host == NULL) {
+        host = (EGLBoolean (*)(EGLDisplay, EGLSurface, EGLint *, EGLint))
+            ltw_host_egl_symbol("eglSwapBuffersWithDamageEXT");
+    }
+    if (host != NULL) return host(dpy, surface, rects, n_rects);
+    return eglSwapBuffers(dpy, surface);
 }

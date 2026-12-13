@@ -232,6 +232,11 @@ void osm_swap_buffers() {
         dispatch_semaphore_signal(presentSem);
         return;
     }
+    // Frame finished on the render thread. Count here (not when Core Animation
+    // installs layer.contents on the main queue): this path is intentionally not
+    // drawable-paced, so the real rate is the readback rate, which can be higher
+    // than the main-queue commit rate.
+    pojavNoteRenderFrame();
 
     CGColorSpaceRef cs = bundle.color_space ? CGColorSpaceRetain(bundle.color_space) : CGColorSpaceCreateDeviceRGB();
 
@@ -246,7 +251,6 @@ void osm_swap_buffers() {
                                                   provider, NULL, FALSE, kCGRenderingIntentDefault);
                 if (bitmap) {
                     SurfaceViewController.surface.layer.contents = (__bridge id)bitmap;
-                    pojavNoteFinalPresent();
                     CGImageRelease(bitmap);
                 }
                 CGDataProviderRelease(provider);

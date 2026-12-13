@@ -57,12 +57,21 @@ static void* g_gl_handle = NULL;
 // installed), so the check has to happen per lookup.
 static int glLookupMode(void) {
     const char* renderer = getenv("AMETHYST_RENDERER");
-    int ltw = renderer && strstr(renderer, "ltw") != NULL;
+    // With SimpleFPEWrapper active the OpenGL handle LWJGL resolves against is
+    // the wrapper, and the wrapper must see every legacy call (its fixed
+    // function state, display lists and shader generation are only coherent
+    // when the whole compatibility surface goes through it). Rerouting gl*
+    // to the active EGL here would drive the backend directly and skip the
+    // wrapper entirely.
+    const char* sfpewEgl = getenv("SFPEW_EGL");
+    int sfpew = sfpewEgl && sfpewEgl[0] != '\0';
+    int ltw = renderer && strstr(renderer, "ltw") != NULL && !sfpew;
     static BOOL logged = NO;
     if (!logged && renderer) {
         logged = YES;
         NSLog(@"[GLSync] renderer=%s: gl* lookups %s", renderer,
-              ltw ? "routed through the active EGL" : "resolved via dlsym");
+              sfpew ? "resolved through SimpleFPEWrapper"
+                    : (ltw ? "routed through the active EGL" : "resolved via dlsym"));
     }
     return ltw;
 }

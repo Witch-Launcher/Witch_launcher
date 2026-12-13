@@ -1,6 +1,7 @@
 #pragma once
 
 #include <EGL/egl.h>
+#include <stdbool.h>
 
 typedef struct {
     PFNEGLBINDAPIPROC eglBindAPI;
@@ -47,3 +48,11 @@ extern void* g_gl4esEglHandle;
 // Must run before any Metal ANGLE entry point (eglInitialize compiles ANGLE's
 // default shader library, where the iOS <18 setMathMode: crash happens).
 void PLInstallMetalMathModeCompat(void);
+
+// SimpleFPEWrapper lifecycle hooks. PLSimpleFPELoad() is idempotent and only
+// activates when SFPEW_EGL is set. The returned functions forward to the
+// wrapper, which drains immediate-mode geometry before make-current/swap.
+bool PLSimpleFPELoad(void);
+EGLBoolean PLSimpleFPEMakeCurrent(EGLDisplay dpy, EGLSurface draw,
+                                  EGLSurface read, EGLContext ctx);
+EGLBoolean PLSimpleFPESwapBuffers(EGLDisplay dpy, EGLSurface surface);

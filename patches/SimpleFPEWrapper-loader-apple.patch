@@ -1,5 +1,5 @@
 diff --git a/SimpleFPEWrapper/backend/loader.cpp b/SimpleFPEWrapper/backend/loader.cpp
-index 3156750..9669f67 100644
+index 3156750..75240e9 100644
 --- a/SimpleFPEWrapper/backend/loader.cpp
 +++ b/SimpleFPEWrapper/backend/loader.cpp
 @@ -15,7 +15,18 @@
@@ -22,7 +22,7 @@ index 3156750..9669f67 100644
          static const std::string LibPathPrefixes[] = {
              "/opt/vc/lib/", "/usr/local/lib/", "/usr/lib/", "/usr/lib/x86_64-linux-gnu/",
              "" // We should put this to the end of the list to avoid breaking `LD_LIBRARY_PATH` usage
-@@ -37,7 +48,7 @@ namespace SFPEW::Utils::BackendLoader {
+@@ -37,14 +48,14 @@ namespace SFPEW::Utils::BackendLoader {
      }
  
      inline void* ProcAddress(void* lib, const char* name) {
@@ -31,3 +31,60 @@ index 3156750..9669f67 100644
          return dlsym(lib, name);
  #else
          return nullptr;
+ #endif
+     }
+ 
+-#if !defined(__WIN32) && !defined(_WIN32) && !defined(__APPLE__)
++#if !defined(__WIN32) && !defined(_WIN32)
+     // The backend's own resolver, and the library it lives in.
+     static External::EGL::eglGetProcAddress_PTR g_backendResolver = nullptr;
+     static void* g_backendLib = nullptr;
+@@ -67,7 +78,16 @@ namespace SFPEW::Utils::BackendLoader {
+     // glGetError's spins forever. The backend library's own scope has the
+     // definition meant.
+     static __eglMustCastToProperFunctionPointerType BackendProcAddress(const char* name) {
+-        auto pointer = g_backendResolver(name);
++        auto pointer = g_backendResolver != nullptr ? g_backendResolver(name) : nullptr;
++#if defined(__APPLE__)
++        // A launcher can dlopen this wrapper after the renderer image already
++        // exists, and a backend that resolves GL names with dlsym(RTLD_NEXT)
++        // (MobileGlues) then sees nothing loaded after itself and answers NULL
++        // for every GL entry point. The backend is already open; resolve the
++        // name from its handle, which is the same driver the context belongs to.
++        if (pointer == nullptr)
++            pointer = reinterpret_cast<__eglMustCastToProperFunctionPointerType>(ProcAddress(g_backendLib, name));
++#endif
+         if (!IsOwnDefinition(reinterpret_cast<void*>(pointer))) return pointer;
+         pointer = reinterpret_cast<__eglMustCastToProperFunctionPointerType>(ProcAddress(g_backendLib, name));
+         return IsOwnDefinition(reinterpret_cast<void*>(pointer)) ? nullptr : pointer;
+@@ -555,7 +575,7 @@ namespace SFPEW::Utils::BackendLoader {
+             INIT_EGL_FUNC(eglGetPlatformDisplay)
+             INIT_EGL_FUNC(eglWaitSync)
+         }
+-#if !defined(__WIN32) && !defined(_WIN32) && !defined(__APPLE__)
++#if !defined(__WIN32) && !defined(_WIN32)
+         if (funcs.eglGetProcAddress != nullptr) {
+             g_backendResolver = funcs.eglGetProcAddress;
+             g_backendLib = eglLib;
+diff --git a/SimpleFPEWrapper/lookup.cpp b/SimpleFPEWrapper/lookup.cpp
+index 5d0341f..f605c99 100644
+--- a/SimpleFPEWrapper/lookup.cpp
++++ b/SimpleFPEWrapper/lookup.cpp
+@@ -1093,6 +1093,17 @@ SFPEW_APIENTRY void* glXGetProcAddressARB(const char* name) {
+     return glXGetProcAddress(name);
+ }
+ 
++#if defined(__APPLE__)
++// LWJGL's macOS loader never asks for eglGetProcAddress; when the OpenGL
++// image exports OSMesaGetProcAddress it uses that as the resolver for every
++// GL capability. Without it LWJGL falls back to dlsym() on this image, which
++// misses every EXT/ARB alias and every entry point the wrapper forwards but
++// does not export. Point that hook at the wrapper's resolver.
++SFPEW_APIENTRY void* OSMesaGetProcAddress(const char* name) {
++    return glXGetProcAddress(name);
++}
++#endif
++
+ // Context creation is where the wrapper decides whether this individual
+ // context needs legacy emulation. The caller's list is never modified unless a
+ // native Compatibility Profile probe proved unavailable.

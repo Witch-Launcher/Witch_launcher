@@ -693,7 +693,7 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
         @{@"title": @"Video", @"items": @[
             @{@"type": @"picker", @"label": localize(@"preference.title.renderer", nil), @"key": @"renderer", @"options": rendererOpts},
             @{@"type": @"picker", @"label": localize(@"preference.title.lwjgl_version", nil), @"key": @"lwjglVersion", @"options": _lwjglList},
-            @{@"type": @"switch", @"label": @"SimpleFPEWrapper", @"key": @"simplefpe", @"globalKey": @"simplefpe.enabled", @"detail": @"Fixed-function GL (MobileGL, iOS 16.3+)"},
+            @{@"type": @"switch", @"label": @"SimpleFPEWrapper", @"key": @"simplefpe", @"globalKey": @"simplefpe.enabled", @"detail": @"Fixed-function GL over EGL (iOS 16.3+)"},
         ]},
         @{@"title": @"Mods", @"items": @[
             @{@"type": @"action", @"label": @"Enable/disable all mods", @"action": @"toggleAllMods"},
@@ -721,6 +721,14 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
     if ([key isEqualToString:@"name"] || [key isEqualToString:@"lastVersionId"] || [key isEqualToString:@"modLoader"]) {
         [self refreshHeader];
     }
+}
+
+- (NSString *)effectiveRenderer {
+    NSString *renderer = _profile[@"renderer"];
+    if (![renderer isKindOfClass:[NSString class]] || renderer.length == 0) {
+        renderer = getPrefObject(@"renderer");
+    }
+    return renderer;
 }
 
 #pragma mark - Content items
@@ -1024,14 +1032,14 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
         }
         if ([item[@"key"] isEqualToString:@"simplefpe"]) {
             BOOL supported = [SimpleFPEConfig isSupportedOnThisDevice];
-            BOOL rendererOK = [_profile[@"renderer"] isEqualToString:@ RENDERER_NAME_MOBILEGL];
+            BOOL rendererOK = [SimpleFPEConfig isRendererSupported:[self effectiveRenderer]];
             if (!supported) {
                 on = NO;
                 sw.enabled = NO;
                 detail = @"Requires iOS 16.3 or newer";
             } else if (!rendererOK) {
                 on = NO;
-                detail = @"Select MobileGL renderer to enable";
+                detail = @"Select MobileGL, MobileGlues, ANGLE, LTW, or Mesa EGL";
             }
         }
         sw.on = on;
@@ -1110,10 +1118,10 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
             [ErrorPresenter showInfo:@"SimpleFPEWrapper" message:@"Requires iOS 16.3 or newer."];
             return;
         }
-        NSString *renderer = _profile[@"renderer"];
-        if (![renderer isEqualToString:@ RENDERER_NAME_MOBILEGL]) {
+        NSString *renderer = [self effectiveRenderer];
+        if (![SimpleFPEConfig isRendererSupported:renderer]) {
             sender.on = NO;
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"SimpleFPEWrapper" message:@"SimpleFPEWrapper only works with the MobileGL renderer. Switch this profile to MobileGL?" preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"SimpleFPEWrapper" message:@"SimpleFPEWrapper works with MobileGL, MobileGlues, ANGLE/TinyANGLE, LTW, and Mesa EGL. Switch this profile to MobileGL, or pick another supported renderer in Video settings." preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
             __weak typeof(self) weakSelf = self;
             [alert addAction:[UIAlertAction actionWithTitle:@"Switch to MobileGL" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {

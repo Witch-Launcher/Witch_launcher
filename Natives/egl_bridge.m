@@ -410,10 +410,27 @@ uint64_t pojavSwapCount(void) {
 }
 
 void JNI_LWJGL_changeRenderer(const char* value_c) {
+    // SimpleFPEWrapper, when enabled, must stay the image LWJGL loads: it is
+    // the only one exporting the fixed-function entry points the game calls.
+    // Callers (pojavInitOpenGL at startup) pass the EGL backend's name, which
+    // would replace JavaLauncher's absolute wrapper path and make every GL
+    // call bypass the wrapper -> glFogfv() resolves to NULL -> NPE.
+    NSString *libname = value_c ? @(value_c) : @"";
+    const char *sfpewEgl = getenv("SFPEW_EGL");
+    if (sfpewEgl && *sfpewEgl && value_c &&
+        strcmp(value_c, RENDERER_NAME_SIMPLEFPE) != 0) {
+        NSString *wrapper = [[NSBundle mainBundle].privateFrameworksPath
+            stringByAppendingPathComponent:@ RENDERER_NAME_SIMPLEFPE];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:wrapper]) {
+            NSLog(@"[EGLBridge] opengl.libname kept on SimpleFPEWrapper (requested %s)",
+                  value_c);
+            libname = wrapper;
+        }
+    }
     JNIEnv *env;
     (*runtimeJavaVMPtr)->GetEnv(runtimeJavaVMPtr, (void **)&env, JNI_VERSION_1_4);
     jstring key = (*env)->NewStringUTF(env, "org.lwjgl.opengl.libname");
-    jstring value = (*env)->NewStringUTF(env, value_c);
+    jstring value = (*env)->NewStringUTF(env, libname.UTF8String);
     jclass clazz = (*env)->FindClass(env, "java/lang/System");
     jmethodID method = (*env)->GetStaticMethodID(env, clazz, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
     (*env)->CallStaticObjectMethod(env, clazz, method, key, value);

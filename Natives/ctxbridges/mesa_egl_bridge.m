@@ -113,6 +113,15 @@ static bool mesa_egl_init(void) {
     }
     NSLog(@"[MesaEGL] EGL functions loaded OK");
 
+    // SimpleFPEWrapper lifecycle: keep Mesa for display/config/context, route
+    // make-current and swap through the wrapper so immediate-mode batches are
+    // submitted before the context changes or the pbuffer is presented.
+    if (PLSimpleFPELoad()) {
+        egl.eglMakeCurrent = PLSimpleFPEMakeCurrent;
+        egl.eglSwapBuffers = PLSimpleFPESwapBuffers;
+        NSLog(@"[MesaEGL] SimpleFPEWrapper EGL lifecycle hooked");
+    }
+
     // Mesa 26.2.2 was built with -Dplatforms= (empty), so eglGetPlatformDisplay
     // returns NULL.  eglGetDisplay triggers DRI config cache init which has
     // option cache entries with NULL names.  The driQueryOptionb assertion was
@@ -294,6 +303,10 @@ static void mesa_egl_swap_buffers(void) {
     if (!s_buf[i]) { free(px); dispatch_semaphore_signal(presentSem); return; }
     memcpy(s_buf[i], px, bytes);
     free(px);
+    // Frame finished on the render thread. Count at the renderer's own swap,
+    // not when Core Animation installs layer.contents on the main queue (that
+    // capped the measurement at the commit rate and coupled it to CALayer).
+    pojavNoteRenderFrame();
 
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
 
@@ -311,7 +324,6 @@ static void mesa_egl_swap_buffers(void) {
                 if (img) {
                     SurfaceViewController.surface.layer.contents =
                         (__bridge id)img;
-                    pojavNoteFinalPresent();
                     CGImageRelease(img);
                 }
                 CGDataProviderRelease(dp);

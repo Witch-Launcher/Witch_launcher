@@ -17,7 +17,12 @@ static int fb_trace_budget = -1;
 static int fb_trace_enabled(void) {
     if(fb_trace_budget < 0) {
         const char* e = getenv("LTW_FB_TRACE");
-        fb_trace_budget = e ? atoi(e) : 250;
+        if(e) {
+            fb_trace_budget = atoi(e);
+        } else {
+            const char* rl = getenv("AMETHYST_RENDER_LOG");
+            fb_trace_budget = (rl && rl[0] == '1') ? 20000 : 250;
+        }
     }
     return fb_trace_budget > 0;
 }

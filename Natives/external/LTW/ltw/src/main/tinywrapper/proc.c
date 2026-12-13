@@ -17,6 +17,7 @@
 #include "GL/glext.h"
 
 INTERNAL eglMustCastToProperFunctionPointerType (*host_eglGetProcAddress)(const char *procname);
+INTERNAL void* host_egl_handle;
 INTERNAL es3_functions_t es3_functions;
 
 static void error_sysegl() {
@@ -42,14 +43,14 @@ __attribute__((constructor, used)) void proc_init(){
     const char* systemEglPath = "libEGL.so";
     const char* eglPath = getenv("LIBGL_EGL") != NULL ? getenv("LIBGL_EGL") : systemEglPath;
     int flags = RTLD_LAZY | RTLD_LOCAL;
-    void* eglHandle = dlopen(eglPath, flags);
-    if(eglHandle == NULL){
+    host_egl_handle = dlopen(eglPath, flags);
+    if(host_egl_handle == NULL){
         printf("LTWInit: failed loading custom libEGL, using default\n");
-        eglHandle = dlopen(systemEglPath, flags);
-        if(eglHandle == NULL)
+        host_egl_handle = dlopen(systemEglPath, flags);
+        if(host_egl_handle == NULL)
             error_sysegl();
     }
-    host_eglGetProcAddress = dlsym(eglHandle, "eglGetProcAddress");
+    host_eglGetProcAddress = dlsym(host_egl_handle, "eglGetProcAddress");
     if(host_eglGetProcAddress == NULL) error_sysegl();
     init_egl();
     init_es3_proc();
