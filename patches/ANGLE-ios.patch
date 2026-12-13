@@ -1,0 +1,736 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 66aa7ab..df88c44 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -72,6 +72,13 @@ declare_args() {
+   angle_egl_extension = ""
+   angle_glesv2_extension = ""
+ 
++  # Optional literal filename (inside the executable's Frameworks directory on
++  # iOS) that libEGL loads instead of the default
++  # <ANGLE_GLESv2_LIBRARY_NAME>.framework/<name> path. Used to pair a backend-
++  # private GLESv2 companion (e.g. Metal) without changing the shared framework
++  # pair that other renderers rely on.
++  angle_egl_dispatch_library = ""
++
+   # Enable share context lock. If it is false, the client need to use gl calls
+   # in a threadsafe way.
+   angle_enable_share_context_lock =
+@@ -1655,6 +1662,10 @@ template("libEGL_shared_template") {
+ 
+ libEGL_shared_template("libEGL") {
+   defines = [ "ANGLE_DISPATCH_LIBRARY=\"${_angle_glesv2_library_name}\"" ]
++  if (angle_egl_dispatch_library != "") {
++    defines +=
++        [ "ANGLE_CUSTOM_DISPATCH_LIBRARY=\"${angle_egl_dispatch_library}\"" ]
++  }
+   output_name = "libEGL"
+   gles_library = "libGLESv2"
+   sources = []
+diff --git a/src/compiler/translator/msl/ProgramPrelude.cpp b/src/compiler/translator/msl/ProgramPrelude.cpp
+index 164c176..f49f187 100644
+--- a/src/compiler/translator/msl/ProgramPrelude.cpp
++++ b/src/compiler/translator/msl/ProgramPrelude.cpp
+@@ -177,6 +177,7 @@ class ProgramPrelude : public TIntermTraverser
+     void textureEnv();
+     void texelFetch_2D();
+     void texelFetch_3D();
++    void texelFetch_buffer();
+     void texelFetch_2DArray();
+     void texelFetch_2DMS();
+     void texelFetchOffset_2D();
+@@ -284,6 +285,7 @@ class ProgramPrelude : public TIntermTraverser
+     void textureProjOffsetBias_2DShadow();
+     void textureProjOffsetBias_3D();
+     void textureSize_2D();
++    void textureSize_buffer();
+     void textureSize_3D();
+     void textureSize_2DArray();
+     void textureSize_2DArrayShadow();
+@@ -1342,6 +1344,18 @@ constant bool ANGLEWriteHelperSampleMask    [[function_constant(ANGLE_WRITE_HELP
+ #define ANGLE_ALPHA0
+ )")
+ 
++PROGRAM_PRELUDE_DECLARE(texelFetch_buffer,
++                        R"(
++template <typename T>
++ANGLE_ALWAYS_INLINE auto ANGLE_texelFetch(
++    thread ANGLE_TextureEnv<metal::texture_buffer<T>> &env,
++    int const index)
++{
++    return env.texture->read(uint32_t(index));
++}
++)",
++                        textureEnv())
++
+ PROGRAM_PRELUDE_DECLARE(texelFetch_2D,
+                         R"(
+ template <typename T>
+@@ -2833,6 +2847,17 @@ ANGLE_ALWAYS_INLINE auto ANGLE_textureSize(
+ )",
+                         textureEnv())
+ 
++PROGRAM_PRELUDE_DECLARE(textureSize_buffer,
++                        R"(
++template <typename T>
++ANGLE_ALWAYS_INLINE int ANGLE_textureSize(
++    thread ANGLE_TextureEnv<metal::texture_buffer<T>> &env)
++{
++    return int(env.texture->get_width());
++}
++)",
++                        textureEnv())
++
+ PROGRAM_PRELUDE_DECLARE(textureSize_3D,
+                         R"(
+ template <typename T>
+@@ -3052,6 +3077,10 @@ ProgramPrelude::FuncToEmitter ProgramPrelude::BuildFuncToEmitter()
+             case EbtISampler2DMS:
+             case EbtUSampler2DMS:
+                 return pp.texelFetch_2DMS();
++            case EbtSamplerBuffer:
++            case EbtISamplerBuffer:
++            case EbtUSamplerBuffer:
++                return pp.texelFetch_buffer();
+             default:
+                 UNREACHABLE();
+         }
+@@ -3435,6 +3464,10 @@ ProgramPrelude::FuncToEmitter ProgramPrelude::BuildFuncToEmitter()
+             case EbtISampler2DMS:
+             case EbtUSampler2DMS:
+                 return pp.textureSize_2DMS();
++            case EbtSamplerBuffer:
++            case EbtISamplerBuffer:
++            case EbtUSamplerBuffer:
++                return pp.textureSize_buffer();
+             default:
+                 // Same wrapper for 2D, 2D Shadow, Cube, and Cube Shadow
+                 return pp.textureSize_2D();
+diff --git a/src/libANGLE/renderer/metal/DisplayMtl.mm b/src/libANGLE/renderer/metal/DisplayMtl.mm
+index ba764ae..ed88e93 100644
+--- a/src/libANGLE/renderer/metal/DisplayMtl.mm
++++ b/src/libANGLE/renderer/metal/DisplayMtl.mm
+@@ -441,7 +441,7 @@ bool IsMetalDisplayAvailable()
+ 
+ gl::Version DisplayMtl::getMaxConformantESVersion() const
+ {
+-    return std::min(getMaxSupportedESVersion(), gl::Version(3, 0));
++    return getMaxSupportedESVersion();
+ }
+ 
+ EGLSyncImpl *DisplayMtl::createSync()
+@@ -863,10 +863,12 @@ bool IsMetalDisplayAvailable()
+     mNativeCaps.maxProgramTexelOffset = 7;
+ 
+     // NOTE(hqle): support storage buffer.
+-    const uint32_t maxPerStageStorageBuffers                     = 0;
++    // ES 3.1+ requires SSBO support. Metal supports buffer arguments for storage
++    // on Apple GPU Family 2+ (A8+).
++    const uint32_t maxPerStageStorageBuffers = supportsAppleGPUFamily(2) ? 16 : 0;
+     mNativeCaps.maxShaderStorageBlocks[gl::ShaderType::Vertex]   = maxPerStageStorageBuffers;
+     mNativeCaps.maxShaderStorageBlocks[gl::ShaderType::Fragment] = maxPerStageStorageBuffers;
+-    mNativeCaps.maxCombinedShaderStorageBlocks                   = maxPerStageStorageBuffers;
++    mNativeCaps.maxCombinedShaderStorageBlocks                   = maxPerStageStorageBuffers * 2;
+ 
+     // Fill in additional limits for UBOs and SSBOs.
+     mNativeCaps.maxUniformBufferBindings = mNativeCaps.maxCombinedUniformBlocks;
+@@ -884,9 +886,9 @@ bool IsMetalDisplayAvailable()
+             256;  // constant buffers on all other GPUs must be aligned to 256.
+     }
+ 
+-    mNativeCaps.maxShaderStorageBufferBindings     = 0;
+-    mNativeCaps.maxShaderStorageBlockSize          = 0;
+-    mNativeCaps.shaderStorageBufferOffsetAlignment = 0;
++    mNativeCaps.maxShaderStorageBufferBindings     = supportsAppleGPUFamily(2) ? 96 : 0;
++    mNativeCaps.maxShaderStorageBlockSize          = supportsAppleGPUFamily(2) ? 128 * 1024 * 1024 : 0;  // 128MB
++    mNativeCaps.shaderStorageBufferOffsetAlignment = supportsAppleGPUFamily(2) ? 16 : 0;
+ 
+     // UBO plus default uniform limits
+     const uint32_t maxCombinedUniformComponents =
+@@ -896,7 +898,17 @@ bool IsMetalDisplayAvailable()
+         mNativeCaps.maxCombinedShaderUniformComponents[shaderType] = maxCombinedUniformComponents;
+     }
+ 
+-    mNativeCaps.maxCombinedShaderOutputResources = 0;
++    // This build compiles through the glslang/SPIR-V path (angle_enable_glsl,
++    // angle_enable_essl=false). That path validates every program against these
++    // two caps, so leaving them 0 rejects every shader with a uniform or a
++    // fragment output (GLSL link errors: "Exceeded maximum uniform location
++    // size ... = 0" / "exceeds MAX_COMBINED_SHADER_OUTPUT_RESOURCES (0)").
++    // Metal has no images and no combined-output limit of its own; expose the
++    // GLES 3.1 minimum uniform locations and a budget covering draw buffers +
++    // SSBOs. The backend still enforces the real Metal limits when binding.
++    mNativeCaps.maxUniformLocations = 1024;
++    mNativeCaps.maxCombinedShaderOutputResources =
++        mNativeCaps.maxDrawBuffers + mNativeCaps.maxCombinedShaderStorageBlocks + mNativeCaps.maxImageUnits;
+ 
+     mNativeCaps.maxTransformFeedbackInterleavedComponents =
+         gl::IMPLEMENTATION_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS;
+diff --git a/src/libANGLE/renderer/metal/SurfaceMtl.h b/src/libANGLE/renderer/metal/SurfaceMtl.h
+index 004de33..9746495 100644
+--- a/src/libANGLE/renderer/metal/SurfaceMtl.h
++++ b/src/libANGLE/renderer/metal/SurfaceMtl.h
+@@ -167,6 +167,7 @@ class WindowSurfaceMtl : public SurfaceMtl
+   private:
+     angle::Result swapImpl(const gl::Context *context);
+     angle::Result obtainNextDrawable(const gl::Context *context);
++    angle::Result ensureFallbackColorTexture(const gl::Context *context);
+     angle::Result ensureCompanionTexturesSizeCorrect(const gl::Context *context);
+ 
+     CGSize calcExpectedDrawableSize() const;
+@@ -177,6 +178,14 @@ class WindowSurfaceMtl : public SurfaceMtl
+     CALayer *mLayer;
+     angle::ObjCPtr<id<CAMetalDrawable>> mCurrentDrawable = nil;
+ 
++    // Uncapped present: when the layer is configured with
++    // allowsNextDrawableTimeout = NO and has no drawable to hand out, the
++    // frame is rendered into this private texture instead of blocking the GL
++    // thread, then dropped by swapImpl(). Reused until the drawable size or
++    // pixel format changes.
++    mtl::TextureRef mFallbackColorTexture;
++    bool mUsingFallbackColorTexture = false;
++
+     // Cache last known drawable size that is used by GL context. Can be used to detect resize
+     // event. We don't use mMetalLayer.drawableSize directly since it might be changed internally by
+     // metal runtime.
+diff --git a/src/libANGLE/renderer/metal/SurfaceMtl.mm b/src/libANGLE/renderer/metal/SurfaceMtl.mm
+index 1f41ff5..1ab010a 100644
+--- a/src/libANGLE/renderer/metal/SurfaceMtl.mm
++++ b/src/libANGLE/renderer/metal/SurfaceMtl.mm
+@@ -633,6 +633,29 @@
+     return false;
+ }
+ 
++angle::Result WindowSurfaceMtl::ensureFallbackColorTexture(const gl::Context *context)
++{
++    ContextMtl *contextMtl = mtl::GetImpl(context);
++    CGSize drawableSize     = mMetalLayer.get().drawableSize;
++    uint32_t width          = static_cast<uint32_t>(drawableSize.width);
++    uint32_t height         = static_cast<uint32_t>(drawableSize.height);
++    if (width == 0 || height == 0)
++    {
++        return angle::Result::Stop;
++    }
++    if (mFallbackColorTexture && mFallbackColorTexture->widthAt0() == width &&
++        mFallbackColorTexture->heightAt0() == height &&
++        mFallbackColorTexture->pixelFormat() == mColorFormat.metalFormat)
++    {
++        return angle::Result::Continue;
++    }
++    mFallbackColorTexture = nullptr;
++    ANGLE_TRY(mtl::Texture::Make2DTexture(contextMtl, mColorFormat, width, height, 1,
++                                          /** renderTargetOnly */ false,
++                                          /** allowFormatView */ false, &mFallbackColorTexture));
++    return angle::Result::Continue;
++}
++
+ angle::Result WindowSurfaceMtl::obtainNextDrawable(const gl::Context *context)
+ {
+     ANGLE_MTL_OBJC_SCOPE
+@@ -649,24 +672,41 @@
+         mCurrentDrawable = [mMetalLayer nextDrawable];
+         if (!mCurrentDrawable)
+         {
+-            // The GPU might be taking too long finishing its rendering to the previous frame.
+-            // Try again, indefinitely wait until the previous frame render finishes.
+-            // TODO: this may wait forever here
+-            mMetalLayer.get().allowsNextDrawableTimeout = NO;
+-            mCurrentDrawable                            = [mMetalLayer nextDrawable];
+-            mMetalLayer.get().allowsNextDrawableTimeout = YES;
+-        }
+-
+-        if (!mColorTexture)
+-        {
+-            mColorTexture = mtl::Texture::MakeFromMetal(mCurrentDrawable.get().texture);
+-            ASSERT(!mColorRenderTarget.getTexture());
+-            mColorRenderTarget.setWithImplicitMSTexture(mColorTexture, mMSColorTexture,
+-                                                        mtl::kZeroNativeMipLevel, 0, mColorFormat);
++            // The layer is configured with allowsNextDrawableTimeout = NO
++            // (uncapped present) and the display has no free drawable right
++            // now. Render the frame into a private texture of the same format
++            // and size; swapImpl() finishes the GPU work and drops it instead
++            // of blocking the GL thread until the panel releases a drawable.
++            ANGLE_TRY(ensureFallbackColorTexture(context));
++            if (!mColorTexture)
++            {
++                mColorTexture = mtl::Texture::MakeFromMetal(mFallbackColorTexture->get());
++                ASSERT(!mColorRenderTarget.getTexture());
++                mColorRenderTarget.setWithImplicitMSTexture(mColorTexture, mMSColorTexture,
++                                                            mtl::kZeroNativeMipLevel, 0,
++                                                            mColorFormat);
++            }
++            else
++            {
++                mColorTexture->set(mFallbackColorTexture->get());
++            }
++            mUsingFallbackColorTexture = true;
+         }
+         else
+         {
+-            mColorTexture->set(mCurrentDrawable.get().texture);
++            mUsingFallbackColorTexture = false;
++            if (!mColorTexture)
++            {
++                mColorTexture = mtl::Texture::MakeFromMetal(mCurrentDrawable.get().texture);
++                ASSERT(!mColorRenderTarget.getTexture());
++                mColorRenderTarget.setWithImplicitMSTexture(mColorTexture, mMSColorTexture,
++                                                            mtl::kZeroNativeMipLevel, 0,
++                                                            mColorFormat);
++            }
++            else
++            {
++                mColorTexture->set(mCurrentDrawable.get().texture);
++            }
+         }
+         mColorTextureInitialized = false;
+ 
+@@ -701,6 +741,24 @@
+         // Invalidate current drawable
+         mColorTexture->set(nil);
+         mCurrentDrawable = nil;
++        mUsingFallbackColorTexture = false;
++    }
++    else if (mUsingFallbackColorTexture)
++    {
++        // Uncapped present found no drawable while this frame was being drawn
++        // (the frame went to mFallbackColorTexture). Complete the GPU work so
++        // resources are released, then drop the frame. The next glClear/draw
++        // calls ensureCurrentDrawableObtained() again and will present as soon
++        // as a drawable is available.
++        ContextMtl *contextMtl = mtl::GetImpl(context);
++        FramebufferMtl *currentFramebuffer =
++            mtl::GetImpl(context->getState().getDrawFramebuffer());
++        if (currentFramebuffer)
++        {
++            currentFramebuffer->onFrameEnd(context);
++        }
++        contextMtl->flushCommandBuffer(mtl::NoWait);
++        mUsingFallbackColorTexture = false;
+     }
+     // Robust resource init: should initialize stencil zero and depth to 1.0 after swap.
+     if (mDepthTexture || mStencilTexture)
+diff --git a/src/libANGLE/renderer/metal/VertexArrayMtl.mm b/src/libANGLE/renderer/metal/VertexArrayMtl.mm
+index 7dcc534..6d0f895 100644
+--- a/src/libANGLE/renderer/metal/VertexArrayMtl.mm
++++ b/src/libANGLE/renderer/metal/VertexArrayMtl.mm
+@@ -266,10 +266,20 @@ inline MTLVertexFormat GetCurrentAttribFormat(GLenum type)
+ 
+                 ANGLE_VERTEX_INDEX_CASES(ANGLE_VERTEX_DIRTY_ATTRIB_FUNC)
+ 
++// A binding dirty bit affects every attribute bound to that binding, not just
++// the attribute with the same index. This matters for ES3.1 vertex arrays that
++// use glVertexAttribBinding/glBindVertexBuffer (multiple attributes can share
++// one binding). Missing the other attributes leaves mCurrentArrayBuffers
++// pointing at a buffer that VertexArray::detachBuffer just released when the
++// app deleted it, and setupDraw() later dereferences the freed BufferMtl.
+ #define ANGLE_VERTEX_DIRTY_BINDING_FUNC(INDEX)                                                    \
+     case gl::VertexArray::DIRTY_BIT_BINDING_0 + INDEX:                                            \
+-        ANGLE_TRY(syncDirtyAttrib(context, attribs[INDEX], bindings[attribs[INDEX].bindingIndex], \
+-                                  INDEX));                                                        \
++        for (size_t attribIndex : bindings[INDEX].getBoundAttributesMask())                        \
++        {                                                                                         \
++            ANGLE_TRY(syncDirtyAttrib(context, attribs[attribIndex], bindings[INDEX],              \
++                                      attribIndex));                                              \
++            (*attribBits)[attribIndex].reset();                                                    \
++        }                                                                                         \
+         mVertexArrayDirty = true;                                                                 \
+         (*bindingBits)[INDEX].reset();                                                            \
+         break;
+@@ -278,8 +288,12 @@ inline MTLVertexFormat GetCurrentAttribFormat(GLenum type)
+ 
+ #define ANGLE_VERTEX_DIRTY_BUFFER_DATA_FUNC(INDEX)                                                \
+     case gl::VertexArray::DIRTY_BIT_BUFFER_DATA_0 + INDEX:                                        \
+-        ANGLE_TRY(syncDirtyAttrib(context, attribs[INDEX], bindings[attribs[INDEX].bindingIndex], \
+-                                  INDEX));                                                        \
++        for (size_t attribIndex : bindings[INDEX].getBoundAttributesMask())                        \
++        {                                                                                         \
++            ANGLE_TRY(syncDirtyAttrib(context, attribs[attribIndex], bindings[INDEX],              \
++                                      attribIndex));                                              \
++            (*attribBits)[attribIndex].reset();                                                    \
++        }                                                                                         \
+         mVertexDataDirty = true;                                                                  \
+         break;
+ 
+diff --git a/src/libANGLE/renderer/metal/mtl_common.h b/src/libANGLE/renderer/metal/mtl_common.h
+index 6045eb5..c772b5d 100644
+--- a/src/libANGLE/renderer/metal/mtl_common.h
++++ b/src/libANGLE/renderer/metal/mtl_common.h
+@@ -170,7 +170,7 @@ constexpr int kEmulatedAlphaValue = 1;
+ 
+ constexpr size_t kOcclusionQueryResultSize = sizeof(uint64_t);
+ 
+-constexpr gl::Version kMaxSupportedGLVersion = gl::Version(3, 0);
++constexpr gl::Version kMaxSupportedGLVersion = gl::Version(3, 2);
+ 
+ enum class PixelType
+ {
+diff --git a/src/libANGLE/renderer/vulkan/BUILD.gn b/src/libANGLE/renderer/vulkan/BUILD.gn
+index 4eef711..846b66e 100644
+--- a/src/libANGLE/renderer/vulkan/BUILD.gn
++++ b/src/libANGLE/renderer/vulkan/BUILD.gn
+@@ -129,7 +129,11 @@ template("angle_vulkan_backend_template") {
+   angle_source_set(target_name) {
+     sources = vulkan_backend_sources
+     libs = []
++    frameworks = []
+     defines = []
++    if (is_apple) {
++      frameworks += [ "QuartzCore.framework" ]
++    }
+     deps = [
+       ":angle_vk_mem_alloc_wrapper",
+       "$angle_root:angle_abseil",
+diff --git a/src/libANGLE/renderer/vulkan/DisplayVk.cpp b/src/libANGLE/renderer/vulkan/DisplayVk.cpp
+index 93574e4..e9d4443 100644
+--- a/src/libANGLE/renderer/vulkan/DisplayVk.cpp
++++ b/src/libANGLE/renderer/vulkan/DisplayVk.cpp
+@@ -539,7 +539,8 @@ void DisplayVk::generateExtensions(egl::DisplayExtensions *outExtensions) const
+     outExtensions->imageNativeBuffer     = getFeatures().supportsAndroidHardwareBuffer.enabled;
+     outExtensions->surfacelessContext = true;
+     outExtensions->glColorspace       = true;
+-    outExtensions->imageGlColorspace     = outExtensions->glColorspace;
++    outExtensions->imageGlColorspace =
++        outExtensions->glColorspace && getFeatures().supportsImageFormatList.enabled;
+ 
+ #if defined(ANGLE_PLATFORM_ANDROID)
+     outExtensions->getNativeClientBufferANDROID = true;
+diff --git a/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp b/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp
+index 1a238eb..36395c1 100644
+--- a/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp
++++ b/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp
+@@ -11,6 +11,7 @@
+ #include "common/unsafe_buffers.h"
+ 
+ #include "common/debug.h"
++#include "common/platform.h"
+ #include "common/utilities.h"
+ #include "libANGLE/Context.h"
+ #include "libANGLE/renderer/vulkan/BufferVk.h"
+@@ -37,6 +38,17 @@ ANGLE_INLINE bool BindingIsAligned(const angle::Format &angleFormat,
+                                    GLuint stride)
+ {
+     ASSERT(stride != 0);
++#if defined(ANGLE_PLATFORM_APPLE)
++    // Metal requires vertex buffer strides to be a multiple of 4 bytes; MoltenVK
++    // rejects pipeline creation otherwise. Formats with byte-sized components
++    // would otherwise report the binding as aligned and be bound with strides
++    // such as the 23-byte POSITION_COLOR_NORMAL_LINE_WIDTH stream, so force the
++    // conversion path (which uses the 4-byte-aligned actual buffer format).
++    if ((stride & 3u) != 0)
++    {
++        return false;
++    }
++#endif
+     GLuint mask          = angleFormat.componentAlignmentMask;
+     if (mask != std::numeric_limits<GLuint>::max())
+     {
+diff --git a/src/libANGLE/renderer/vulkan/mac/DisplayVkMac.mm b/src/libANGLE/renderer/vulkan/mac/DisplayVkMac.mm
+index a226345..d298df2 100644
+--- a/src/libANGLE/renderer/vulkan/mac/DisplayVkMac.mm
++++ b/src/libANGLE/renderer/vulkan/mac/DisplayVkMac.mm
+@@ -16,7 +16,9 @@
+ #include "libANGLE/renderer/vulkan/vk_caps_utils.h"
+ #include "libANGLE/renderer/vulkan/vk_renderer.h"
+ 
+-#import <Cocoa/Cocoa.h>
++#import <Foundation/Foundation.h>
++#import <QuartzCore/QuartzCore.h>
++#include <TargetConditionals.h>
+ 
+ namespace rx
+ {
+@@ -42,8 +44,11 @@
+                                                          const egl::AttributeMap &attribs)
+ {
+     ASSERT(buftype == EGL_IOSURFACE_ANGLE);
+-
++#if TARGET_OS_IPHONE
++    return nullptr;
++#else
+     return new IOSurfaceSurfaceVkMac(state, clientBuffer, attribs, mRenderer);
++#endif
+ }
+ 
+ egl::ConfigSet DisplayVkMac::generateConfigs()
+@@ -75,7 +80,9 @@ bool IsVulkanMacDisplayAvailable()
+ 
+ void DisplayVkMac::generateExtensions(egl::DisplayExtensions *outExtensions) const
+ {
++    #if !TARGET_OS_IPHONE
+     outExtensions->iosurfaceClientBuffer = true;
++#endif
+ 
+     DisplayVk::generateExtensions(outExtensions);
+ }
+@@ -87,10 +94,12 @@ bool IsVulkanMacDisplayAvailable()
+ {
+     ASSERT(buftype == EGL_IOSURFACE_ANGLE);
+ 
++#if !TARGET_OS_IPHONE
+     if (!IOSurfaceSurfaceVkMac::ValidateAttributes(this, clientBuffer, attribs))
+     {
+         return egl::Error(EGL_BAD_ATTRIBUTE);
+     }
++#endif
+     return egl::NoError();
+ }
+ 
+diff --git a/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.h b/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.h
+index 0525b41..cb574f1 100644
+--- a/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.h
++++ b/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.h
+@@ -12,7 +12,8 @@
+ 
+ #include "libANGLE/renderer/vulkan/SurfaceVk.h"
+ 
+-#include <Cocoa/Cocoa.h>
++#include <Foundation/Foundation.h>
++#include <QuartzCore/QuartzCore.h>
+ 
+ namespace rx
+ {
+diff --git a/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.mm b/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.mm
+index ec1c5f8..94ec7ea 100644
+--- a/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.mm
++++ b/src/libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.mm
+@@ -9,12 +9,36 @@
+ 
+ #include "libANGLE/renderer/vulkan/mac/WindowSurfaceVkMac.h"
+ 
++#include <TargetConditionals.h>
+ #include <Metal/Metal.h>
+ #include <QuartzCore/CAMetalLayer.h>
+ 
++#include <cmath>
++
+ #include "libANGLE/renderer/vulkan/vk_renderer.h"
+ #include "libANGLE/renderer/vulkan/vk_utils.h"
+ 
++namespace
++{
++// The launcher sizes the game window to the physical resolution scaled by
++// video.resolution, rounded to the nearest pixel and then made even. Recomputing
++// the drawable from bounds * contentsScale rounds up instead (e.g. 1325x745 for
++// a 1324x744 game window), leaving a one-pixel row/column that the game never
++// draws. Those pixels keep undefined swapchain content until presentation,
++// which shows up as a flashing strip at the screen edge.
++CGSize GetEvenDrawableSize(CAMetalLayer *layer)
++{
++    const CGFloat scale = layer.contentsScale > 0 ? layer.contentsScale : 1.0;
++    int width           = static_cast<int>(roundf(layer.bounds.size.width * scale));
++    int height          = static_cast<int>(roundf(layer.bounds.size.height * scale));
++    width               = width < 2 ? 2 : width;
++    height              = height < 2 ? 2 : height;
++    width &= ~1;
++    height &= ~1;
++    return CGSizeMake(width, height);
++}
++}  // namespace
++
+ namespace rx
+ {
+ 
+@@ -35,17 +59,33 @@
+ 
+     CALayer *layer = reinterpret_cast<CALayer *>(mNativeWindowType);
+ 
+-    mMetalLayer        = [[CAMetalLayer alloc] init];
+-    mMetalLayer.frame  = CGRectMake(0, 0, layer.frame.size.width, layer.frame.size.height);
++    // NOTE(apple/ios): If the native window type is already a CAMetalLayer,
++    // render into it directly instead of wrapping it in a brand-new sublayer.
++    // A CAMetalLayer created and attached from the GL thread (the layer tree
++    // is owned by the main thread) can end up ignored by the window server,
++    // so drawables presented on it never reach the display (black screen).
++    // This mirrors the Metal backend (SurfaceMtl.mm), which uses the caller's
++    // layer directly whenever it is one. On iOS EGL window surfaces are
++    // typically the CALayer itself; the sublayer path stays for NSView-style
++    // windows (macOS).
++    if ([layer isKindOfClass:[CAMetalLayer class]])
++    {
++        mMetalLayer = static_cast<CAMetalLayer *>(layer);
++        [mMetalLayer retain];
++    }
++    else
++    {
++        mMetalLayer        = [[CAMetalLayer alloc] init];
++        mMetalLayer.frame  = CGRectMake(0, 0, layer.frame.size.width, layer.frame.size.height);
++    #if !TARGET_OS_IPHONE
++    mMetalLayer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
++#endif
++        [layer addSublayer:mMetalLayer];
++    }
+     mMetalLayer.device = mMetalDevice;
+-    mMetalLayer.drawableSize =
+-        CGSizeMake(mMetalLayer.bounds.size.width * mMetalLayer.contentsScale,
+-                   mMetalLayer.bounds.size.height * mMetalLayer.contentsScale);
+     mMetalLayer.framebufferOnly  = NO;
+-    mMetalLayer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+     mMetalLayer.contentsScale    = layer.contentsScale;
+-
+-    [layer addSublayer:mMetalLayer];
++    mMetalLayer.drawableSize     = GetEvenDrawableSize(mMetalLayer);
+ 
+     VkMetalSurfaceCreateInfoEXT createInfo = {};
+     createInfo.sType                       = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+@@ -63,9 +103,7 @@
+ {
+     ANGLE_VK_CHECK(context, (mMetalLayer != nullptr), VK_ERROR_INITIALIZATION_FAILED);
+ 
+-    mMetalLayer.drawableSize =
+-        CGSizeMake(mMetalLayer.bounds.size.width * mMetalLayer.contentsScale,
+-                   mMetalLayer.bounds.size.height * mMetalLayer.contentsScale);
++    mMetalLayer.drawableSize = GetEvenDrawableSize(mMetalLayer);
+     *extentsOut = gl::Extents(static_cast<int>(mMetalLayer.drawableSize.width),
+                               static_cast<int>(mMetalLayer.drawableSize.height), 1);
+ 
+diff --git a/src/libANGLE/renderer/vulkan/vk_format_utils.cpp b/src/libANGLE/renderer/vulkan/vk_format_utils.cpp
+index 0aa0b64..b449576 100644
+--- a/src/libANGLE/renderer/vulkan/vk_format_utils.cpp
++++ b/src/libANGLE/renderer/vulkan/vk_format_utils.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <array>
+ 
++#include "common/platform.h"
+ #include "common/unsafe_buffers.h"
+ #include "image_util/loadimage.h"
+ #include "libANGLE/Texture.h"
+@@ -204,6 +205,28 @@ void Format::initBufferFallback(Renderer *renderer,
+         int i       = FindSupportedFormat(renderer, info, skip, compressedStartIndex,
+                                           HasFullBufferFormatSupport);
+ 
++#if defined(ANGLE_PLATFORM_APPLE)
++        // Metal requires vertex buffer strides to be a multiple of 4 bytes. A
++        // packed 3-channel buffer format (e.g. RGB8/RGB8_SNORM, used by
++        // POSITION_COLOR_NORMAL_LINE_WIDTH's NORMAL attribute) would make the
++        // converted vertex buffer itself have an unaligned stride and fail
++        // Metal pipeline creation. Prefer a 4-byte-aligned fallback (RGBA8)
++        // when one is available and supported.
++        if (angle::Format::Get(ANGLE_UNSAFE_TODO(info[i]).format).pixelBytes % 4 != 0)
++        {
++            for (int fallback = static_cast<int>(skip); fallback < numInfo; ++fallback)
++            {
++                const angle::FormatID fallbackFormatID = ANGLE_UNSAFE_TODO(info[fallback]).format;
++                if (angle::Format::Get(fallbackFormatID).pixelBytes % 4 == 0 &&
++                    HasFullBufferFormatSupport(renderer, fallbackFormatID))
++                {
++                    i = fallback;
++                    break;
++                }
++            }
++        }
++#endif
++
+         mActualBufferFormatID         = ANGLE_UNSAFE_TODO(info[i]).format;
+         mVkBufferFormatIsPacked       = ANGLE_UNSAFE_TODO(info[i]).vkFormatIsPacked;
+         mVertexLoadFunction           = ANGLE_UNSAFE_TODO(info[i]).vertexLoadFunction;
+diff --git a/src/libANGLE/renderer/vulkan/vk_renderer.cpp b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+index 7e28563..d17c225 100644
+--- a/src/libANGLE/renderer/vulkan/vk_renderer.cpp
++++ b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+@@ -5282,12 +5282,6 @@ gl::Version Renderer::getMaxSupportedESVersion() const
+ 
+     // Limit to ES2.0 if there are any blockers for 3.0.
+ 
+-    // VK_EXT_provoking_vertex is required for flat shading.
+-    if (!mFeatures.provokingVertex.enabled)
+-    {
+-        maxVersion = LimitVersionTo(maxVersion, {2, 0});
+-    }
+-
+     // Multisample textures (ES3.1) and multisample renderbuffers (ES3.0) require the Vulkan driver
+     // to support the standard sample locations (in order to pass dEQP tests that check these
+     // locations).  If the Vulkan implementation can't support that, we cannot support 3.0/3.1.
+@@ -6413,10 +6407,20 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
+     const bool isVertexInputBindingStrideBuggy =
+         (IsWindows() && isIntel && driverVersion < angle::VersionTriple(100, 9684, 0)) ||
+         (isARMProprietary && driverVersion < angle::VersionTriple(48, 0, 0));
++
++    // MoltenVK only implements VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE on macOS 14+ /
++    // iOS 17+ with Apple4/Mac2+ GPUs. On older OSes vkCreateGraphicsPipelines reports
++    // VK_ERROR_FEATURE_NOT_PRESENT and MoltenVK drops the dynamic state, so the pipeline falls
++    // back to the *static* stride -- which ANGLE unconditionally sets to 0 while this feature is
++    // enabled (see initializePipeline). Every vertex fetch then reads with stride 0, which
++    // renders nothing (black screen) while the game keeps running normally. Apple's Vulkan
++    // driver is always MoltenVK, so disable the dynamic stride there and let ANGLE track strides
++    // in the pipeline description instead.
++    const bool isMoltenVK = isApple;
+     ANGLE_FEATURE_CONDITION(&mFeatures, useVertexInputBindingStrideDynamicState,
+                             mFeatures.supportsExtendedDynamicState.enabled &&
+                                 !mFeatures.supportsVertexInputDynamicState.enabled &&
+-                                !isVertexInputBindingStrideBuggy);
++                                !isVertexInputBindingStrideBuggy && !isMoltenVK);
+     // On ARM proprietary drivers prior to r52, |vkCmdSetCullMode| incorrectly culls non-triangle
+     // topologies, according to the errata:
+     // https://developer.arm.com/documentation/SDEN-3735689/0100/?lang=en
+diff --git a/src/libANGLE/renderer/vulkan/vulkan_backend.gni b/src/libANGLE/renderer/vulkan/vulkan_backend.gni
+index f29c808..5b61386 100644
+--- a/src/libANGLE/renderer/vulkan/vulkan_backend.gni
++++ b/src/libANGLE/renderer/vulkan/vulkan_backend.gni
+@@ -224,13 +224,17 @@ if (is_fuchsia) {
+   ]
+ }
+ 
+-if (is_mac) {
++if (is_mac || is_ios) {
+   vulkan_backend_sources += [
+     "mac/DisplayVkMac.h",
+     "mac/DisplayVkMac.mm",
+-    "mac/IOSurfaceSurfaceVkMac.h",
+-    "mac/IOSurfaceSurfaceVkMac.mm",
+     "mac/WindowSurfaceVkMac.h",
+     "mac/WindowSurfaceVkMac.mm",
+   ]
+ }
++if (is_mac) {
++  vulkan_backend_sources += [
++    "mac/IOSurfaceSurfaceVkMac.h",
++    "mac/IOSurfaceSurfaceVkMac.mm",
++  ]
++}
+diff --git a/src/libANGLE/validationES3.cpp b/src/libANGLE/validationES3.cpp
+index 8c1d7dc..385a706 100644
+--- a/src/libANGLE/validationES3.cpp
++++ b/src/libANGLE/validationES3.cpp
+@@ -352,6 +352,20 @@ bool ValidateES3TexImageParametersBase(const Context *context,
+                                        const void *pixels,
+                                        GLuint *outImageSize)
+ {
++    // NOTE(apple): Normalize desktop-GL unsized depth internal formats to their sized ES3
++    // equivalents. Minecraft 26.x (desktop GL backend) passes GL_DEPTH_COMPONENT32 (0x81A7)
++    // with GL_DEPTH_COMPONENT/GL_FLOAT for its depth attachments, which ES 3.x validation
++    // rejects. Without this, glTexImage2D fails with GL_INVALID_OPERATION on ANGLE ES3
++    // (e.g. via the MobileGlues renderer which drives ANGLE directly).
++    if (internalformat == GL_DEPTH_COMPONENT32_OES)
++    {
++        internalformat = (type == GL_UNSIGNED_INT) ? GL_DEPTH_COMPONENT24 : GL_DEPTH_COMPONENT32F;
++    }
++    else if (internalformat == GL_DEPTH_STENCIL)
++    {
++        internalformat = GL_DEPTH24_STENCIL8;
++    }
++
+     TextureType texType = TextureTargetToType(target);
+ 
+     if (gl::IsYuvFormat(format))
+diff --git a/src/libEGL/libEGL_autogen.cpp b/src/libEGL/libEGL_autogen.cpp
+index 9637887..4825c34 100644
+--- a/src/libEGL/libEGL_autogen.cpp
++++ b/src/libEGL/libEGL_autogen.cpp
+@@ -38,8 +38,16 @@ void EnsureEGLLoaded()
+     }
+ 
+     std::string errorOut;
++#if defined(ANGLE_CUSTOM_DISPATCH_LIBRARY)
++    // Some embedders ship a backend-private GLESv2 companion next to the
++    // shared framework pair. On iOS this helper looks directly in
++    // <executable>/Frameworks/, so no .framework suffix is appended.
++    gEntryPointsLib = OpenSystemLibraryWithExtensionAndGetError(
++        ANGLE_CUSTOM_DISPATCH_LIBRARY, angle::SearchType::ModuleDir, &errorOut);
++#else
+     gEntryPointsLib = OpenSystemLibraryAndGetError(ANGLE_DISPATCH_LIBRARY,
+                                                    angle::SearchType::ModuleDir, &errorOut);
++#endif
+     if (gEntryPointsLib)
+     {
+         LoadLibEGL_EGL(GlobalLoad);
