@@ -303,23 +303,29 @@ public class PojavLauncher {
                 + " (MacosUtil rewritten in " + macosUtilPatched + ")");
     }
 
-    // Anubis (and other mods using imgui-java) bundle imgui-java's macOS
-    // natives. That dylib is a fat binary with platform macOS; dyld rejects
-    // it before the launcher's dyld_mmap hook can rewrite it, so the game dies
-    // in imgui.ImGui.<clinit> with "incompatible platform". Rewrite the dylib
-    // inside the mod jar(s) before Fabric loads them: platform 1 -> 2 plus a
-    // fresh ad-hoc signature (the platform byte is covered by the old one).
-    private static void patchImguiNativeJars() {
+    // Mods bundle native libraries for the desktop platforms they support.
+    // On Apple Silicon the macOS arm64 dylib is a Mach-O with platform macOS,
+    // and dyld refuses to load it inside an iOS process ("mach-o file, but
+    // incompatible platform (have 'macOS', need 'iOS')"). Mods that extract
+    // such a dylib from their jar and System.load() it (imgui-java/Anubis,
+    // Orchard, Distant Horizons' zstd, ...) die before the launcher's dlopen /
+    // dyld_mmap hooks can rewrite the file, because the JVM extracts it into
+    // <tmp>/nrt*.tmp and dyld validates the platform before mapping it.
+    // Fix: rewrite every arm64 Mach-O found in the instance's jars (including
+    // Fabric's nested META-INF/jars bundles) to platform iOS and rebuild its
+    // ad-hoc signature, so the copy the mod extracts is already an iOS binary.
+    private static void patchModNativeJars() {
         List<File> jars = new ArrayList<File>();
         try {
             Files.walk(new File(Tools.DIR_GAME_NEW).toPath())
                 .filter(p -> p.toString().endsWith(".jar"))
                 .forEach(p -> jars.add(p.toFile()));
         } catch (IOException e) {
-            System.err.println("[ImGuiFix] walk failed: " + e);
+            System.err.println("[MachOFix] walk failed: " + e);
             return;
         }
-        int patched = 0;
+        int patchedJars = 0;
+        int patchedNatives = 0;
         for (File jar : jars) {
             try {
                 Map<String, byte[]> replacements = new HashMap<String, byte[]>();
@@ -327,28 +333,41 @@ public class PojavLauncher {
                     Enumeration<? extends ZipEntry> entries = zip.entries();
                     while (entries.hasMoreElements()) {
                         ZipEntry entry = entries.nextElement();
+                        if (entry.isDirectory()) continue;
                         String name = entry.getName();
-                        if (name.startsWith("META-INF/jars/") && name.endsWith(".jar")
-                                && name.contains("imgui-java-natives-macos")) {
+                        if (isJarSignatureFile(name)) continue;
+                        if (entry.getSize() >= 0 && entry.getSize() < 32) continue;
+                        byte[] prefix = readZipEntryPrefix(zip, entry, 4);
+                        if (prefix == null) continue;
+                        if (isMachOMagic(prefix)) {
+                            byte[] data = readZipEntry(zip, entry);
+                            byte[] patchedNative = MachOPlatformPatcher.patchIfNeeded(data);
+                            if (patchedNative != null) {
+                                replacements.put(name, patchedNative);
+                                patchedNatives++;
+                            }
+                        } else if (isZipMagic(prefix)) {
+                            // Fabric embeds dependency mods (and their native
+                            // dylibs) as nested jars; patch those as well.
                             byte[] nested = readZipEntry(zip, entry);
-                            byte[] patchedNested = patchNestedImguiJar(nested);
-                            if (patchedNested != null) replacements.put(name, patchedNested);
-                        } else if (name.endsWith("libimgui-java64.dylib")) {
-                            byte[] dylib = readZipEntry(zip, entry);
-                            byte[] patchedDylib = MachOPlatformPatcher.patchIfNeeded(dylib);
-                            if (patchedDylib != null) replacements.put(name, patchedDylib);
+                            byte[] patchedNested = patchNestedMachOJar(nested, 2);
+                            if (patchedNested != null) {
+                                replacements.put(name, patchedNested);
+                                patchedNatives++;
+                            }
                         }
                     }
                 }
-                if (!replacements.isEmpty() && replaceJarEntries(jar, replacements)) patched++;
+                if (!replacements.isEmpty() && replaceJarEntries(jar, replacements, "[MachOFix]")) patchedJars++;
             } catch (Exception e) {
-                System.err.println("[ImGuiFix] failed on " + jar + ": " + e);
+                System.err.println("[MachOFix] failed on " + jar + ": " + e);
             }
         }
-        System.out.println("[ImGuiFix] patched " + patched + " jar(s) under " + Tools.DIR_GAME_NEW);
+        System.out.println("[MachOFix] patched " + patchedNatives + " native(s) in "
+                + patchedJars + " jar(s) under " + Tools.DIR_GAME_NEW);
     }
 
-    private static byte[] patchNestedImguiJar(byte[] nestedJar) throws IOException {
+    private static byte[] patchNestedMachOJar(byte[] nestedJar, int depth) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(nestedJar.length);
         boolean patched = false;
         try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(nestedJar));
@@ -358,11 +377,19 @@ public class PojavLauncher {
                 String name = in.getName();
                 if (isJarSignatureFile(name)) continue;
                 byte[] data = readAll(zin);
-                if (name.endsWith("libimgui-java64.dylib")) {
-                    byte[] patchedDylib = MachOPlatformPatcher.patchIfNeeded(data);
-                    if (patchedDylib != null) {
-                        data = patchedDylib;
-                        patched = true;
+                if (!in.isDirectory() && data.length >= 4) {
+                    if (isMachOMagic(data)) {
+                        byte[] patchedNative = MachOPlatformPatcher.patchIfNeeded(data);
+                        if (patchedNative != null) {
+                            data = patchedNative;
+                            patched = true;
+                        }
+                    } else if (depth > 0 && isZipMagic(data)) {
+                        byte[] patchedNested = patchNestedMachOJar(data, depth - 1);
+                        if (patchedNested != null) {
+                            data = patchedNested;
+                            patched = true;
+                        }
                     }
                 }
                 ZipEntry outEntry = new ZipEntry(name);
@@ -373,6 +400,34 @@ public class PojavLauncher {
             }
         }
         return patched ? out.toByteArray() : null;
+    }
+
+    private static boolean isMachOMagic(byte[] data) {
+        if (data == null || data.length < 4) return false;
+        int b0 = data[0] & 0xff, b1 = data[1] & 0xff, b2 = data[2] & 0xff, b3 = data[3] & 0xff;
+        // MH_MAGIC_64 (little/big endian) and FAT_MAGIC / FAT_CIGAM.
+        return (b0 == 0xCF && b1 == 0xFA && b2 == 0xED && b3 == 0xFE)
+            || (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCF)
+            || (b0 == 0xCA && b1 == 0xFE && b2 == 0xBA && b3 == 0xBE)
+            || (b0 == 0xBE && b1 == 0xBA && b2 == 0xFE && b3 == 0xCA);
+    }
+
+    private static boolean isZipMagic(byte[] data) {
+        return data != null && data.length >= 4
+            && data[0] == 0x50 && data[1] == 0x4B && data[2] == 0x03 && data[3] == 0x04;
+    }
+
+    private static byte[] readZipEntryPrefix(ZipFile zip, ZipEntry entry, int length) throws IOException {
+        try (InputStream in = zip.getInputStream(entry)) {
+            byte[] prefix = new byte[length];
+            int read = 0;
+            while (read < length) {
+                int n = in.read(prefix, read, length - read);
+                if (n <= 0) break;
+                read += n;
+            }
+            return read == length ? prefix : null;
+        }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {
@@ -662,6 +717,10 @@ public class PojavLauncher {
     }
 
     private static boolean replaceJarEntries(File jar, Map<String, byte[]> replacements) throws IOException {
+        return replaceJarEntries(jar, replacements, "[MacShims]");
+    }
+
+    private static boolean replaceJarEntries(File jar, Map<String, byte[]> replacements, String logTag) throws IOException {
         // Cheap central-directory check first: only rewrite when a target
         // entry exists AND differs from its replacement — or when the jar was
         // rewritten earlier but still carries JAR-signature files: Mojang
@@ -715,7 +774,7 @@ public class PojavLauncher {
         if (!tmp.renameTo(jar)) {
             Files.move(tmp.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
-        System.out.println("[MacShims] patched " + jar);
+        System.out.println(logTag + " patched " + jar);
         return true;
     }
 
@@ -998,9 +1057,9 @@ public class PojavLauncher {
             System.err.println("[MacShims] patch failed: " + t);
         }
         try {
-            patchImguiNativeJars();
+            patchModNativeJars();
         } catch (Throwable t) {
-            System.err.println("[ImGuiFix] patch failed: " + t);
+            System.err.println("[MachOFix] patch failed: " + t);
         }
         try {
             patchInstanceLwjglNatives();

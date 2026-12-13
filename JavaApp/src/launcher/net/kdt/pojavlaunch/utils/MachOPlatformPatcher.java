@@ -70,7 +70,9 @@ public final class MachOPlatformPatcher {
                 }
             }
             if (!found) return null;
-        } else if (magic != MH_MAGIC_64) {
+        } else if (readIntLE(file, 0) != MH_MAGIC_64) {
+            // Thin Mach-O: the magic is little endian on arm64, so readIntBE
+            // returns 0xCFFAEDFE, not MH_MAGIC_64.
             return null;
         }
 
