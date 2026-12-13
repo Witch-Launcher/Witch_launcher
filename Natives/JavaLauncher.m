@@ -100,6 +100,35 @@ static int maxDirectMemoryMB(int heapMB) {
     return direct;
 }
 
+// MC <= 1.12.x allocates its chunk-rendering direct buffers in one burst when
+// a world is joined: ChunkRenderDispatcher creates (processors - 1) workers,
+// each owning a RegionRenderCacheBuilder with 2 buffer sets x 4 render layers
+// x 8 MiB BufferBuilder = 64 MiB of direct memory. On a 6-core phone that is
+// 320 MiB on top of the ~49 MiB baseline (LWJGL/Netty/OpenAL), which exceeds
+// the generic cap above and dies with "OutOfMemoryError: Direct buffer
+// memory" in BufferBuilder.<init> while joining the world. Size the cap for
+// that pool (plus baseline/headroom) on legacy versions only; the generic
+// cap stays for newer versions, whose direct usage the cap was tuned for.
+static BOOL isLegacy112ChunkVersion(NSString *versionId) {
+    if (versionId.length == 0) return NO;
+    const char *p = versionId.UTF8String;
+    while (*p && ((unsigned char)*p - '0' >= 10)) p++;
+    if (!*p) return NO;
+    long major = 0;
+    while ((unsigned char)*p - '0' < 10) { major = major * 10 + (*p - '0'); p++; }
+    if (*p != '.') return NO;
+    p++;
+    if ((unsigned char)*p - '0' >= 10) return NO;
+    long minor = 0;
+    while ((unsigned char)*p - '0' < 10) { minor = minor * 10 + (*p - '0'); p++; }
+    return major == 1 && minor <= 12;
+}
+
+static int legacy112DirectMemoryMB(void) {
+    NSInteger workers = MAX(1, [NSProcessInfo.processInfo processorCount] - 1);
+    return (int)(192 + workers * 64);
+}
+
 // ParallelGC (see the -XX:+UseParallelGC flag below) reports
 // Runtime.maxMemory() as ~89% of -Xmx: the rest is kept back for the card
 // table and heap alignment. Size -Xmx up so the usable heap matches the
@@ -1162,6 +1191,14 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
                 requestedAlloc, allocmem]);
     }
     int directmem = maxDirectMemoryMB(allocmem);
+    if (isLegacy112ChunkVersion(versionId)) {
+        const int legacyDirect = legacy112DirectMemoryMB();
+        if (legacyDirect > directmem) {
+            NSLog(@"[JavaLauncher] Legacy <=1.12 chunk-dispatcher direct need %d MB exceeds cap %d MB, raising direct cap",
+                  legacyDirect, directmem);
+            directmem = legacyDirect;
+        }
+    }
     NSLog(@"[JavaLauncher] Max RAM allocation is set to %d MB (direct buffer cap %d MB)", allocmem, directmem);
     if (!validateVirtualMemorySpace(allocmem)) {
         UIKit_returnToSplitView();

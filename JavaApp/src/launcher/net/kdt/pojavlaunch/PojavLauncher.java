@@ -3,6 +3,9 @@ package net.kdt.pojavlaunch;
 import java.beans.Beans;
 import java.io.*;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -129,6 +132,25 @@ public class PojavLauncher {
                 cancelWatcher.setDaemon(true);
                 cancelWatcher.start();
             }
+            // Legacy Forge installers (<= 1.12.2) reject --installClient; run
+            // their client install headlessly instead of invoking main().
+            if (installDir != null && !installDir.isEmpty() && isLegacyForgeInstaller(runJar)) {
+                boolean ok;
+                try {
+                    ok = runLegacyForgeClientInstall(installDir);
+                } catch (Throwable t) {
+                    System.err.println("[JarLauncher] Legacy Forge headless install failed: " + t);
+                    t.printStackTrace();
+                    ok = false;
+                }
+                System.out.println(ok
+                    ? "[JarLauncher] Legacy Forge client install succeeded"
+                    : "[JarLauncher] Legacy Forge client install failed");
+                System.out.flush();
+                System.err.flush();
+                System.exit(ok ? 0 : 1);
+                return;
+            }
             UIKit.callback_JavaGUIViewController_launchJarFile(runJar, jarArgs);
         } else {
             try {
@@ -139,6 +161,118 @@ public class PojavLauncher {
                 System.err.println("===== END FATAL ERROR =====");
                 System.exit(1);
             }
+        }
+    }
+
+    // Legacy Forge installers (<= 1.12.2, before the 1.13 installer rewrite) do
+    // not understand --installClient: their SimpleInstaller only accepts
+    // --installServer/--extract/--help/--offline and otherwise opens the Swing
+    // GUI, so passing --installClient dies with UnrecognizedOptionException.
+    // Detect that shape (InstallerAction present, but no "installClient" option
+    // string in SimpleInstaller) and run the GUI client's headless equivalent
+    // directly via InstallerAction.CLIENT.run(installDir, predicate).
+    private static boolean isLegacyForgeInstaller(String jarPath) {
+        try (ZipFile zip = new ZipFile(jarPath)) {
+            if (zip.getEntry("net/minecraftforge/installer/InstallerAction.class") == null) return false;
+            ZipEntry mainEntry = zip.getEntry("net/minecraftforge/installer/SimpleInstaller.class");
+            if (mainEntry == null) return false;
+            byte[] mainClass = readZipEntry(zip, mainEntry);
+            if (mainClass == null) return false;
+            return !new String(mainClass, StandardCharsets.ISO_8859_1).contains("installClient");
+        } catch (Exception e) {
+            System.out.println("[JarLauncher] legacy Forge detection failed for " + jarPath + ": " + e);
+            return false;
+        }
+    }
+
+    private static boolean runLegacyForgeClientInstall(String installDirStr) throws Throwable {
+        File installDir = new File(installDirStr);
+        installDir.mkdirs();
+        // Legacy ClientInstall refuses to run (Swing dialog) unless a launcher
+        // profile file exists, and finishes by injecting a "forge" profile into
+        // it. The Witch game dir normally has none, so drop a minimal stub -
+        // but never clobber an existing profiles file.
+        File profilesFile = new File(installDir, "launcher_profiles.json");
+        if (!profilesFile.exists()) {
+            System.out.println("[JarLauncher] Creating stub launcher_profiles.json in " + installDir.getAbsolutePath());
+            Files.write(profilesFile.toPath(), "{\"profiles\":{}}".getBytes(StandardCharsets.UTF_8));
+        }
+        ClassLoader cl = ClassLoader.getSystemClassLoader();
+        // Mirror SimpleInstaller.main: the FixSSL fixup helps Java 8 reach the
+        // download mirrors. Package-private class, so invoke reflectively and
+        // treat any failure as non-fatal.
+        try {
+            Class<?> fixSsl = Class.forName("net.minecraftforge.installer.FixSSL", true, cl);
+            Method fixup = fixSsl.getDeclaredMethod("fixup", java.util.function.Consumer.class);
+            fixup.setAccessible(true);
+            fixup.invoke(null, (java.util.function.Consumer<String>) msg -> System.out.println("[FixSSL] " + msg));
+        } catch (Throwable t) {
+            System.out.println("[JarLauncher] FixSSL fixup skipped: " + t.getMessage());
+        }
+        // Same flag the installer's own --installServer path sets: stdout
+        // monitor instead of the Swing progress frame.
+        try {
+            Class.forName("net.minecraftforge.installer.ServerInstall", true, cl)
+                .getField("headless").setBoolean(null, true);
+        } catch (Throwable ignored) {}
+        // Initialise VersionInfo from the installer's install_profile.json
+        // (mirrors SimpleInstaller.handleOptions) and log the target profile.
+        Class<?> versionInfo = Class.forName("net.minecraftforge.installer.VersionInfo", true, cl);
+        Object targetId = versionInfo.getMethod("getVersionTarget").invoke(null);
+        System.out.println("[JarLauncher] Legacy Forge installer target " + targetId + " -> " + installDir.getAbsolutePath());
+        Class<?> actionClass = Class.forName("net.minecraftforge.installer.InstallerAction", true, cl);
+        Object clientAction = actionClass.getField("CLIENT").get(null);
+        // The predicate only gates *optional* libraries (required clientreq
+        // libraries are always downloaded), so select none of them: installers
+        // of this era corrupt the written profile when appending an optional
+        // library entry (their name-line println has a ternary precedence bug
+        // and emits a bare ","), leaving an unparseable version JSON. A Proxy
+        // is used because Predicates.alwaysFalse() does not exist in the
+        // Guava 14 copy bundled with these installers.
+        Class<?> predicateClass = Class.forName("com.google.common.base.Predicate", true, cl);
+        Object noOptionals = Proxy.newProxyInstance(cl, new Class<?>[]{predicateClass},
+            (proxy, method, methodArgs) -> {
+                if (method.getName().equals("apply")) return Boolean.FALSE;
+                if (method.getName().equals("toString")) return "pojav-no-optionals";
+                if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+                if (method.getName().equals("equals")) return methodArgs != null && methodArgs.length > 0 && proxy == methodArgs[0];
+                return null;
+            });
+        Method run = null;
+        for (Method m : actionClass.getMethods()) {
+            if (m.getName().equals("run") && m.getParameterCount() == 2) { run = m; break; }
+        }
+        if (run == null) throw new NoSuchMethodException("InstallerAction.run(File, Predicate)");
+        Object result;
+        try {
+            result = run.invoke(clientAction, installDir, noOptionals);
+        } catch (InvocationTargetException e) {
+            throw e.getCause() != null ? e.getCause() : e;
+        }
+        boolean success = Boolean.TRUE.equals(result);
+        if (success && targetId != null) repairLegacyVersionJson(installDir, String.valueOf(targetId));
+        return success;
+    }
+
+    // Safety net for the appended-library corruption described above (e.g.
+    // appended transform entries, which the predicate cannot gate): if the
+    // written version JSON contains malformed "{, \"url\": ...}" entries,
+    // drop them and rewrite the file. Deliberately Gson-free: the installer
+    // jar bundles its own old Gson, which may shadow the launcher's copy on
+    // the shared classpath and lack current APIs.
+    private static void repairLegacyVersionJson(File installDir, String targetId) {
+        File jsonFile = new File(installDir, "versions/" + targetId + "/" + targetId + ".json");
+        if (!jsonFile.isFile()) return;
+        try {
+            String text = new String(Files.readAllBytes(jsonFile.toPath()), StandardCharsets.UTF_8);
+            String fixed = text.replaceAll("(?s),\\s*\\{\\s*,\\s*\"url\"\\s*:\\s*\"[^\"]*\"\\s*\\}", "");
+            fixed = fixed.replaceAll("(?s)\\{\\s*,\\s*\"url\"\\s*:\\s*\"[^\"]*\"\\s*\\}", "{}");
+            if (!fixed.equals(text)) {
+                Files.write(jsonFile.toPath(), fixed.getBytes(StandardCharsets.UTF_8));
+                System.out.println("[JarLauncher] Repaired malformed appended library entries in " + jsonFile.getAbsolutePath());
+            }
+        } catch (Throwable e) {
+            System.err.println("[JarLauncher] Could not repair legacy Forge profile " + jsonFile.getAbsolutePath() + ": " + e);
         }
     }
 
