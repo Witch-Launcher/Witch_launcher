@@ -259,6 +259,8 @@
 	<string>Witch uses the local network to find AltServer, LAN servers, and the device's RemotePairing service for Built-in StikJIT.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Witch uses the microphone to enable support for voice chat mods.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Witch uses your photo library so you can choose a skin image.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -300,8 +302,11 @@
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
-	<key>UILaunchStoryboardName</key>
-	<string>LaunchScreen</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

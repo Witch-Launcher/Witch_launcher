@@ -5,6 +5,8 @@
 
 #import <QuartzCore/QuartzCore.h>
 
+extern BOOL pojavLaunchSplashActive(void);
+
 // Black-screen / hang watchdog. Launching the game arms this watcher; it
 // polls the Metal swap counter (the same source as the FPS widget) and the
 // tail of latestlog. If three minutes pass without a single presented frame
@@ -90,6 +92,15 @@ static NSUInteger HangLogTailSignature(void) {
     // Any presented drawable means the game is alive: the black screen is over.
     if (pojavSwapCount() > hangWatchdogBaselineSwap) {
         [self stopBlackScreenWatchdog];
+        return;
+    }
+    // While the animated launch splash owns the screen, no game frame is
+    // expected until loading finishes. Keep the clock moving instead of
+    // offering to share a log over a splash that is playing normally.
+    if (pojavLaunchSplashActive()) {
+        hangWatchdogStartedAt = CACurrentMediaTime();
+        hangWatchdogStallTicks = 0;
+        hangWatchdogLogSignature = HangLogTailSignature();
         return;
     }
 

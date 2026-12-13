@@ -5,33 +5,64 @@ import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 
 /**
- * Makes Forge 1.12's SplashProgress safe on GL4ES.
+ * Makes Forge 1.12's SplashProgress safe and animated on GL4ES.
  *
- * Two surgical bytecode changes, no stack map changes:
+ * Bytecode changes, none of which need new stack map frames:
  *
- * 1) net.minecraftforge.fml.client.SplashProgress$2.run(): the outer
- *    "while (!done)" loop back-edge is retargeted past the loop, so the run()
- *    method renders exactly one frame and then falls into clearGL()/return.
+ * 1) net.minecraftforge.fml.client.SplashProgress$2.run():
+ *    - the outer "while (!done)" loop back-edge is retargeted past the loop, so
+ *      each run() call renders exactly one frame and falls into the handoff;
+ *    - the trailing clearGL() call is replaced by SplashSync.endFrame(), which
+ *      only performs clearGL() on the first call;
+ *    - the texture/font construction is replaced by cached init helpers, so
+ *      repeated frames do not leak a new texture set every time.
  *
  * 2) net.minecraftforge.fml.client.SplashProgress.start(): the
  *    "thread.start()" call is redirected to SplashSync.runSplash(Thread),
- *    which executes run() on the client thread and rebinds the main GL
- *    context afterwards. No second GL thread alongside the client thread.
+ *    which runs the first frame on the client thread. No second GL thread.
+ *
+ * 3) net.minecraftforge.fml.common.ProgressManager and
+ *    ProgressManager$ProgressBar: FMLCommonHandler.processWindowMessages()
+ *    calls are replaced by SplashSync.afterProgress(Object). On non-Windows
+ *    that method is a no-op in Forge, so nothing is lost; on our side it
+ *    renders the next splash frame after the progress bar changed.
  */
 final class SplashSyncTransformer implements ClassFileTransformer {
 
     private static final String SPLASH = "net/minecraftforge/fml/client/SplashProgress";
     private static final String SPLASH_RUNNER = SPLASH + "$2";
+    private static final String PROGRESS_MANAGER = "net/minecraftforge/fml/common/ProgressManager";
+    private static final String PROGRESS_BAR = PROGRESS_MANAGER + "$ProgressBar";
+
+    private static final String SYNC = "net/kdt/patchjna/SplashSync";
+    private static final String FML_HANDLER = "net/minecraftforge/fml/common/FMLCommonHandler";
+
+    private static final String[] INIT_NAMES = {
+            "initFontTexture", "initLogoTexture", "initForgeTexture", "initFontRenderer"
+    };
+    private static final String[] INIT_DESCS = {
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            "(Ljava/lang/Object;Ljava/lang/Object;Z)Ljava/lang/Object;",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            "()Ljava/lang/Object;"
+    };
 
     public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
                             ProtectionDomain protectionDomain, byte[] classfileBuffer) {
         if (SPLASH_RUNNER.equals(className)) {
-            byte[] patched = patchLoopOnce(classfileBuffer);
-            if (patched != null) {
-                System.out.println("[SplashSync] SplashProgress$2.run() limited to one frame (GL4ES thread safety)");
-                return patched;
+            RunPatch patch = patchRun(classfileBuffer);
+            if (patch != null) {
+                SplashSync.setRunPatched(true);
+                SplashSync.setEndFramePatched(patch.endFrame);
+                SplashSync.setSetupCached(patch.setup);
+                System.out.println("[SplashSync] SplashProgress$2.run() patched: one frame per call, endFrame="
+                        + patch.endFrame + ", setupCache=" + patch.setup);
+                return patch.bytes;
             }
-            System.out.println("[SplashSync] WARN SplashProgress$2.run() shape not recognized; left untouched");
+            SplashSync.setRunPatched(false);
+            SplashSync.setEndFramePatched(false);
+            SplashSync.setSetupCached(false);
+            System.out.println("[SplashSync] WARN SplashProgress$2.run() shape not recognized; splash will be prepared without frames");
         } else if (SPLASH.equals(className)) {
             byte[] patched = patchThreadStart(classfileBuffer);
             if (patched != null) {
@@ -39,15 +70,39 @@ final class SplashSyncTransformer implements ClassFileTransformer {
                 return patched;
             }
             System.out.println("[SplashSync] WARN SplashProgress.start() shape not recognized; left untouched");
+        } else if (PROGRESS_MANAGER.equals(className)) {
+            byte[] patched = patchProgress(classfileBuffer, true);
+            if (patched != null) {
+                System.out.println("[SplashSync] ProgressManager hook installed");
+                return patched;
+            }
+        } else if (PROGRESS_BAR.equals(className)) {
+            byte[] patched = patchProgress(classfileBuffer, false);
+            if (patched != null) {
+                System.out.println("[SplashSync] ProgressBar hook installed");
+                return patched;
+            }
         }
         return null;
     }
 
     /* ------------------------------------------------------------------ */
-    /* 1) $2.run(): retarget outer loop back-edge to the loop exit.        */
+    /* SplashProgress$2.run(): one frame + cached setup + endFrame.        */
     /* ------------------------------------------------------------------ */
 
-    private static byte[] patchLoopOnce(byte[] original) {
+    private static final class RunPatch {
+        final byte[] bytes;
+        final boolean endFrame;
+        final boolean setup;
+
+        RunPatch(byte[] bytes, boolean endFrame, boolean setup) {
+            this.bytes = bytes;
+            this.endFrame = endFrame;
+            this.setup = setup;
+        }
+    }
+
+    private static RunPatch patchRun(byte[] original) {
         try {
             ClassFile cf = new ClassFile(original);
             MethodInfo run = cf.findMethod("run", "()V");
@@ -84,15 +139,74 @@ final class SplashSyncTransformer implements ClassFileTransformer {
             }
             if (backEdge < 0) return null;
 
+            int clearRef = cf.findMethodRef(SPLASH_RUNNER, "clearGL", "()V");
+            int clearCall = -1;
+            if (clearRef >= 0) {
+                for (int pc = exit; pc < code.length; ) {
+                    int op = code[pc] & 0xFF;
+                    if (op == 0xB7 && u2(code, pc + 1) == clearRef) {
+                        clearCall = pc;
+                        break;
+                    }
+                    pc += insnLen(code, pc);
+                }
+            }
+
+            Site[] sites = findSetupSites(cf, code);
+            boolean endFrame = clearCall >= 0;
+            boolean setup = sites != null;
+            if (!endFrame && !setup) {
+                byte[] loopOnly = original.clone();
+                patchBackEdge(run, loopOnly, backEdge, exit);
+                return new RunPatch(loopOnly, false, false);
+            }
+
+            int base = cf.cpCount;
+            String[] names = new String[(endFrame ? 1 : 0) + (setup ? 4 : 0)];
+            String[] descs = new String[names.length];
+            int[] refs = new int[names.length];
+            int at = 0;
+            int endFrameRef = -1;
+            if (endFrame) {
+                names[at] = "endFrame";
+                descs[at] = "(Ljava/lang/Object;)V";
+                refs[at] = base + 5 + 4 * at;
+                endFrameRef = refs[at];
+                at++;
+            }
+            int[] initRefs = new int[4];
+            if (setup) {
+                for (int i = 0; i < 4; i++) {
+                    names[at] = INIT_NAMES[i];
+                    descs[at] = INIT_DESCS[i];
+                    refs[at] = base + 5 + 4 * at;
+                    initRefs[i] = refs[at];
+                    at++;
+                }
+            }
+
             byte[] out = original.clone();
-            out[run.codeOffset + backEdge + 1] = (byte) ((exit - backEdge) >> 8);
-            out[run.codeOffset + backEdge + 2] = (byte) (exit - backEdge);
-            return out;
+            patchBackEdge(run, out, backEdge, exit);
+            if (endFrame) {
+                int off = run.codeOffset + clearCall;
+                out[off] = (byte) 0xB8;
+                out[off + 1] = (byte) (endFrameRef >> 8);
+                out[off + 2] = (byte) endFrameRef;
+            }
+            if (setup) {
+                applySetup(run, out, sites, initRefs);
+            }
+            return new RunPatch(appendMethods(out, cf, names, descs), endFrame, setup);
         } catch (Throwable t) {
-            System.out.println("[SplashSync] loop patch failed: " + t);
+            System.out.println("[SplashSync] run() patch failed: " + t);
             t.printStackTrace();
             return null;
         }
+    }
+
+    private static void patchBackEdge(MethodInfo run, byte[] out, int backEdge, int exit) {
+        out[run.codeOffset + backEdge + 1] = (byte) ((exit - backEdge) >> 8);
+        out[run.codeOffset + backEdge + 2] = (byte) (exit - backEdge);
     }
 
     private static boolean isAccess400(ClassFile cf, int methodRefIndex) {
@@ -100,8 +214,145 @@ final class SplashSyncTransformer implements ClassFileTransformer {
                 && "()Z".equals(cf.methodDesc(methodRefIndex));
     }
 
+    private static final class Site {
+        int newPc;
+        int dupPc;
+        int invPc;
+        int setterPc;
+        int popPc;
+        int initIndex;
+    }
+
+    private static Site[] findSetupSites(ClassFile cf, byte[] code) {
+        Site[] sites = new Site[4];
+        int found = 0;
+        for (int pc = 0; pc < code.length; ) {
+            int op = code[pc] & 0xFF;
+            if (op == 0xBB) {
+                int clsIdx = u2(code, pc + 1);
+                if (clsIdx <= 0 || clsIdx >= cf.classToUtf8.length || cf.classToUtf8[clsIdx] == 0) {
+                    pc += insnLen(code, pc);
+                    continue;
+                }
+                String cls = cf.utf8[cf.classToUtf8[clsIdx]];
+                boolean texture = "net/minecraftforge/fml/client/SplashProgress$Texture".equals(cls);
+                boolean fontRenderer = "net/minecraftforge/fml/client/SplashProgress$SplashFontRenderer".equals(cls);
+                if (texture || fontRenderer) {
+                    if (pc + 4 > code.length || (code[pc + 3] & 0xFF) != 0x59) return null;
+                    int inv = -1;
+                    for (int q = pc + 4; q < code.length; ) {
+                        int qop = code[q] & 0xFF;
+                        if (qop == 0xB7) {
+                            int ref = u2(code, q + 1);
+                            String owner = cf.utf8[cf.classToUtf8[cf.refClass[ref]]];
+                            if (cls.equals(owner) && "<init>".equals(cf.methodName(ref))) {
+                                inv = q;
+                                break;
+                            }
+                        }
+                        q += insnLen(code, q);
+                    }
+                    if (inv < 0) return null;
+                    int setter = inv + 3;
+                    if (setter + 3 > code.length || (code[setter] & 0xFF) != 0xB8) return null;
+                    String setterName = cf.methodName(u2(code, setter + 1));
+                    int idx;
+                    if ("access$002".equals(setterName)) idx = 0;
+                    else if ("access$102".equals(setterName)) idx = 1;
+                    else if ("access$202".equals(setterName)) idx = 2;
+                    else if ("access$302".equals(setterName)) idx = 3;
+                    else return null;
+                    if (texture && idx == 3) return null;
+                    if (fontRenderer && idx != 3) return null;
+                    int popPc = setter + 3;
+                    if (popPc >= code.length || (code[popPc] & 0xFF) != 0x57) return null;
+                    if (sites[idx] != null) return null;
+                    Site site = new Site();
+                    site.newPc = pc;
+                    site.dupPc = pc + 3;
+                    site.invPc = inv;
+                    site.setterPc = setter;
+                    site.popPc = popPc;
+                    site.initIndex = idx;
+                    sites[idx] = site;
+                    found++;
+                }
+            }
+            pc += insnLen(code, pc);
+        }
+        return found == 4 ? sites : null;
+    }
+
+    private static void applySetup(MethodInfo run, byte[] out, Site[] sites, int[] initRefs) {
+        for (int i = 0; i < 4; i++) {
+            Site site = sites[i];
+            int off = run.codeOffset + site.newPc;
+            out[off] = 0x01;
+            out[off + 1] = 0x00;
+            out[off + 2] = 0x00;
+            out[run.codeOffset + site.dupPc] = 0x00;
+            int inv = run.codeOffset + site.invPc;
+            out[inv] = (byte) 0xB8;
+            out[inv + 1] = (byte) (initRefs[i] >> 8);
+            out[inv + 2] = (byte) initRefs[i];
+            int setter = run.codeOffset + site.setterPc;
+            out[setter] = 0x57;
+            out[setter + 1] = 0x00;
+            out[setter + 2] = 0x00;
+        }
+    }
+
     /* ------------------------------------------------------------------ */
-    /* 2) SplashProgress.start(): Thread.start() -> SplashSync.runSplash.  */
+    /* ProgressManager / ProgressBar: processWindowMessages -> afterProgress. */
+    /* ------------------------------------------------------------------ */
+
+    private static byte[] patchProgress(byte[] original, boolean manager) {
+        try {
+            ClassFile cf = new ClassFile(original);
+            int pwm = cf.findMethodRef(FML_HANDLER, "processWindowMessages", "()V");
+            if (pwm < 0) return null;
+
+            MethodInfo[] targets;
+            if (manager) {
+                targets = new MethodInfo[]{
+                        cf.findMethod("push", "(Ljava/lang/String;IZ)Lnet/minecraftforge/fml/common/ProgressManager$ProgressBar;"),
+                        cf.findMethod("pop", "(Lnet/minecraftforge/fml/common/ProgressManager$ProgressBar;)V")
+                };
+            } else {
+                targets = new MethodInfo[]{
+                        cf.findMethod("step", "(Ljava/lang/String;)V")
+                };
+            }
+
+            int afterRef = cf.cpCount + 5;
+            byte[] out = original.clone();
+            int patched = 0;
+            for (MethodInfo target : targets) {
+                if (target == null || target.code == null) continue;
+                byte[] code = target.code;
+                for (int pc = 0; pc < code.length; ) {
+                    int op = code[pc] & 0xFF;
+                    if (op == 0xB6 && u2(code, pc + 1) == pwm) {
+                        int off = target.codeOffset + pc;
+                        out[off] = (byte) 0xB8;
+                        out[off + 1] = (byte) (afterRef >> 8);
+                        out[off + 2] = (byte) afterRef;
+                        patched++;
+                    }
+                    pc += insnLen(code, pc);
+                }
+            }
+            if (patched == 0) return null;
+            return appendMethods(out, cf, new String[]{"afterProgress"}, new String[]{"(Ljava/lang/Object;)V"});
+        } catch (Throwable t) {
+            System.out.println("[SplashSync] progress hook patch failed: " + t);
+            t.printStackTrace();
+            return null;
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* SplashProgress.start(): Thread.start() -> SplashSync.runSplash.     */
     /* ------------------------------------------------------------------ */
 
     private static byte[] patchThreadStart(byte[] original) {
@@ -165,6 +416,49 @@ final class SplashSyncTransformer implements ClassFileTransformer {
             t.printStackTrace();
             return null;
         }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Constant pool append helper.                                       */
+    /* ------------------------------------------------------------------ */
+
+    private static byte[] appendMethods(byte[] classBytes, ClassFile cf, String[] names, String[] descs) {
+        int base = cf.cpCount;
+        int newCpCount = base + 2 + 4 * names.length;
+        ByteArrayOutputStream appended = new ByteArrayOutputStream();
+        byte[] clsUtf8 = utf8(SYNC);
+        appended.write(clsUtf8, 0, clsUtf8.length);
+        appended.write(0x07);
+        appended.write((base >> 8) & 0xFF);
+        appended.write(base & 0xFF);
+        for (int i = 0; i < names.length; i++) {
+            byte[] name = utf8(names[i]);
+            byte[] desc = utf8(descs[i]);
+            appended.write(name, 0, name.length);
+            appended.write(desc, 0, desc.length);
+            int nameIdx = base + 2 + 4 * i;
+            int descIdx = base + 3 + 4 * i;
+            appended.write(0x0C);
+            appended.write((nameIdx >> 8) & 0xFF);
+            appended.write(nameIdx & 0xFF);
+            appended.write((descIdx >> 8) & 0xFF);
+            appended.write(descIdx & 0xFF);
+            int natIdx = base + 4 + 4 * i;
+            appended.write(0x0A);
+            appended.write((base + 1) >> 8 & 0xFF);
+            appended.write((base + 1) & 0xFF);
+            appended.write((natIdx >> 8) & 0xFF);
+            appended.write(natIdx & 0xFF);
+        }
+        byte[] extra = appended.toByteArray();
+        ByteArrayOutputStream result = new ByteArrayOutputStream(classBytes.length + extra.length + 2);
+        result.write(classBytes, 0, 8);
+        result.write((newCpCount >> 8) & 0xFF);
+        result.write(newCpCount & 0xFF);
+        result.write(classBytes, 10, cf.cpEnd - 10);
+        result.write(extra, 0, extra.length);
+        result.write(classBytes, cf.cpEnd, classBytes.length - cf.cpEnd);
+        return result.toByteArray();
     }
 
     private static byte[] utf8(String s) {
@@ -396,7 +690,8 @@ final class SplashSyncTransformer implements ClassFileTransformer {
 
     static {
         for (int i = 0; i < 256; i++) LEN[i] = 1;
-        int[] two = {0xBC, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xBB, 0xBD, 0xC0, 0xC1};
+        int[] two = {0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xBB, 0xBD, 0xC0, 0xC1};
+        LEN[0xBC] = 2; // newarray
         for (int o : two) LEN[o] = 3;
         for (int o = 0x15; o <= 0x19; o++) LEN[o] = 2; // iload..aload
         for (int o = 0x36; o <= 0x3A; o++) LEN[o] = 2; // istore..astore

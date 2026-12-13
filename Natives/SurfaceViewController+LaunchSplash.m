@@ -4,10 +4,15 @@
 #import "LauncherPreferences.h"
 #import "WitchLogOverlay.h"
 #import <QuartzCore/QuartzCore.h>
+#include <stdlib.h>
 
 static NSTimer *launchSplashTimer;
 static uint64_t launchSplashBaselineSwap;
 static __weak LaunchSplashView *launchSplashView;
+
+BOOL pojavLaunchSplashActive(void) {
+    return launchSplashView != nil;
+}
 
 @implementation SurfaceViewController (LaunchSplash)
 
@@ -31,8 +36,16 @@ static __weak LaunchSplashView *launchSplashView;
 }
 
 - (void)presentLaunchSplash {
+    BOOL enabled = getPrefBool(@"appearance.launch_splash");
+    // The in-JVM SplashProgress patch reads this before Forge starts. With the
+    // native splash covering the load, Forge must not present its own frame:
+    // the overlay dismisses on the first real game frame, and a Forge frame
+    // would count as one (freezing the overlay on that frame for the whole
+    // load). Without the native splash we keep the one-frame fallback so the
+    // screen is not blank.
+    setenv("WITCH_LAUNCH_SPLASH_ACTIVE", enabled ? "1" : "0", 1);
     [self dismissLaunchSplash];
-    if (!getPrefBool(@"appearance.launch_splash")) return;
+    if (!enabled) return;
     launchSplashBaselineSwap = pojavSwapCount();
     LaunchSplashView *splash = [[LaunchSplashView alloc] initWithFrame:self.view.bounds];
     splash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -42,7 +55,10 @@ static __weak LaunchSplashView *launchSplashView;
 
     __weak typeof(self) weakSelf = self;
     launchSplashTimer = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
-        if (pojavSwapCount() <= launchSplashBaselineSwap) return;
+        // One isolated frame can be a loading screen or a Forge splash frame
+        // that the JVM-side patch failed to suppress; only hand the screen
+        // over once the game loop is actually producing frames.
+        if (pojavSwapCount() < launchSplashBaselineSwap + 3) return;
         [timer invalidate];
         dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf dismissLaunchSplash]; });
     }];
