@@ -123,6 +123,8 @@ POJAV_JRE25_DIR       ?= $(SOURCEDIR)/depends/java-25-openjdk
 STIKJIT_XCFRAMEWORK  := $(SOURCEDIR)/third_party/stikjit/StikJIT.xcframework
 WITCH_JIT_HELPER_DIR := $(SOURCEDIR)/tools/WitchJITHelper
 WITCH_JIT_HELPER_BUILD := $(WORKINGDIR)/jit-helper-build
+WITCH_RAM_DONOR_DIR := $(SOURCEDIR)/tools/WitchRamDonor
+WITCH_RAM_DONOR_BUILD := $(WORKINGDIR)/ram-donor-build
 # App icon set to use: AppIcon-Light (official) or AppIcon-Development (dev builds).
 # Non-release builds carry the dev logo (local `make` + the GitHub beta
 # workflow); only RELEASE=1 builds keep the official blue one.
@@ -265,7 +267,7 @@ PYTHON          ?= python3
 JAVA_JOBS       ?= 2
 MAKE_CMD        := $(MAKE)
 
-PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper
+PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper ram-donor
 DASH_PAYLOAD_DEPS := $(PAYLOAD_DEPS) dep_moltenvk dep_mesa_zink dep_angle
 
 ifeq ($(DASHBOARD_SKIP_DEPS),1)
@@ -312,6 +314,7 @@ graph:
 		'logos:' \
 		'assets: logos' \
 		'jit-helper: native' \
+		'ram-donor: native' \
 		'payload: $(if $(filter 1,$(DASH_HEAVY)),$(DASH_PAYLOAD_DEPS),$(PAYLOAD_DEPS))' \
 		'dsym: payload' \
 		'package: payload dsym' \
@@ -325,6 +328,7 @@ java: lwgjl
 jre: native jre-fetch
 assets: logos
 jit-helper: native
+ram-donor: native
 payload: $(PAYLOAD_DEPS)
 dsym: payload
 package: payload dsym
@@ -626,11 +630,15 @@ dep_mobilegl:
 
 # SimpleFPEWrapper translates Minecraft's fixed-function OpenGL (GL 1.x) into
 # GLES 3.x. It is loaded as the LWJGL OpenGL library (opengl.libname) and
-# talks to MobileGL through SFPEW_EGL. The Apple loader support is a local
-# patch (patches/SimpleFPEWrapper-loader-apple.patch): upstream only opens
-# backends on Linux/Windows. The dylib needs std::format's floating-point
-# std::to_chars, which iOS only ships from 16.3, so the binary is built with
-# that deployment target and the launcher only enables the wrapper on 16.3+.
+# talks to the renderer through SFPEW_EGL. The Apple support is a local patch
+# (patches/SimpleFPEWrapper-loader-apple.patch): upstream only opens backends
+# on Linux/Windows. The patch also exports OSMesaGetProcAddress -- LWJGL's
+# macOS resolver hook, without which it dlsyms the wrapper image and misses
+# every entry point the wrapper forwards but does not export -- and resolves
+# backend GL names from the backend handle when its eglGetProcAddress cannot.
+# The dylib needs std::format's floating-point std::to_chars, which iOS only
+# ships from 16.3, so the binary is built with that deployment target and the
+# launcher only enables the wrapper on 16.3+.
 SFPEW_SRC := $(SOURCEDIR)/Natives/external/SimpleFPEWrapper
 dep_simplefpe:
 	echo '[Witch v$(VERSION)] dep_simplefpe - start'
@@ -650,6 +658,7 @@ dep_simplefpe:
 			-DCMAKE_OSX_DEPLOYMENT_TARGET=16.3 \
 			-DCMAKE_BUILD_TYPE=Release \
 			-DBUILD_TESTING=OFF \
+			-DSFPEW_PERF_COUNTERS=ON \
 			-DSFPEW_LTO=OFF && \
 		cmake --build "$(WORKINGDIR)/simplefpe" -j$(JOBS) --target SimpleFPEWrapper && \
 		cp "$(WORKINGDIR)/simplefpe/libSimpleFPEWrapper.dylib" "$(WORKINGDIR)/libSimpleFPEWrapper.dylib" && \
@@ -1004,6 +1013,23 @@ jit-helper:
 	cp -R $(STIKJIT_XCFRAMEWORK)/ios-arm64/StikJIT.framework $(WORKINGDIR)/Witch.app/Frameworks/
 	echo '[Witch v$(VERSION)] jit-helper - end'
 
+ram-donor:
+	echo '[Witch v$(VERSION)] ram-donor - start'
+	@if [ '$(PLATFORM)' != '2' ]; then \
+		echo 'Skipping RAM donor helper (iOS-only build)'; exit 0; \
+	fi
+	@command -v xcodegen >/dev/null 2>&1 || { echo 'ERROR: xcodegen is required for the RAM donor helper (brew install xcodegen)'; exit 1; }
+	cd $(WITCH_RAM_DONOR_DIR) && xcodegen generate --quiet
+	cd $(WITCH_RAM_DONOR_DIR) && xcodebuild -project WitchRamDonor.xcodeproj -target WitchRamDonor \
+		-sdk iphoneos -configuration Release \
+		SYMROOT=$(WITCH_RAM_DONOR_BUILD)/sym OBJROOT=$(WITCH_RAM_DONOR_BUILD)/obj \
+		CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+		ONLY_ACTIVE_ARCH=NO ARCHS=arm64 build
+	mkdir -p $(WORKINGDIR)/Witch.app/PlugIns
+	rm -rf $(WORKINGDIR)/Witch.app/PlugIns/WitchRamDonor.appex
+	cp -R $(WITCH_RAM_DONOR_BUILD)/sym/Release-iphoneos/WitchRamDonor.appex $(WORKINGDIR)/Witch.app/PlugIns/
+	echo '[Witch v$(VERSION)] ram-donor - end'
+
 payload:
 	echo '[Witch v$(VERSION)] payload - start'
 	rm -f $(WORKINGDIR)/Witch.app/*.png
@@ -1017,6 +1043,9 @@ payload:
 		mkdir -p $(WORKINGDIR)/Witch.app/PlugIns $(WORKINGDIR)/Witch.app/Frameworks; \
 		if [ ! -d '$(WORKINGDIR)/Witch.app/PlugIns/WitchJITHelper.appex' ]; then \
 			echo 'ERROR: WitchJITHelper.appex was not staged'; exit 1; \
+		fi; \
+		if [ ! -d '$(WORKINGDIR)/Witch.app/PlugIns/WitchRamDonor.appex' ]; then \
+			echo 'ERROR: WitchRamDonor.appex was not staged'; exit 1; \
 		fi; \
 		if [ ! -d '$(WORKINGDIR)/Witch.app/Frameworks/StikJIT.framework' ]; then \
 			echo 'ERROR: StikJIT.framework was not staged'; exit 1; \
@@ -1128,6 +1157,9 @@ payload:
 	if [ -f "$(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex/Info.plist" ]; then \
 		$(APPLY_VERSION) --plist "$(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex/Info.plist" --version "$(VERSION)" --build "$(BUILD_NUMBER)" || exit 1; \
 	fi
+	if [ -f "$(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex/Info.plist" ]; then \
+		$(APPLY_VERSION) --plist "$(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex/Info.plist" --version "$(VERSION)" --build "$(BUILD_NUMBER)" || exit 1; \
+	fi
 	python3 $(SOURCEDIR)/scripts/inject_oauth_schemes.py "$(OUTPUTDIR)/Payload/Witch.app/Info.plist" "$(WITCH_GOOGLE_DRIVE_CLIENT_ID)" "$(WITCH_DROPBOX_APP_KEY)" || exit 1
 	# Always run the platform retag FIRST before signing so CodeResources hashes stay intact.
 	$(call METHOD_MACHO_JRE,$(OUTPUTDIR)/Payload/Witch.app,$(call METHOD_CHANGE_PLAT,$(PLATFORM),$$file)); \
@@ -1156,6 +1188,9 @@ payload:
 	if [ -d $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex ]; then \
 		ldid -S $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex || exit 1; \
 	fi
+	if [ -d $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex ]; then \
+		ldid -S $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex || exit 1; \
+	fi
 	ldid -S $(OUTPUTDIR)/Payload/Witch.app;
 	if [ '$(TROLLSTORE_JIT_ENT)' == '1' ]; then \
 		ldid -S$(SOURCEDIR)/entitlements.trollstore.xml $(OUTPUTDIR)/Payload/Witch.app/Witch; \
@@ -1180,6 +1215,11 @@ deploy:
 			sudo rm -rf $(PREFIX)Applications/Witch.app/PlugIns/WitchJITHelper.appex; \
 			sudo cp -R $(WORKINGDIR)/Witch.app/PlugIns/WitchJITHelper.appex $(PREFIX)Applications/Witch.app/PlugIns/ || exit 1; \
 			sudo cp -R $(WORKINGDIR)/Witch.app/Frameworks/StikJIT.framework $(PREFIX)Applications/Witch.app/Frameworks/ || exit 1; \
+		fi; \
+		if [ -d $(WORKINGDIR)/Witch.app/PlugIns/WitchRamDonor.appex ]; then \
+			sudo mkdir -p $(PREFIX)Applications/Witch.app/PlugIns; \
+			sudo rm -rf $(PREFIX)Applications/Witch.app/PlugIns/WitchRamDonor.appex; \
+			sudo cp -R $(WORKINGDIR)/Witch.app/PlugIns/WitchRamDonor.appex $(PREFIX)Applications/Witch.app/PlugIns/ || exit 1; \
 		fi; \
 		sudo mv $(WORKINGDIR)/Witch.app/Witch $(PREFIX)Applications/Witch.app/Witch || exit 1; \
 		sudo mv $(SOURCEDIR)/JavaApp/build/*.jar $(PREFIX)Applications/Witch.app/libs/ || exit 1; \
@@ -1236,6 +1276,11 @@ codesign:
 		codesign --remove-signature $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex || true; \
 		codesign -f -s $(SIGNING_TEAMID) --generate-entitlement-der $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex || exit 1; \
 	fi
+	if [ -d $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex ]; then \
+		cp '$(PROVISIONING)' $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex/embedded.mobileprovision || true; \
+		codesign --remove-signature $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex || true; \
+		codesign -f -s $(SIGNING_TEAMID) --generate-entitlement-der $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchRamDonor.appex || exit 1; \
+	fi
 	$(call METHOD_MACHO_JRE,$(OUTPUTDIR)/Payload/Witch.app,$(call METHOD_CODESIGN,$(SIGNING_TEAMID),$$file))
 	$(call METHOD_MACHO_JRE,$(OUTPUTDIR)/java_runtimes,$(call METHOD_CODESIGN,$(SIGNING_TEAMID),$$file))
 	echo '[Witch v$(VERSION)] codesign - end'
@@ -1249,4 +1294,4 @@ clean:
 
 		
 
-.PHONY: all dash dev rebuild graph clean check native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign
+.PHONY: all dash dev rebuild graph clean check native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign jit-helper ram-donor

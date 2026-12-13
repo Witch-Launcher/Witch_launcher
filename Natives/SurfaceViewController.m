@@ -19,6 +19,7 @@
 #import "MinecraftResourceUtils.h"
 #import "PerfRecorder.h"
 #import "PLProfiles.h"
+#import "RamDonor/WitchRamBudget.h"
 #import "SurfaceViewController.h"
 #import "SurfaceViewController+HangDetect.h"
 #import "SurfaceViewController+LaunchSplash.h"
@@ -640,16 +641,9 @@ static GameSurfaceView* pojavWindow;
 }
 
 - (void)updateJetsamControl {
-    if (!getEntitlementValue(@"com.apple.private.memorystatus")) {
-        return;
-    }
-    // More 1024MB is necessary for other memory regions (native, Java GC, etc.)
-    int limit = getPrefInt(@"java.allocated_memory") + 1024;
-    if (memorystatus_control(MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT, getpid(), limit, NULL, 0) == -1) {
-        NSLog(@"Failed to set Jetsam task limit: error: %s", strerror(errno));
-    } else {
-        NSLog(@"Successfully set Jetsam task limit");
-    }
+    // Heap + native + launcher headroom. If the launcher later prepares RAM
+    // donation it lowers this to native + headroom before JLI_Launch.
+    WitchSetJetsamLimitMB(WitchJetsamFootprintMB());
 }
 
 - (void)updatePreferenceChanges {

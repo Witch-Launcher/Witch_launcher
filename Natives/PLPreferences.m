@@ -106,9 +106,10 @@
             @"vsync": @NO,
             @"max_framerate": @"0",
             // Uncapped present: lets the render loop run faster than the panel
-            // refresh (the extra frames are dropped at present time). Default
-            // OFF so the stock behaviour stays display-paced.
-            @"uncapped": @NO
+            // refresh; frames that find no drawable are dropped at present
+            // time. Default ON so no renderer is pinned to the panel refresh
+            // by -[CAMetalLayer nextDrawable].
+            @"uncapped": @YES
         }.mutableCopy,
         @"control": @{
             @"default_ctrl": @"default.json",
@@ -188,7 +189,9 @@
             @"env_variables": @"",
             @"lwjgl_version": @"(auto)",
             @"auto_ram": @(!getEntitlementValue(@"com.apple.private.memorystatus")),
-            @"allocated_memory": [NSNumber numberWithFloat:roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.25)],
+            @"heap_memory": [NSNumber numberWithFloat:roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.25)],
+            @"native_memory": @832,
+            @"allocated_memory": [NSNumber numberWithFloat:roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.25) + 832],
             // JDK 8 code cache (MB): pre-committed at VM init so the classic
             // JIT path never needs a mid-load expansion (which failed on iOS).
             // Auto keeps the previous fixed 128 MB pre-commit; turning it off
@@ -262,7 +265,8 @@
             @"shader_cache": @(0),
             @"r11g11b10f_fallback": @NO
         }.mutableCopy,
-        // SimpleFPEWrapper (fixed-function OpenGL -> GLES) on top of MobileGL.
+        // SimpleFPEWrapper (fixed-function OpenGL -> GLES) over any EGL
+        // renderer (MobileGL, MobileGlues, ANGLE, LTW, Mesa EGL).
         // Global default; each profile can override with its "simplefpe" key.
         // Key MUST exist here or setObject silently drops writes.
         @"simplefpe": @{
@@ -509,6 +513,29 @@
             NSLog(@"[PLPreferences] Migrated allocated_memory from %.0f to %.0f", currentMem, correctMem);
             pref[@"java"][@"allocated_memory"] = @(correctMem);
         }
+    }
+
+    // Split the old "allocated_memory" (which meant JVM heap) into the new
+    // heap + native budgets. Once heap_memory exists this block is a no-op.
+    if ([pref[@"java"] isKindOfClass:NSMutableDictionary.class] &&
+        !pref[@"java"][@"heap_memory"]) {
+        NSMutableDictionary *java = pref[@"java"];
+        const float physicalMB = NSProcessInfo.processInfo.physicalMemory / 1048576.0;
+        float nativeMB = [java[@"native_memory"] floatValue];
+        if (nativeMB < 704.0) {
+            nativeMB = 832.0;
+        }
+        float heapMB = [java[@"allocated_memory"] floatValue];
+        if (heapMB <= 0.0) {
+            heapMB = roundf(physicalMB * 0.25);
+        }
+        const float maxHeapMB = MAX(384.0, physicalMB * 0.90 - nativeMB);
+        heapMB = MIN(MAX(heapMB, 384.0), maxHeapMB);
+        java[@"native_memory"] = @(nativeMB);
+        java[@"heap_memory"] = @(heapMB);
+        java[@"allocated_memory"] = @(heapMB + nativeMB);
+        NSLog(@"[PLPreferences] Migrated RAM split: heap=%.0f native=%.0f total=%.0f",
+              heapMB, nativeMB, heapMB + nativeMB);
     }
 
     // One-time migration: mark as done so this block never runs again.

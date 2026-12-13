@@ -1,0 +1,37 @@
+name: WitchRamDonor
+
+options:
+  bundleIdPrefix: com.witch
+  deploymentTarget:
+    iOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    ENABLE_BITCODE: NO
+    CLANG_ENABLE_MODULES: YES
+    APPLICATION_EXTENSION_API_ONLY: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SKIP_INSTALL: YES
+    HEADER_SEARCH_PATHS:
+      - "$(inherited)"
+      - "../../Natives/RamDonor"
+
+targets:
+  WitchRamDonor:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.witch.zad626.RamDonor
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../../Frameworks"
+    dependencies:
+      - sdk: Foundation.framework

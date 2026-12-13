@@ -14,6 +14,8 @@
 #import "FontManager.h"
 #import "UILabel+AmethystMarquee.h"
 #import "system_monitor.h"
+#import "RamDonor/WitchRamDonor.h"
+#import "RamDonor/WitchRamBudget.h"
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -290,7 +292,9 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"navigate", @"label": localize(@"jit.title", nil), @"vc": @"WitchJITSettingsViewController"},
             header(@"settings.group.java"),
             @{@"type": @"picker", @"label": localize(@"preference.title.lwjgl_version", nil), @"key": @"java.lwjgl_version", @"options": lwjglItems, @"default": @"(auto)"},
-            @{@"type": @"slider", @"label": localize(@"preference.title.allocated_memory", nil), @"key": @"java.allocated_memory", @"min": @256, @"max": @((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.85), @"suffix": @"MB"},
+            @{@"type": @"slider", @"label": localize(@"preference.title.heap_memory", nil), @"key": @"java.heap_memory", @"min": @384, @"max": @(WitchMaxHeapMBForNative(WitchDefaultNativeMemoryMB())), @"suffix": @"MB"},
+            @{@"type": @"slider", @"label": localize(@"preference.title.native_memory", nil), @"key": @"java.native_memory", @"min": @704, @"max": @(MAX((NSInteger)704, (NSInteger)((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.35))), @"suffix": @"MB"},
+            @{@"type": @"slider", @"label": localize(@"preference.title.total_memory", nil), @"key": @"java.allocated_memory", @"min": @1088, @"max": @((NSInteger)((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.90)), @"suffix": @"MB", @"readonly": @YES},
             @{@"type": @"switch", @"label": localize(@"preference.title.auto_ram", nil), @"key": @"java.auto_ram"},
             @{@"type": @"switch", @"label": localize(@"preference.title.code_cache_auto", nil), @"key": @"java.code_cache_auto"},
             @{@"type": @"slider", @"label": localize(@"preference.title.code_cache", nil), @"key": @"java.code_cache_size", @"min": @32, @"max": @512, @"suffix": @"MB"},
@@ -430,14 +434,15 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"picker", @"label": localize(@"preference.title.mobilegl_async_shader_compile", nil), @"key": @"mobilegl.async_shader_compile", @"options": @[@"0", @"1", @"2"], @"default": @"0"},
             @{@"type": @"picker", @"label": localize(@"preference.title.mobilegl_shader_cache", nil), @"key": @"mobilegl.shader_cache", @"options": @[@"0", @"1", @"2"], @"default": @"0"},
             @{@"type": @"switch", @"label": localize(@"preference.title.mobilegl_r11g11b10f_fallback", nil), @"key": @"mobilegl.r11g11b10f_fallback"},
-            header(@"SimpleFPE"),
-            @{@"type": @"switch", @"label": @"SimpleFPEWrapper (fixed-function GL)", @"key": @"simplefpe.enabled"},
-            header(@"Requires the MobileGL renderer and iOS 16.3 or newer."),
             header(@"settings.group.tglmt"),
             @{@"type": @"switch", @"label": localize(@"preference.title.tglmt_diag", nil), @"key": @"tglmt.diag"},
             @{@"type": @"slider", @"label": localize(@"preference.title.tglmt_frames_in_flight", nil), @"key": @"tglmt.frames_in_flight", @"min": @1, @"max": @8, @"suffix": @""},
             @{@"type": @"slider", @"label": localize(@"preference.title.tglmt_buf_pool_slots", nil), @"key": @"tglmt.buf_pool_slots", @"min": @1, @"max": @8, @"suffix": @""},
             @{@"type": @"slider", @"label": localize(@"preference.title.tglmt_pool_mb", nil), @"key": @"tglmt.pool_mb", @"min": @32, @"max": @512, @"suffix": @"MB"},
+        ]},
+        @{@"title": @"SimpleFPE", @"items": @[
+            @{@"type": @"switch", @"label": @"SimpleFPEWrapper (fixed-function GL)", @"key": @"simplefpe.enabled"},
+            header(@"Global default; each profile can override it. Works with MobileGL, MobileGlues, ANGLE/TinyANGLE, LTW, and Mesa EGL. Requires iOS 16.3 or newer."),
         ]},
         @{@"title": localize(@"Network", nil), @"items": @[
             header(@"settings.group.witch"),
@@ -1156,6 +1161,40 @@ static BOOL isPercentPrefKey(NSString *key) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (tableView == _searchResultsTable) return nil;
+    NSArray *items = _sections[tableView.tag][@"items"];
+    BOOL hasRAMSettings = NO;
+    for (NSDictionary *item in items) {
+        if ([item[@"key"] isEqualToString:@"java.heap_memory"]) {
+            hasRAMSettings = YES;
+            break;
+        }
+    }
+    if (hasRAMSettings) {
+        WitchRamPlan plan = WitchResolveRamPlan();
+        NSString *donation = localize(plan.needsDonation ? @"preference.ram.on" : @"preference.ram.off", nil);
+        NSMutableString *footer = [NSMutableString stringWithFormat:
+            localize(@"preference.ram.status", nil),
+            (long)plan.heapMB, (long)plan.nativeMB, (long)plan.totalMB,
+            donation, (long)plan.safeHeapMB];
+        if (plan.totalWarns) {
+            [footer appendFormat:@"\n%@", localize(@"preference.ram.warning", nil)];
+        }
+        if (WitchRamDonorIsRunningInLiveContainer()) {
+            if (!WitchRamDonorIsAvailable()) {
+                [footer appendFormat:@"\n%@", localize(@"preference.ram.helper_missing", nil)];
+            } else if (!WitchRamDonorLiveContainerHelperSupportKnown()) {
+                [footer appendFormat:@"\n%@", localize(@"preference.ram.livecontainer", nil)];
+            } else if (WitchRamDonorLiveContainerHelperSupportEnabled()) {
+                [footer appendFormat:@"\n%@", localize(@"preference.ram.livecontainer_ready", nil)];
+            } else {
+                [footer appendFormat:@"\n%@", localize(@"preference.ram.livecontainer_disabled", nil)];
+            }
+        } else if (!WitchRamDonorIsAvailable()) {
+            [footer appendFormat:@"\n%@", localize(@"preference.ram.helper_missing", nil)];
+        }
+        return footer;
+    }
     if (tableView.tag == (NSInteger)(_sections.count - 1)) {
         return localize(@"Colors apply to the current theme (Light/Dark). Switch theme to customize each separately.", nil);
     }
@@ -1407,6 +1446,17 @@ static BOOL isPercentPrefKey(NSString *key) {
         }
         cell.detailTextLabel.text = display;
         cell.accessoryView = nil;
+        // Dependent pickers stay visible but disabled until their parent
+        // switch is on (e.g. the temperature unit without a temperature).
+        cell.userInteractionEnabled = YES;
+        cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
+        cell.detailTextLabel.textColor = ThemeManager.shared.accentColor;
+        NSString *requires = item[@"requires"];
+        if ([requires isKindOfClass:[NSString class]] && !getPrefBool(requires)) {
+            cell.userInteractionEnabled = NO;
+            cell.textLabel.textColor = ThemeManager.shared.secondaryTextColor;
+            cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
+        }
     } else if ([type isEqualToString:@"splash"]) {
         cell.detailTextLabel.text = [self splashMediaStatus];
         cell.accessoryView = nil;
@@ -1426,15 +1476,25 @@ static BOOL isPercentPrefKey(NSString *key) {
         UISlider *sl = (UISlider *)[cell.contentView viewWithTag:kSliderTag];
         label.text = item[@"label"];
         float val;
-        BOOL disabled = NO;
-        if ([item[@"key"] isEqualToString:@"java.allocated_memory"] && getPrefBool(@"java.auto_ram")) {
-            CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
-            val = roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * autoRatio);
-            disabled = YES;
-        } else if ([item[@"key"] isEqualToString:@"java.code_cache_size"] && getPrefBool(@"java.code_cache_auto")) {
+        BOOL disabled = [item[@"readonly"] boolValue];
+        NSString *sliderKey = item[@"key"];
+        if ([sliderKey isEqualToString:@"java.heap_memory"] ||
+            [sliderKey isEqualToString:@"java.native_memory"] ||
+            [sliderKey isEqualToString:@"java.allocated_memory"]) {
+            WitchRamPlan ramPlan = WitchResolveRamPlan();
+            if ([sliderKey isEqualToString:@"java.heap_memory"]) {
+                val = ramPlan.heapMB;
+                disabled = ramPlan.autoHeap;
+            } else if ([sliderKey isEqualToString:@"java.native_memory"]) {
+                val = ramPlan.nativeMB;
+            } else {
+                val = ramPlan.totalMB;
+                disabled = YES;
+            }
+        } else if ([sliderKey isEqualToString:@"java.code_cache_size"] && getPrefBool(@"java.code_cache_auto")) {
             val = 128;
             disabled = YES;
-        } else if ([item[@"key"] isEqualToString:@"amethyst_bg_blur"]) {
+        } else if ([sliderKey isEqualToString:@"amethyst_bg_blur"]) {
             val = ThemeManager.shared.backgroundBlurIntensity;
         } else if ([item[@"key"] isEqualToString:@"amethyst_ui_opacity"]) {
             val = ThemeManager.shared.uiOpacity * 100.0;
@@ -1456,11 +1516,6 @@ static BOOL isPercentPrefKey(NSString *key) {
             val = [[NSUserDefaults standardUserDefaults] floatForKey:item[@"key"]];
         } else {
             val = getPrefFloat(item[@"key"]);
-            if ([item[@"key"] isEqualToString:@"java.allocated_memory"] && val < [item[@"min"] floatValue]) {
-                CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
-                val = roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * autoRatio);
-                setPrefFloat(@"java.allocated_memory", val);
-            }
             // The FidelityFX sliders are shown in percent but the preference
             // holds a factor (0.25..1.0 etc.). Without the conversion the
             // slider wrote e.g. 70 into the preference, the launcher clamped
@@ -1473,6 +1528,10 @@ static BOOL isPercentPrefKey(NSString *key) {
         if (val == 0 && ![item[@"key"] isEqualToString:@"amethyst_bg_blur"] && ![item[@"key"] isEqualToString:@"amethyst_ui_opacity"] && ![item[@"key"] isEqualToString:@"amethyst_card_opacity"] && !([item[@"key"] hasPrefix:@"amethyst_"] && [item[@"key"] hasSuffix:@"_blur"]) && ![item[@"key"] isEqualToString:@"general.widget_bg_opacity"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_radius"] && ![item[@"key"] isEqualToString:@"amethyst_shell_gap"] && ![item[@"key"] isEqualToString:@"amethyst_shell_inner_gap"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_width"] && ![item[@"key"] isEqualToString:@"amethyst_ui_border_enabled"] && ![item[@"key"] isEqualToString:@"appearance.splash_blur"] && !isPercentPrefKey(item[@"key"]) && !disabled) val = [item[@"min"] floatValue] + ([item[@"max"] floatValue] - [item[@"min"] floatValue]) / 2;
         sl.minimumValue = [item[@"min"] floatValue];
         sl.maximumValue = [item[@"max"] floatValue];
+        if ([sliderKey isEqualToString:@"java.heap_memory"]) {
+            WitchRamPlan ramPlan = WitchResolveRamPlan();
+            sl.maximumValue = MAX(sl.minimumValue, (float)WitchMaxHeapMBForNative(ramPlan.nativeMB));
+        }
         sl.value = val;
         sl.enabled = !disabled;
         sl.thumbTintColor = disabled ? ThemeManager.shared.separatorColor : ThemeManager.shared.accentColor;
@@ -1734,17 +1793,23 @@ static BOOL isPercentPrefKey(NSString *key) {
     NSIndexPath *ip = [table indexPathForCell:cell];
     if (!ip) return;
     NSDictionary *item = [self itemAtIndexPath:ip inTable:table];
+    const BOOL isAutoRAM = [item[@"key"] isEqualToString:@"java.auto_ram"];
+    WitchRamPlan planBefore = isAutoRAM ? WitchResolveRamPlan() : (WitchRamPlan){0};
     setPrefBool(item[@"key"], sender.on);
     if ([item[@"key"] isEqualToString:@"amethyst_ui_border_enabled"]) {
         // UI border lives in NSUserDefaults (ThemeManager reads it from there).
         // The setter posts a targeted shell notification plus one coalesced
         // full broadcast; an extra direct post here caused a double relayout.
         ThemeManager.shared.uiBorderEnabled = sender.on;
-    } else if ([item[@"key"] isEqualToString:@"java.auto_ram"]) {
+    } else if (isAutoRAM) {
         if (!sender.on) {
-            CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
-            float autoVal = roundf((NSProcessInfo.processInfo.physicalMemory / 1048576) * autoRatio);
-            setPrefFloat(@"java.allocated_memory", autoVal);
+            // Turning Auto off keeps the heap Auto picked, so the manual
+            // sliders start from the value the user was already running.
+            setPrefInt(@"java.heap_memory", planBefore.heapMB);
+            setPrefInt(@"java.allocated_memory", planBefore.totalMB);
+        } else {
+            WitchRamPlan autoPlan = WitchResolveRamPlan();
+            WitchStoreRamPlan(autoPlan);
         }
         [self reloadTables];
     } else if ([item[@"key"] isEqualToString:@"java.code_cache_auto"]) {
@@ -1755,6 +1820,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"general.marquee_enabled"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
+    } else if ([item[@"key"] isEqualToString:@"general.widget_show_temp"]) {
+        // The temperature unit row is locked while temperature is off.
+        [self reloadTables];
     }
 }
 
@@ -1780,8 +1848,19 @@ static BOOL isPercentPrefKey(NSString *key) {
     NSIndexPath *ip = [table indexPathForCell:cell];
     if (!ip) return;
     NSDictionary *item = [self itemAtIndexPath:ip inTable:table];
+    NSString *key = item[@"key"];
     float val = roundf(sender.value);
-    if ([item[@"key"] isEqualToString:@"amethyst_bg_blur"]) {
+    if ([key isEqualToString:@"java.heap_memory"]) {
+        WitchRamPlan plan = WitchResolveRamPlan();
+        val = MIN(MAX(val, 384.0f), (float)WitchMaxHeapMBForNative(plan.nativeMB));
+        setPrefInt(key, (NSInteger)val);
+        sender.value = val;
+    } else if ([key isEqualToString:@"java.native_memory"]) {
+        const NSInteger maxNative = MAX((NSInteger)704, (NSInteger)((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.35));
+        val = MIN(MAX(val, 704.0f), (float)maxNative);
+        setPrefInt(key, (NSInteger)val);
+        sender.value = val;
+    } else if ([key isEqualToString:@"amethyst_bg_blur"]) {
         ThemeManager.shared.backgroundBlurIntensity = val;
     } else if ([item[@"key"] isEqualToString:@"amethyst_ui_opacity"]) {
         ThemeManager.shared.uiOpacity = val / 100.0;
@@ -1847,6 +1926,13 @@ static BOOL isPercentPrefKey(NSString *key) {
     NSIndexPath *ip = [table indexPathForCell:cell];
     if (!ip) return;
     NSDictionary *item = [self itemAtIndexPath:ip inTable:table];
+    if ([item[@"key"] isEqualToString:@"java.heap_memory"] ||
+        [item[@"key"] isEqualToString:@"java.native_memory"]) {
+        WitchRamPlan plan = WitchResolveRamPlan();
+        WitchStoreRamPlan(plan);
+        [self reloadTables];
+        return;
+    }
     if ([item[@"key"] isEqualToString:@"amethyst_ui_scale"]) {
         // Scaling the window while the finger is still on this slider makes
         // the track move under the touch. Apply once the drag settles.
@@ -1890,6 +1976,8 @@ static BOOL isPercentPrefKey(NSString *key) {
 }
 
 - (void)showPickerForItem:(NSDictionary *)item fromTable:(UITableView *)table {
+    NSString *requires = item[@"requires"];
+    if ([requires isKindOfClass:[NSString class]] && !getPrefBool(requires)) return;
     NSArray *options = item[@"options"];
     if (![options isKindOfClass:[NSArray class]] || options.count == 0) {
         showDialog(@"No Options", @"No options available for this setting.");

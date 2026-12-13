@@ -14,6 +14,7 @@ endif()
 
 include_directories(
   "."
+  "RamDonor"
   "LogEngine"
   "LogUpload"
   "external/AFNetworking/AFNetworking"
@@ -253,6 +254,9 @@ add_executable(Witch
   main.m
   main_hook.m
   JavaLauncher.m
+  RamDonor/WitchRamBudget.m
+  RamDonor/WitchRamDonor.m
+  RamDonor/WitchRamDonorJVMBridge.m
   external/fishhook/fishhook.c
   UIKit+hook.m
   MemSampler.m
