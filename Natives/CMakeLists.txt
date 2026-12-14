@@ -261,6 +261,7 @@ add_executable(Witch
   UIKit+hook.m
   MemSampler.m
   WitchMemoryPressure.m
+  WitchRamAlert.m
   PerfRecorder.m
 
   authenticator/BaseAuthenticator.m

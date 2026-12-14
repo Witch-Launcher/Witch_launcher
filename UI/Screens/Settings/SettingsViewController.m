@@ -296,6 +296,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"slider", @"label": localize(@"preference.title.native_memory", nil), @"key": @"java.native_memory", @"min": @704, @"max": @(MAX((NSInteger)704, (NSInteger)((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.35))), @"suffix": @"MB"},
             @{@"type": @"slider", @"label": localize(@"preference.title.total_memory", nil), @"key": @"java.allocated_memory", @"min": @1088, @"max": @((NSInteger)((NSProcessInfo.processInfo.physicalMemory / 1048576) * 0.90)), @"suffix": @"MB", @"readonly": @YES},
             @{@"type": @"switch", @"label": localize(@"preference.title.auto_ram", nil), @"key": @"java.auto_ram"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.ram_never_warn", nil), @"key": @"warnings.ram_never_warn"},
             @{@"type": @"switch", @"label": localize(@"preference.title.code_cache_auto", nil), @"key": @"java.code_cache_auto"},
             @{@"type": @"slider", @"label": localize(@"preference.title.code_cache", nil), @"key": @"java.code_cache_size", @"min": @32, @"max": @512, @"suffix": @"MB"},
             @{@"type": @"text", @"label": localize(@"preference.title.java_args", nil), @"key": @"java.java_args", @"placeholder": @"-Xmx2G -Xms512M"},

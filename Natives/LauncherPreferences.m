@@ -95,7 +95,13 @@ void setPrefInt(NSString *key, NSInteger value) {
 void resetWarnings() {
     for (int i = 0; i < pref.globalPref[@"warnings"].count; i++) {
         NSString *key = pref.globalPref[@"warnings"].allKeys[i];
-        pref.globalPref[@"warnings"][key] = @YES;
+        // ram_never_warn has the opposite polarity (YES = silenced): resetting
+        // warnings must re-show dialogs, never silently suppress this one.
+        if ([key isEqualToString:@"ram_never_warn"]) {
+            pref.globalPref[@"warnings"][key] = @NO;
+        } else {
+            pref.globalPref[@"warnings"][key] = @YES;
+        }
     }
 }
 

@@ -12,6 +12,16 @@
 - (void)appErrorDialog_teardownWindow;
 @end
 
+// Live presentation overlays (main thread only), so a tagged dialog can be
+// retracted when its presenting context goes away instead of floating over
+// whatever screen replaces it.
+static NSMutableArray<UIView *> *AppErrorDialogLiveOverlays(void) {
+    static NSMutableArray<UIView *> *live = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ live = [NSMutableArray array]; });
+    return live;
+}
+
 @implementation AppErrorDialog
 
 + (AppErrorKind)kindForLegacyTitle:(NSString *)title {
@@ -66,6 +76,22 @@
         secondaryTitle:(NSString *)secondaryTitle
              onPrimary:(void(^)(void))onPrimary
            onSecondary:(void(^)(void))onSecondary {
+    [self presentWithKind:kind title:title message:message
+             primaryTitle:primaryTitle secondaryTitle:secondaryTitle
+            accessoryView:nil onPrimary:onPrimary onSecondary:onSecondary
+                onDismiss:nil tag:nil];
+}
+
++ (void)presentWithKind:(AppErrorKind)kind
+                  title:(NSString *)title
+                message:(NSString *)message
+           primaryTitle:(NSString *)primaryTitle
+         secondaryTitle:(NSString *)secondaryTitle
+          accessoryView:(UIView *)accessoryView
+              onPrimary:(void(^)(void))onPrimary
+            onSecondary:(void(^)(void))onSecondary
+              onDismiss:(void(^)(void))onDismiss
+                    tag:(id)tag {
     dispatch_async(dispatch_get_main_queue(), ^{
         // Dedicated window above everything (alerts, pickers, sheets):
         // windowLevel Alert+1 always wins regardless of the present stack.
@@ -112,6 +138,10 @@
         // and the transparent Alert+1 window would stay up forever eating all
         // touches — app renders but nothing responds after OK.)
         objc_setAssociatedObject(overlay, "errorDialogWindow", window, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (tag) {
+            objc_setAssociatedObject(overlay, "dialogTag", tag, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        [AppErrorDialogLiveOverlays() addObject:overlay];
         // Pin to host edges so rotation is handled.
         overlay.translatesAutoresizingMaskIntoConstraints = NO;
         [NSLayoutConstraint activateConstraints:@[
@@ -166,6 +196,14 @@
         msgLabel.numberOfLines = 0;
         [card addSubview:msgLabel];
 
+        // Optional caller-supplied row (e.g. a "don't show again" checkbox)
+        // between the message and the buttons. The caller owns its state;
+        // the dialog only carries layout.
+        if (accessoryView) {
+            accessoryView.translatesAutoresizingMaskIntoConstraints = NO;
+            [card addSubview:accessoryView];
+        }
+
         UIButton *primaryBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         primaryBtn.translatesAutoresizingMaskIntoConstraints = NO;
         primaryBtn.backgroundColor = accent;
@@ -208,11 +246,18 @@
             [msgLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:8],
             [msgLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:18],
             [msgLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-18],
-            [primaryBtn.topAnchor constraintGreaterThanOrEqualToAnchor:msgLabel.bottomAnchor constant:14],
+            [primaryBtn.topAnchor constraintGreaterThanOrEqualToAnchor:(accessoryView ? accessoryView.bottomAnchor : msgLabel.bottomAnchor) constant:14],
             [primaryBtn.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
             [primaryBtn.heightAnchor constraintEqualToConstant:42],
             [primaryBtn.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16],
             nil];
+        if (accessoryView) {
+            [constraints addObjectsFromArray:@[
+                [accessoryView.topAnchor constraintEqualToAnchor:msgLabel.bottomAnchor constant:12],
+                [accessoryView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:18],
+                [accessoryView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-18],
+            ]];
+        }
         if (secondaryBtn) {
             [constraints addObjectsFromArray:@[
                 [primaryBtn.trailingAnchor constraintEqualToAnchor:card.centerXAnchor constant:-6],
@@ -249,9 +294,28 @@
         // Retain blocks via associated objects on overlay
         if (onPrimary) objc_setAssociatedObject(overlay, "onPrimary", [onPrimary copy], OBJC_ASSOCIATION_COPY_NONATOMIC);
         if (onSecondary) objc_setAssociatedObject(overlay, "onSecondary", [onSecondary copy], OBJC_ASSOCIATION_COPY_NONATOMIC);
+        if (onDismiss) objc_setAssociatedObject(overlay, "onDismiss", [onDismiss copy], OBJC_ASSOCIATION_COPY_NONATOMIC);
         [primaryBtn addTarget:overlay action:@selector(appErrorDialog_primaryTapped) forControlEvents:UIControlEventTouchUpInside];
         [secondaryBtn addTarget:overlay action:@selector(appErrorDialog_secondaryTapped) forControlEvents:UIControlEventTouchUpInside];
         (void)dismiss;
+    });
+}
+
++ (void)dismissPresentationsWithTag:(id)tag {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // Copy: teardown mutates the live list while we walk it.
+        for (UIView *overlay in [AppErrorDialogLiveOverlays() copy]) {
+            id overlayTag = objc_getAssociatedObject(overlay, "dialogTag");
+            if (tag && ![overlayTag isEqual:tag]) {
+                continue;
+            }
+            // Retract silently: no button callbacks, no onDismiss — the
+            // presenting context is gone, this is cleanup, not a choice.
+            [UIView animateWithDuration:0.16 animations:^{ overlay.alpha = 0; }
+                             completion:^(BOOL f) {
+                                 [overlay appErrorDialog_teardownWindow];
+                             }];
+        }
     });
 }
 
@@ -260,6 +324,7 @@
 @implementation UIView (AppErrorDialogTap)
 
 - (void)appErrorDialog_teardownWindow {
+    [AppErrorDialogLiveOverlays() removeObject:self];
     UIWindow *window = objc_getAssociatedObject(self, "errorDialogWindow");
     [self removeFromSuperview];
     if (window) {
@@ -270,9 +335,12 @@
 }
 
 - (void)appErrorDialog_dimTapped {
-    // Dismiss without firing any button callback.
+    // Dismiss without firing any button callback (onDismiss still runs so a
+    // caller-provided accessory row can apply its state either way).
+    void (^onDismiss)(void) = objc_getAssociatedObject(self, "onDismiss");
     [UIView animateWithDuration:0.16 animations:^{ self.alpha = 0; } completion:^(BOOL f) {
         [self appErrorDialog_teardownWindow];
+        if (onDismiss) onDismiss();
     }];
 }
 

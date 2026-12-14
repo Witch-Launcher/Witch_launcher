@@ -379,7 +379,11 @@
             @"api_key": @""
         }.mutableCopy;
         defaults[@"warnings"] = @{
-            @"local_warn": @YES
+            @"local_warn": @YES,
+            // YES = never show the in-game RAM-full warning dialog. Settable
+            // from Settings > Game and from the dialog's own checkbox;
+            // turning it back OFF in Settings re-enables the dialog.
+            @"ram_never_warn": @NO
         }.mutableCopy;
         // TODO: isolate this or add account picker into profile editor(?)
         defaults[@"internal"][@"selected_account"] = @"";

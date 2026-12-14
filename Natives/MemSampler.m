@@ -1,5 +1,6 @@
 #import "MemSampler.h"
 #import "WitchMemoryPressure.h"
+#import "WitchRamAlert.h"
 #import <Foundation/Foundation.h>
 #import <mach/mach.h>
 #import <dispatch/dispatch.h>
@@ -18,8 +19,11 @@ static BOOL gMemSamplerRunning = NO;
 // and NSLog are not signal-safe; sampling while HotSpot reports a fatal error
 // deadlocks on the malloc zone lock and recurses into JVM_handle_bsd_signal.
 static volatile sig_atomic_t gMemSamplerCrashing = 0;
-// Master switch (default ON = current behavior). Set from the
-// debug.mem_sample_log preference before Start.
+// Logging switch (default ON = current behavior). Set from the
+// debug.mem_sample_log preference before Start. Gates only the [MemSample]/
+// MobileGL diagnostic dumps: sampling and the 75%/90% threshold handling
+// (WitchMemoryPressureHandle + the RAM-full warning dialog) always run, so
+// the dialog still appears on builds where sample logging defaults OFF.
 static BOOL gMemSamplerEnabled = YES;
 
 void WitchMemSamplerSetEnabled(BOOL enabled) {
@@ -33,6 +37,9 @@ typedef void (*MobileGLDumpMemoryStatsFn)(void);
 static MobileGLDumpMemoryStatsFn gMobileGLDumpFn = NULL;
 
 static void WitchMaybeDumpMobileGL(void) {
+    if (!gMemSamplerEnabled) {
+        return;
+    }
     // Retry the probe on every tick until MobileGL is loaded: probing once and
     // latching NULL misses it, because libMobileGL.dylib is dlopen'd lazily at
     // first context creation, well after the sampler starts. One dlsym per 30s
@@ -117,17 +124,19 @@ static void WitchLogMemSample(const char *tag) {
     size_t available = os_proc_available_memory();
     uint64_t limit = footprint + available;
     double usedPct = limit > 0 ? (double)footprint / (double)limit * 100.0 : 0.0;
-    NSLog(@"[MemSample]%s footprint=%lluMB (internal=%lluMB compressed=%lluMB external=%lluMB mz=%lluMB regions=%llu) avail=%zuMB used=%.0f%% peak=%lluMB",
-          tag ? tag : "",
-          (unsigned long long)(footprint / 1048576),
-          (unsigned long long)(internal / 1048576),
-          (unsigned long long)(compressed / 1048576),
-          (unsigned long long)(external / 1048576),
-          (unsigned long long)(WitchMallocInUseBytes() / 1048576),
-          (unsigned long long)regions,
-          available / 1048576,
-          usedPct,
-          (unsigned long long)(gMemPeakFootprint / 1048576));
+    if (gMemSamplerEnabled) {
+        NSLog(@"[MemSample]%s footprint=%lluMB (internal=%lluMB compressed=%lluMB external=%lluMB mz=%lluMB regions=%llu) avail=%zuMB used=%.0f%% peak=%lluMB",
+              tag ? tag : "",
+              (unsigned long long)(footprint / 1048576),
+              (unsigned long long)(internal / 1048576),
+              (unsigned long long)(compressed / 1048576),
+              (unsigned long long)(external / 1048576),
+              (unsigned long long)(WitchMallocInUseBytes() / 1048576),
+              (unsigned long long)regions,
+              available / 1048576,
+              usedPct,
+              (unsigned long long)(gMemPeakFootprint / 1048576));
+    }
     // Hysteresis: sau một lần giải phóng (GC/trim/đóng world) mà footprint tụt
     // về dưới 65% thì arm lại cảnh báo — nếu không, lần chạm trần thứ hai (tắt
     // rồi bật lại Voxy) không trim gì và process chết vì per-process-limit.
@@ -142,17 +151,21 @@ static void WitchLogMemSample(const char *tag) {
         // the moment that matters if the process dies seconds later.
         WitchMaybeDumpMobileGL();
         WitchMemoryPressureHandle(NO);
+        WitchRamAlertShow(footprint, limit, usedPct, NO);
     }
     if (!gMemWarned90 && usedPct >= 90.0) {
         gMemWarned90 = YES;
         NSLog(@"[MemSample] CRITICAL: footprint at %.0f%% of Jetsam allowance — kill imminent, expect jetsam termination", usedPct);
         WitchMaybeDumpMobileGL();
         WitchMemoryPressureHandle(YES);
+        WitchRamAlertShow(footprint, limit, usedPct, YES);
     }
 }
 
 void WitchMemSampleMark(const char *tag) {
-    if (!gMemSamplerEnabled || gMemSamplerCrashing) return;
+    // Threshold handling runs even with sample logging OFF (the logging gate
+    // lives inside WitchLogMemSample); only the crash guard applies here.
+    if (gMemSamplerCrashing) return;
     char buf[96];
     if (tag) {
         snprintf(buf, sizeof(buf), "[%s]", tag);
@@ -180,9 +193,9 @@ void WitchMemSamplerStart(void) {
           (unsigned long long)(bootExternal / 1048576),
           (unsigned long long)(WitchMallocInUseBytes() / 1048576), bootAvail / 1048576,
           (unsigned long long)bootRegions);
-    if (!gMemSamplerEnabled) {
-        return;
-    }
+    // The timer always runs (even with sample logging OFF) so the 75%/90%
+    // RAM warning thresholds are still evaluated; gMemSamplerEnabled only
+    // gates the log lines and MobileGL dumps inside the sample path.
     if (gMemSamplerTimer != NULL) {
         return;
     }
@@ -230,6 +243,9 @@ void WitchMemSamplerStop(void) {
     gMemWarned90 = NO;
     gMemSampleCount = 0;
     gMemPeakFootprint = 0;
+    // Returning to the launcher swaps the root VC, dropping any RAM warning
+    // still on screen without its handler running; re-arm it for next session.
+    WitchRamAlertReset();
 }
 
 void WitchMemSamplerNoteCrash(void) {

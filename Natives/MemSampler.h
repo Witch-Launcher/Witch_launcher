@@ -6,9 +6,11 @@
 // Started once when the game JVM launches; logs one line per interval so the
 // footprint curve (native + GPU/IOKit, invisible to JVM heap stats) can be
 // correlated with game log events (world join, chunk builds, etc.).
-// Master switch for the whole sampler (memory-measurement logging).
-// Must be called before WitchMemSamplerStart; when NO, Start does nothing
-// and Mark is a no-op (zero log lines, zero timer, zero MobileGL dumps).
+// Logging switch for the sampler (memory-measurement logging).
+// Must be called before WitchMemSamplerStart. When NO, the [MemSample] log
+// lines and MobileGL dumps are silenced, but the timer still runs and the
+// 75%/90% thresholds still fire (cache trim/GC + the RAM-full warning
+// dialog), because those protect the session rather than diagnose it.
 void WitchMemSamplerSetEnabled(BOOL enabled);
 void WitchMemSamplerStart(void);
 

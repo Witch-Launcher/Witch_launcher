@@ -2066,10 +2066,10 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
     startJVMStartupWatchdog(jit26Handshake, jitNowMs());
 
     // Footprint sampler for Jetsam diagnosis (native + GPU memory invisible
-    // to JVM heap stats). Logs every 2s until the process dies.
-    // Fully gated by debug.mem_sample_log (Developer switch, default ON):
-    // OFF = zero [MemSample]/[MobileGL-MemStats] lines, no timer at all.
-    // A missing key (old installs) means ON.
+    // to JVM heap stats). Samples every 2s until the process dies.
+    // debug.mem_sample_log (Developer switch) gates only the diagnostic log
+    // lines/dumps: the sampler timer and its 75%/90% RAM warning dialog run
+    // either way. A missing key (old installs) means logging ON.
     id memLogPref = getPrefObject(@"debug.mem_sample_log");
     BOOL memLogEnabled = memLogPref ? [memLogPref boolValue] : YES;
     WitchMemSamplerSetEnabled(memLogEnabled);

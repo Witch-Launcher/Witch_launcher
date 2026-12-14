@@ -609,6 +609,14 @@
 "preference.detail.debug_render_log" = "When ON, all render error logs are recorded (LTW wrapper + EGL diagnostics). Default follows the build branch: ON for beta builds, OFF otherwise. Turn OFF to fully disable render logging and avoid CPU/GPU overhead.";
 "preference.title.debug_mem_sample_log" = "Memory sampling log";
 "preference.detail.debug_mem_sample_log" = "When ON, memory footprint is logged every 5s for Jetsam diagnosis. Default follows the build branch: ON for beta builds, OFF otherwise. Turn OFF to fully disable all memory-measurement logging.";
+"preference.title.ram_never_warn" = "Never show RAM-full warning";
+"preference.detail.ram_never_warn" = "When ON, the in-game warning shown as memory approaches the system limit (which can crash the game) will never appear. Turn OFF to show it again. You can also turn this on from the warning dialog itself.";
+"ram_alert.title" = "Memory almost full";
+"ram_alert.title_critical" = "Memory near crash limit";
+"ram_alert.message" = "Current memory use: %1$lld MB\nCritical limit: %2$lld MB\nAbout %3$.0f%% used\n\nPlease save your world and exit the game soon to avoid being killed by the system for running out of memory.";
+"ram_alert.critical_suffix" = "The game may be closed by the system at any moment — save right away.";
+"ram_alert.never_show" = "Don't show this warning again";
+"ram_alert.got_it" = "Got it";
 "preference.title.debug_hide_home_indicator" = "Hide home indicator";
 "preference.detail.debug_hide_home_indicator" = "This will disable home indicator locking. You will need to use Guided Access to hide and lock home indicator at the same time.";
 
