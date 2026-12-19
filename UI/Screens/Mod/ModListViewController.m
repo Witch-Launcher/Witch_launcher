@@ -445,9 +445,6 @@
 @property (nonatomic) BOOL isRestoringPage;
 @property (nonatomic) BOOL adjustingContentOffset;
 
-@property (nonatomic) NSDictionary *versionSelectionMod;
-@property (nonatomic) NSDictionary *downloadMod;
-@property (nonatomic) NSArray *downloadDependencies;
 @property (nonatomic) NSMutableArray *dependencyInstallTasks;
 @property (nonatomic) DownloadProgressOverlay *dependencyOverlay;
 - (void)presentDependencyPopupForVersion:(NSDictionary *)version downloadMod:(NSDictionary *)downloadMod requiredDeps:(NSArray *)requiredDeps titles:(NSDictionary *)titles;
@@ -1102,14 +1099,15 @@ static const NSInteger kModActionLoadingTag = 9001;
 
 - (void)presentVersionPickerWithCompatible:(NSArray *)compatible
                                     other:(NSArray *)other
-                               fromButton:(UIButton *)sender {
+                               fromButton:(UIButton *)sender
+                                    forMod:(NSDictionary *)mod {
     ModVersionPickerViewController *picker = [[ModVersionPickerViewController alloc] init];
     picker.compatibleVersions = compatible;
     picker.otherVersions = other;
 
     __weak typeof(self) weakSelf = self;
     picker.onSelect = ^(NSDictionary *version) {
-        [weakSelf selectModVersion:version];
+        [weakSelf showDownloadPopupForMod:mod withSelectedVersion:version];
     };
 
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
@@ -1140,7 +1138,6 @@ static const NSInteger kModActionLoadingTag = 9001;
 
 - (void)showVersionSelectorForMod:(NSDictionary *)mod fromButton:(UIButton *)sender {
     [HapticManager.shared play:HapticTypeLight];
-    _versionSelectionMod = mod;
 
     [self setModActionButtonLoading:sender loading:YES];
 
@@ -1150,7 +1147,7 @@ static const NSInteger kModActionLoadingTag = 9001;
     __weak UIButton *weakSender = sender;
 
     [ModSourceService loadVersionsForMod:mod completion:^(NSArray<NSDictionary *> *versions, NSError *error) {
-        [weakSelf handleLoadedVersions:versions error:error targetVersion:targetVersion targetLoader:targetLoader sender:weakSender];
+        [weakSelf handleLoadedVersions:versions error:error targetVersion:targetVersion targetLoader:targetLoader sender:weakSender mod:mod];
     }];
 }
 
@@ -1158,7 +1155,8 @@ static const NSInteger kModActionLoadingTag = 9001;
                        error:(NSError *)error
                targetVersion:(NSString *)targetVersion
                 targetLoader:(NSString *)targetLoader
-                      sender:(UIButton *)sender {
+                      sender:(UIButton *)sender
+                         mod:(NSDictionary *)mod {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableArray *compatible = nil;
         NSMutableArray *other = nil;
@@ -1174,15 +1172,9 @@ static const NSInteger kModActionLoadingTag = 9001;
                 return;
             }
 
-            [self presentVersionPickerWithCompatible:compatible other:other fromButton:sender];
+            [self presentVersionPickerWithCompatible:compatible other:other fromButton:sender forMod:mod];
         });
     });
-}
-
-- (void)selectModVersion:(NSDictionary *)version {
-    if (_versionSelectionMod) {
-        [self showDownloadPopupForMod:_versionSelectionMod withSelectedVersion:version];
-    }
 }
 
 #pragma mark - Download Popup with Dependencies
@@ -1193,11 +1185,9 @@ static const NSInteger kModActionLoadingTag = 9001;
 
 - (void)showDownloadPopupForMod:(NSDictionary *)mod withSelectedVersion:(NSDictionary *)selectedVersion {
     [HapticManager.shared play:HapticTypeLight];
-    _downloadMod = mod;
 
     if (selectedVersion) {
-        _downloadDependencies = selectedVersion[@"dependencies"] ?: @[];
-        [self showDependencyPopupWithVersion:selectedVersion];
+        [self showDependencyPopupWithVersion:selectedVersion downloadMod:mod];
         return;
     }
 
@@ -1212,17 +1202,15 @@ static const NSInteger kModActionLoadingTag = 9001;
             NSDictionary *versionToUse = [weakSelf bestVersionForSelected:versions];
             if (!versionToUse) versionToUse = versions.firstObject;
 
-            weakSelf.downloadDependencies = versionToUse[@"dependencies"] ?: @[];
-            [weakSelf showDependencyPopupWithVersion:versionToUse];
+            [weakSelf showDependencyPopupWithVersion:versionToUse downloadMod:mod];
         });
     }];
 }
 
-- (void)showDependencyPopupWithVersion:(NSDictionary *)version {
+- (void)showDependencyPopupWithVersion:(NSDictionary *)version downloadMod:(NSDictionary *)downloadMod {
     __weak typeof(self) weakSelf = self;
-    NSDictionary *downloadMod = _downloadMod;
 
-    NSArray *deps = version[@"dependencies"];
+    NSArray *deps = version[@"dependencies"] ?: @[];
     NSMutableArray *requiredDeps = [NSMutableArray array];
     for (NSDictionary *dep in deps) {
         if ([dep[@"dependency_type"] isEqualToString:@"required"]) {
@@ -1281,9 +1269,8 @@ static const NSInteger kModActionLoadingTag = 9001;
         @{@"title": installTitle, @"icon": @"tray.and.arrow.down"},
         @{@"title": localize(@"mod.download_only", nil), @"icon": @"arrow.down.circle"},
     ] selectedIndex:NSNotFound selection:^(NSInteger idx) {
-        weakSelf.downloadMod = downloadMod;
-        if (idx == 0) [weakSelf installModWithDependencies:version];
-        else [weakSelf downloadModOnly:version];
+        if (idx == 0) [weakSelf installModWithDependencies:version downloadMod:downloadMod];
+        else [weakSelf downloadModOnly:version downloadMod:downloadMod];
     }];
 }
 
@@ -1320,7 +1307,28 @@ static const NSInteger kModActionLoadingTag = 9001;
     return [fm fileExistsAtPath:offPath];
 }
 
-- (void)installModWithDependencies:(NSDictionary *)version {
+- (void)recordDependencyProjectId:(NSString *)projectId
+                            title:(NSString *)title
+                    versionNumber:(NSString *)versionNumber
+                         filename:(NSString *)filename
+                          iconURL:(NSString *)iconURL
+                           source:(NSString *)source
+                        mcVersion:(NSString *)mcVersion
+                           loader:(NSString *)loader {
+    [[InstalledModsManager shared] recordProjectId:projectId
+                                             title:title
+                                     versionNumber:versionNumber
+                                          filename:filename
+                                           iconURL:iconURL
+                                            source:source
+                                          category:InstalledItemCategoryMod
+                                         mcVersion:mcVersion
+                                            loader:loader
+                                       projectType:@"mod"
+                                           profile:nil];
+}
+
+- (void)installModWithDependencies:(NSDictionary *)version downloadMod:(NSDictionary *)downloadMod {
     if (VersionDirectoryManager.shared.currentVersionIsVanilla) {
         [ErrorPresenter showVanillaModsUnsupported];
         return;
@@ -1328,7 +1336,7 @@ static const NSInteger kModActionLoadingTag = 9001;
     _dependencyInstallTasks = [NSMutableArray array];
     
     // First, install dependencies
-    NSArray *deps = version[@"dependencies"];
+    NSArray *deps = version[@"dependencies"] ?: @[];
     NSMutableArray *requiredDeps = [NSMutableArray array];
     for (NSDictionary *dep in deps) {
         if ([dep[@"dependency_type"] isEqualToString:@"required"]) {
@@ -1341,19 +1349,19 @@ static const NSInteger kModActionLoadingTag = 9001;
         [_dependencyOverlay updateProgress:0 message:localize(@"progress.msg.loading_deps", nil)];
         
         __weak typeof(self) weakSelf = self;
-        [self installDependencies:requiredDeps index:0 version:version completion:^(BOOL success) {
+        [self installDependencies:requiredDeps index:0 version:version downloadMod:downloadMod completion:^(BOOL success) {
             if (success) {
-                [weakSelf installMainMod:version];
+                [weakSelf installMainMod:version downloadMod:downloadMod];
             } else {
                 [_dependencyOverlay dismiss];
             }
         }];
     } else {
-        [self installMainMod:version];
+        [self installMainMod:version downloadMod:downloadMod];
     }
 }
 
-- (void)installDependencies:(NSArray *)deps index:(NSInteger)index version:(NSDictionary *)mainVersion completion:(void(^)(BOOL))completion {
+- (void)installDependencies:(NSArray *)deps index:(NSInteger)index version:(NSDictionary *)mainVersion downloadMod:(NSDictionary *)downloadMod completion:(void(^)(BOOL))completion {
     if (deps.count == 0) {
         completion(YES);
         return;
@@ -1367,7 +1375,7 @@ static const NSInteger kModActionLoadingTag = 9001;
         NSString *depProjectId = dep[@"project_id"];
         if (![depProjectId isKindOfClass:[NSString class]] || depProjectId.length == 0) continue;
         dispatch_group_enter(group);
-        [self installSingleDependency:dep completion:^{
+        [self installSingleDependency:dep downloadMod:downloadMod completion:^{
             dispatch_group_leave(group);
         }];
     }
@@ -1376,9 +1384,9 @@ static const NSInteger kModActionLoadingTag = 9001;
     });
 }
 
-- (void)installSingleDependency:(NSDictionary *)dep completion:(void(^)(void))completion {
+- (void)installSingleDependency:(NSDictionary *)dep downloadMod:(NSDictionary *)downloadMod completion:(void(^)(void))completion {
     NSString *depProjectId = dep[@"project_id"];
-    NSString *depSource = [ModSourceService isCurseForgeMod:_downloadMod] ? @"curseforge" : @"modrinth";
+    NSString *depSource = [ModSourceService isCurseForgeMod:downloadMod] ? @"curseforge" : @"modrinth";
 
     // Skip before any network work when the dependency is already present.
     if ([self isDependencyInstalled:depProjectId inModsDir:[self dependencyModsDirectory]]) {
@@ -1414,23 +1422,33 @@ static const NSInteger kModActionLoadingTag = 9001;
             if (!bestVer) bestVer = depVersions.firstObject;
 
             dispatch_async(dispatch_get_main_queue(), ^{
-                NSString *depTitle = project[@"title"] ?: @"Unknown";
+                NSString *depTitle = [project[@"title"] isKindOfClass:[NSString class]] ? project[@"title"] : @"Unknown";
+                NSString *depIcon = [project[@"icon_url"] isKindOfClass:[NSString class]] ? project[@"icon_url"] : @"";
+                NSString *depVersionNumber = [bestVer[@"version_number"] isKindOfClass:[NSString class]] ? bestVer[@"version_number"] : @"";
                 if (_dependencyOverlay) {
                     [_dependencyOverlay dismiss];
                     _dependencyOverlay = nil;
                 }
 
-                NSString *filename = bestVer[@"filename"] ?: @"mod.jar";
+                NSString *filename = [bestVer[@"filename"] isKindOfClass:[NSString class]] ? bestVer[@"filename"] : @"mod.jar";
                 NSString *versionKey = [[InstalledModsManager shared] versionKeyForCurrentProfile];
                 NSString *mcVersion = profile.mcVersion ?: [VersionProfile cleanMinecraftVersion:versionKey];
                 NSString *modsDir = [VersionDirectoryManager.shared modsPathForVersion:versionKey];
                 NSString *targetPath = [modsDir stringByAppendingPathComponent:filename];
                 if (![targetPath hasSuffix:@".jar"]) targetPath = [targetPath stringByAppendingPathExtension:@"jar"];
                 // Untracked but already on disk (manual install or old
-                // manifest): keep it and skip the redundant download.
+                // manifest): keep it, but record it so it shows as installed.
                 NSString *offPath = [[modsDir stringByAppendingPathComponent:@"off"] stringByAppendingPathComponent:targetPath.lastPathComponent];
                 if ([[NSFileManager defaultManager] fileExistsAtPath:targetPath] ||
                     [[NSFileManager defaultManager] fileExistsAtPath:offPath]) {
+                    [self recordDependencyProjectId:depProjectId
+                                              title:depTitle
+                                      versionNumber:depVersionNumber
+                                           filename:targetPath.lastPathComponent
+                                            iconURL:depIcon
+                                             source:depSource
+                                          mcVersion:mcVersion
+                                             loader:targetLoader];
                     if (completion) completion();
                     return;
                 }
@@ -1446,18 +1464,14 @@ static const NSInteger kModActionLoadingTag = 9001;
                         [[NSFileManager defaultManager] createDirectoryAtPath:modsDir withIntermediateDirectories:YES attributes:nil error:nil];
                         [[NSFileManager defaultManager] removeItemAtPath:targetPath error:nil];
                         [[NSFileManager defaultManager] moveItemAtPath:path toPath:targetPath error:nil];
-                        NSString *depIcon = [project[@"icon_url"] isKindOfClass:[NSString class]] ? project[@"icon_url"] : @"";
-                        [[InstalledModsManager shared] recordProjectId:depProjectId
-                                                                 title:depTitle
-                                                         versionNumber:bestVer[@"version_number"]
-                                                               filename:targetPath.lastPathComponent
-                                                                iconURL:depIcon
-                                                                 source:depSource
-                                                               category:InstalledItemCategoryMod
-                                                              mcVersion:mcVersion
-                                                                 loader:targetLoader
-                                                           projectType:@"mod"
-                                                               profile:nil];
+                        [self recordDependencyProjectId:depProjectId
+                                                  title:depTitle
+                                          versionNumber:depVersionNumber
+                                               filename:targetPath.lastPathComponent
+                                                iconURL:depIcon
+                                                 source:depSource
+                                              mcVersion:mcVersion
+                                                 loader:targetLoader];
                     }
                     if (completion) completion();
                 }];
@@ -1470,8 +1484,8 @@ static const NSInteger kModActionLoadingTag = 9001;
     }];
 }
 
-- (void)installMainMod:(NSDictionary *)version {
-    NSString *filename = version[@"filename"] ?: @"mod.jar";
+- (void)installMainMod:(NSDictionary *)version downloadMod:(NSDictionary *)downloadMod {
+    NSString *filename = [version[@"filename"] isKindOfClass:[NSString class]] ? version[@"filename"] : @"mod.jar";
     NSString *versionKey = [[InstalledModsManager shared] versionKeyForCurrentProfile];
     NSString *mcVersion = VersionDirectoryManager.shared.currentProfile.mcVersion ?: [VersionProfile cleanMinecraftVersion:versionKey];
     
@@ -1483,12 +1497,12 @@ static const NSInteger kModActionLoadingTag = 9001;
         _dependencyOverlay = nil;
     });
 
-    DownloadTask *hubTask = [[DownloadManager shared] beginTaskWithName:(_downloadMod[@"title"] ?: filename) type:DownloadTypeMod];
+    DownloadTask *hubTask = [[DownloadManager shared] beginTaskWithName:(downloadMod[@"title"] ?: filename) type:DownloadTypeMod];
     [hubTask setCancelBlock:^{
         for (NSURLSessionDownloadTask *t in weakSelf.dependencyInstallTasks) [t cancel];
     }];
 
-    NSURLSessionDownloadTask *task = [ModSourceService downloadVersion:version ofMod:_downloadMod progressBytes:^(float p, long long received, long long total) {
+    NSURLSessionDownloadTask *task = [ModSourceService downloadVersion:version ofMod:downloadMod progressBytes:^(float p, long long received, long long total) {
         [[DownloadManager shared] updateProgressBytes:p received:received total:total forTask:hubTask];
     } completion:^(NSString *path, NSError *dlError) {
         [[DownloadManager shared] completeTask:hubTask error:dlError];
@@ -1501,13 +1515,13 @@ static const NSInteger kModActionLoadingTag = 9001;
         NSError *moveError = nil;
         [[NSFileManager defaultManager] moveItemAtPath:path toPath:targetPath error:&moveError];
         if (moveError == nil) {
-            NSString *dlType = [_downloadMod[@"project_type"] isKindOfClass:[NSString class]] ? _downloadMod[@"project_type"] : @"mod";
-            NSString *dlSource = [ModSourceService isCurseForgeMod:_downloadMod] ? @"curseforge" : @"modrinth";
+            NSString *dlType = [downloadMod[@"project_type"] isKindOfClass:[NSString class]] ? downloadMod[@"project_type"] : @"mod";
+            NSString *dlSource = [ModSourceService isCurseForgeMod:downloadMod] ? @"curseforge" : @"modrinth";
             NSString *dlCat = [[InstalledModsManager shared] categoryForProjectType:dlType];
             NSString *dlLoader = [VersionDirectoryManager.shared.currentProfile.modLoader lowercaseString] ?: @"";
-            NSString *dlIcon = [_downloadMod[@"icon_url"] isKindOfClass:[NSString class]] ? _downloadMod[@"icon_url"] : @"";
-            [[InstalledModsManager shared] recordProjectId:_downloadMod[@"project_id"]
-                                                     title:_downloadMod[@"title"]
+            NSString *dlIcon = [downloadMod[@"icon_url"] isKindOfClass:[NSString class]] ? downloadMod[@"icon_url"] : @"";
+            [[InstalledModsManager shared] recordProjectId:downloadMod[@"project_id"]
+                                                     title:downloadMod[@"title"]
                                             versionNumber:version[@"version_number"]
                                                   filename:targetPath.lastPathComponent
                                                    iconURL:dlIcon
@@ -1522,8 +1536,8 @@ static const NSInteger kModActionLoadingTag = 9001;
     if (task) [_dependencyInstallTasks addObject:task];
 }
 
-- (void)downloadModOnly:(NSDictionary *)version {
-    NSString *filename = version[@"filename"] ?: @"mod.jar";
+- (void)downloadModOnly:(NSDictionary *)version downloadMod:(NSDictionary *)downloadMod {
+    NSString *filename = [version[@"filename"] isKindOfClass:[NSString class]] ? version[@"filename"] : @"mod.jar";
 
     NSString *downloadsPath = VersionDirectoryManager.shared.downloadsPath;
     [[NSFileManager defaultManager] createDirectoryAtPath:downloadsPath withIntermediateDirectories:YES attributes:nil error:nil];
@@ -1537,7 +1551,7 @@ static const NSInteger kModActionLoadingTag = 9001;
         [weakSelf.currentDownloadTask cancel];
         weakSelf.currentDownloadTask = nil;
     }];
-    weakSelf.currentDownloadTask = [ModSourceService downloadVersion:version ofMod:_downloadMod progress:^(float p) {
+    weakSelf.currentDownloadTask = [ModSourceService downloadVersion:version ofMod:downloadMod progress:^(float p) {
         [overlay updateProgress:p message:[NSString stringWithFormat:localize(@"progress.msg.dl_name", nil), filename]];
     } completion:^(NSString *dlPath, NSError *error) {
         if (dlPath) {

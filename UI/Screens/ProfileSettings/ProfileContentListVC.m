@@ -36,7 +36,6 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
 @property (nonatomic) NSArray<NSDictionary *> *visibleItems;
 @property (nonatomic) NSArray<NSDictionary *> *checkResults;
 @property (nonatomic) BOOL checking;
-@property (nonatomic) BOOL pendingUpdateAllOutdated;
 @end
 
 @implementation ProfileContentListVC
@@ -238,9 +237,7 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
     UIBarButtonItem *disableAll = [[UIBarButtonItem alloc] initWithTitle:@"All off" style:UIBarButtonItemStylePlain target:self action:@selector(disableAllTapped)];
     disableAll.image = [UIImage systemImageNamed:@"xmark.circle"];
     disableAll.accessibilityLabel = @"Disable all";
-    UIBarButtonItem *updateAll = [[UIBarButtonItem alloc] initWithTitle:@"Update all" style:UIBarButtonItemStylePlain target:self action:@selector(updateAllTapped)];
-    updateAll.image = [UIImage systemImageNamed:@"arrow.triangle.2.circlepath"];
-    _bottomBar.items = @[importItem, flex, browseItem, flex, enableAll, disableAll, updateAll];
+    _bottomBar.items = @[importItem, flex, browseItem, flex, enableAll, disableAll];
 }
 
 - (void)onTheme {
@@ -416,10 +413,6 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
         [weakSelf.tableView.refreshControl endRefreshing];
         weakSelf.checkResults = results ?: @[];
         [weakSelf applyFilter];
-        if (weakSelf.pendingUpdateAllOutdated) {
-            weakSelf.pendingUpdateAllOutdated = NO;
-            [weakSelf updateAllTapped];
-        }
     }];
 }
 
@@ -756,69 +749,6 @@ typedef NS_ENUM(NSInteger, ProfileListFilter) {
     __weak typeof(self) weakSelf = self;
     [AppSheet showConfirmWithTitle:@"Reinstall?" message:item[@"title"] confirmTitle:@"Reinstall" destructive:NO onConfirm:^{
         [weakSelf installWithDependenciesForItem:item isUpdate:NO done:nil];
-    }];
-}
-
-- (void)updateAllOutdated {
-    if ([self isVanillaBlockedCategory]) {
-        [self showVanillaBlockedAlert];
-        return;
-    }
-    if (!_manifestItems) [self reloadContent];
-    if (_manifestItems.count == 0) {
-        [ErrorPresenter showInfo:@"Nothing to update" message:@"No managed files in this tab."];
-        return;
-    }
-    _pendingUpdateAllOutdated = YES;
-    if (_checking) return; // the running check finishes, then starts the update
-    if (!_checkResults) {
-        [self checkForUpdatesForce:YES];
-        return;
-    }
-    _pendingUpdateAllOutdated = NO;
-    [self updateAllTapped];
-}
-
-- (void)updateAllTapped {
-    if ([self isVanillaBlockedCategory]) {
-        [self showVanillaBlockedAlert];
-        return;
-    }
-    if (_manifestItems.count == 0) {
-        [ErrorPresenter showInfo:@"Nothing to update" message:@"No managed files in this tab."];
-        return;
-    }
-    NSMutableArray *pending = [NSMutableArray array];
-    for (NSUInteger i = 0; i < _manifestItems.count; i++) {
-        if (i < _checkResults.count && [_checkResults[i][@"status"] isEqualToString:@"update"]) {
-            NSMutableDictionary *m = [_manifestItems[i] mutableCopy];
-            m[@"latest_url"] = _checkResults[i][@"latest_url"] ?: @"";
-            m[@"latest_filename"] = _checkResults[i][@"latest_filename"] ?: m[@"filename"];
-            m[@"latest_version"] = _checkResults[i][@"latest_version"] ?: @"";
-            [pending addObject:m];
-        }
-    }
-    if (pending.count == 0) {
-        [ErrorPresenter showSuccess:@"Up to date" message:@"Everything is already on the latest version."];
-        return;
-    }
-    __weak typeof(self) weakSelf = self;
-    [AppSheet showConfirmWithTitle:@"Update all?" message:[NSString stringWithFormat:@"%lu files", (unsigned long)pending.count] confirmTitle:@"Update" destructive:NO onConfirm:^{
-        [weakSelf updateQueue:[pending copy]];
-    }];
-}
-
-- (void)updateQueue:(NSArray *)queue {
-    if (queue.count == 0) {
-        [self reloadContent];
-        return;
-    }
-    NSMutableArray *rest = [queue mutableCopy];
-    NSDictionary *first = rest[0];
-    [rest removeObjectAtIndex:0];
-    __weak typeof(self) weakSelf = self;
-    [self installWithDependenciesForItem:first isUpdate:YES done:^{
-        [weakSelf updateQueue:[rest copy]];
     }];
 }
 

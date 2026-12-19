@@ -328,10 +328,6 @@
             @{@"type": @"switch", @"label": @"SimpleFPEWrapper", @"key": @"simplefpe", @"globalKey": @"simplefpe.enabled", @"detail": @"Fixed-function GL over EGL (iOS 16.3+)"},
             @{@"type": @"picker", @"label": localize(@"preference.title.lwjgl_version", nil), @"key": @"lwjglVersion", @"options": _lwjglList},
         ]},
-        @{@"title": @"Mods", @"items": @[
-            @{@"type": @"action", @"label": @"Enable/disable all mods", @"action": @"toggleAllMods"},
-            @{@"type": @"action", @"label": @"Update all outdated mods", @"action": @"updateAllOutdatedMods"},
-        ]},
         @{@"title": @"Controls", @"items": @[
             @{@"type": @"picker", @"label": localize(@"preference.profile.title.default_touch_control", nil), @"key": @"defaultTouchCtrl", @"options": _touchControlList},
             @{@"type": @"picker", @"label": localize(@"preference.profile.title.default_gamepad_control", nil), @"key": @"defaultGamepadCtrl", @"options": _gamepadControlList},
@@ -491,40 +487,7 @@
     else if ([item[@"type"] isEqualToString:@"action"]) {
         if ([item[@"key"] isEqualToString:@"__openFolder"]) [self openFolder:[[InstalledModsManager shared] dirForCategory:InstalledItemCategoryMod profile:self.profile].stringByDeletingLastPathComponent];
         else if ([item[@"key"] isEqualToString:@"__openSaves"]) [self openFolder:[[InstalledModsManager shared] savesDirForProfile:self.profile]];
-        else if ([item[@"action"] isEqualToString:@"toggleAllMods"]) [self toggleAllModsTapped];
-        else if ([item[@"action"] isEqualToString:@"updateAllOutdatedMods"]) {
-            if (self.onUpdateAllMods) self.onUpdateAllMods();
-            else [ErrorPresenter showInfo:@"Update mods" message:@"Open the Mods tab to update your mods."];
-        }
     }
-}
-
-- (void)toggleAllModsTapped {
-    [HapticManager.shared play:HapticTypeLight];
-    __weak typeof(self) weakSelf = self;
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"All mods" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Enable all" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [weakSelf setAllModsEnabled:YES];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Disable all" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
-        [weakSelf setAllModsEnabled:NO];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:localize(@"Cancel", nil) style:UIAlertActionStyleCancel handler:nil]];
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-        sheet.popoverPresentationController.sourceView = self.view;
-        sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-- (void)setAllModsEnabled:(BOOL)enabled {
-    NSInteger changed = [[InstalledModsManager shared] setEnabledForAllFiles:enabled category:InstalledItemCategoryMod profile:self.profile];
-    if (changed == 0) {
-        [ErrorPresenter showInfo:@"Nothing changed" message:enabled ? @"All mods are already enabled." : @"All mods are already disabled."];
-        return;
-    }
-    [HapticManager.shared play:HapticTypeSuccess];
-    [ErrorPresenter showToast:enabled ? @"All mods enabled" : @"All mods disabled"];
 }
 
 - (void)openFolder:(NSString *)path {
