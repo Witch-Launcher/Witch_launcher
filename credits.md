@@ -2,7 +2,7 @@
 DuyAnh662 (Za_d626)
 
 ## Socials
-[Discord](https://discord.gg/9JYymD7EY)
+[Discord](https://discord.gg/rmnXAnt8G9)
 [TikTok](https://tiktok.com/@za_d626)
 [Youtube](https://youtube.com/@za_d626)
 [X](https://x.com/duyanh662)
@@ -39,6 +39,7 @@ DuyAnh662 (Za_d626)
 - [Huffdee RTSS Overlays and Rainmeter Skins](https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins) by Faisal: [MIT License](https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins/blob/main/LICENSE) — layout and design reference for the in-game widget.
 - [skinview3d](https://github.com/bs-community/skinview3d): [MIT License](https://github.com/bs-community/skinview3d/blob/master/LICENSE) — Three.js powered Minecraft skin renderer (© 2014-2018 Kent Rasmussen; © 2017-2022 Haowei Wen, Sean Boult and contributors). Full license text in [`third_party/skinview3d/LICENSE`](third_party/skinview3d/LICENSE).
 - [LiquidGlassKit](https://github.com/DnV1eX/LiquidGlassKit) by DnV1eX: Liquid Glass renderer fallback for iOS 14–18.
+- [GL4Metal](https://github.com/congcq/gl4metal.git) by Congcq: OpenGL 3.3 implementation on Metal iOS
 
 ### Upstream and community
 
