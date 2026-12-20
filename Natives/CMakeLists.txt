@@ -302,6 +302,7 @@ add_executable(Witch
   input/KeyboardInput.m
   input/TelexComposer.m
   input/TelexInput.m
+  input/RomajiConverter.m
 
   AccountListViewController.m
   AppDelegate.m
@@ -388,6 +389,7 @@ egl_bridge.m
    ../UI/Common/ErrorPresenter.m
    ../UI/Common/AppSheet.m
    ../UI/Common/AmethystNoticePanel.m
+    ../UI/Common/AmethystFloatingKeyboard.m
     ../UI/Root/AmethystRootViewController.m
    ../UI/Root/TopBarView.m
    ../UI/Root/SidebarViewController.m

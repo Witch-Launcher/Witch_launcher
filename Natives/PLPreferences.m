@@ -127,6 +127,8 @@
             // system reports, "vi" always applies the Vietnamese (Telex) rules
             // and "en" never does.
             @"keyboard_input_mode": @"auto",
+            @"floating_keyboard": @NO,
+            @"floating_keyboard_frame": @"",
             @"disable_haptics": @NO,
             @"slideable_hotbar": @YES,
             @"press_duration": @(400),

@@ -524,6 +524,12 @@
 "preference.keyboard_input_mode.auto" = "Follow keyboard layout";
 "preference.keyboard_input_mode.vi" = "Vietnamese (Telex)";
 "preference.keyboard_input_mode.en" = "English";
+"preference.title.floating_keyboard" = "Floating keyboard";
+"keyboard.action.done" = "Done";
+"floating_keyboard.composition.placeholder" = "Type romaji...";
+"floating_keyboard.key.space" = "space";
+"floating_keyboard.key.return" = "return";
+"floating_keyboard.emoji.recents_empty" = "No recent emoji";
 "preference.detail.gesture_hotbar" = "Enables gestures, such as touch the hotbar slot, swap items between hand, throw items";
 "preference.title.disable_haptics" = "Disable on-screen haptics";
 "preference.title.press_duration" = "Long-press duration (ms)";

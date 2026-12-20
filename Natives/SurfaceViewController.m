@@ -709,6 +709,17 @@ static GameSurfaceView* pojavWindow;
     [self setNeedsUpdateOfPrefersPointerLocked];
 }
 
+- (void)showTextInput {
+    [self applyKeyboardToolbarPreference];
+    [self.inputTextField becomeFirstResponder];
+    // Insert an undeletable space
+    self.inputTextField.text = @" ";
+}
+
+- (void)hideTextInput {
+    [self.inputTextField resignFirstResponder];
+}
+
 - (void)applyKeyboardToolbarPreference {
     UIToolbar *editingToolbar = getPrefBool(@"control.keyboard_editing_toolbar") ? self.keyboardToolbar : nil;
     if (self.inputTextField.inputAccessoryView != editingToolbar) {
@@ -1138,12 +1149,9 @@ static GameSurfaceView* pojavWindow;
 - (void)keyboardGesture:(UIGestureRecognizer*)gestureRecognizer {
     if (gestureRecognizer.state == UIGestureRecognizerStateBegan) {
         if (self.inputTextField.isFirstResponder) {
-            [self.inputTextField resignFirstResponder];
+            [self hideTextInput];
         } else {
-            [self applyKeyboardToolbarPreference];
-            [self.inputTextField becomeFirstResponder];
-            // Insert an undeletable space
-            self.inputTextField.text = @" ";
+            [self showTextInput];
         }
     }
 }
@@ -1584,12 +1592,9 @@ static const NSTimeInterval kMinimumKeyHoldDuration = 0.1;
             case SPECIALBTN_KEYBOARD:
                 if (held == 0) {
                     if (self.inputTextField.isFirstResponder) {
-                        [self.inputTextField resignFirstResponder];
+                        [self hideTextInput];
                     } else {
-                        [self applyKeyboardToolbarPreference];
-                        [self.inputTextField becomeFirstResponder];
-                        // Insert an undeletable space
-                        self.inputTextField.text = @" ";
+                        [self showTextInput];
                     }
                 }
                 break;

@@ -1,4 +1,5 @@
 #import "SettingsViewController.h"
+#import "AmethystFloatingKeyboard.h"
 #import "ThemeManager.h"
 #import "LauncherPreferences.h"
 #import "utils.h"
@@ -336,6 +337,7 @@ static BOOL isPercentPrefKey(NSString *key) {
                 @{@"key": @"vi", @"name": localize(@"preference.keyboard_input_mode.vi", nil)},
                 @{@"key": @"en", @"name": localize(@"preference.keyboard_input_mode.en", nil)},
             ], @"default": @"auto"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.floating_keyboard", nil), @"key": @"control.floating_keyboard"},
             header(@"settings.group.gyro"),
             @{@"type": @"switch", @"label": localize(@"preference.title.gyroscope_enable", nil), @"key": @"control.gyroscope_enable"},
             @{@"type": @"switch", @"label": localize(@"preference.title.gyroscope_invert_x_axis", nil), @"key": @"control.gyroscope_invert_x_axis"},
@@ -1748,6 +1750,8 @@ static BOOL isPercentPrefKey(NSString *key) {
             [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
         } else if ([key isEqualToString:@"general.marquee_enabled"]) {
             [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
+        } else if ([key isEqualToString:@"control.floating_keyboard"]) {
+            [[NSNotificationCenter defaultCenter] postNotificationName:AmethystFloatingKeyboardSettingDidChangeNotification object:nil];
         }
     }
     [HapticManager.shared play:HapticTypeLight];
@@ -1821,6 +1825,8 @@ static BOOL isPercentPrefKey(NSString *key) {
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"general.marquee_enabled"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
+    } else if ([item[@"key"] isEqualToString:@"control.floating_keyboard"]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:AmethystFloatingKeyboardSettingDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"general.widget_show_temp"]) {
         // The temperature unit row is locked while temperature is off.
         [self reloadTables];

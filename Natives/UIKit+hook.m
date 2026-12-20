@@ -5,6 +5,7 @@
 #import "utils.h"
 #import "SurfaceViewController.h"
 #import "ThemeManager.h"
+#import "AmethystFloatingKeyboard.h"
 
 __weak UIWindow *mainWindow, *externalWindow;
 
@@ -53,8 +54,105 @@ static void installFastestEncodingGuard(void) {
     }
 }
 
+@interface AmethystFloatingKeyboard (AmethystHook)
+- (void)systemResponderDidBecome:(UIResponder *)responder;
+- (void)systemResponderDidResign:(UIResponder *)responder;
+@end
+
+static void amethyst_swizzleSafely(Class cls, SEL originalSelector, SEL swizzledSelector) {
+    Method originalMethod = class_getInstanceMethod(cls, originalSelector);
+    Method swizzledMethod = class_getInstanceMethod(cls, swizzledSelector);
+    if (originalMethod == NULL || swizzledMethod == NULL) return;
+    BOOL added = class_addMethod(cls, originalSelector, method_getImplementation(swizzledMethod), method_getTypeEncoding(swizzledMethod));
+    if (added) {
+        class_replaceMethod(cls, swizzledSelector, method_getImplementation(originalMethod), method_getTypeEncoding(originalMethod));
+    } else {
+        method_exchangeImplementations(originalMethod, swizzledMethod);
+    }
+}
+
+@implementation UITextField (AmethystFloatingKeyboardHook)
+
+- (BOOL)amethyst_becomeFirstResponder {
+    AmethystFloatingKeyboard *controller = AmethystFloatingKeyboard.shared;
+    if ([controller prepareResponder:self]) {
+        if ([self amethyst_becomeFirstResponder]) {
+            [controller presentForResponder:self];
+            return YES;
+        }
+        [controller restoreResponder:self];
+        return NO;
+    }
+    [AmethystFloatingKeyboard attachDoneAccessoryToResponder:self];
+    BOOL result = [self amethyst_becomeFirstResponder];
+    if (result) {
+        [controller systemResponderDidBecome:self];
+    }
+    return result;
+}
+
+- (BOOL)amethyst_resignFirstResponder {
+    AmethystFloatingKeyboard *controller = AmethystFloatingKeyboard.shared;
+    BOOL wasPrepared = [controller isPreparedResponder:self];
+    BOOL result = [self amethyst_resignFirstResponder];
+    if (result) {
+        if (wasPrepared) {
+            [controller responderDidResign:self];
+        } else {
+            [controller systemResponderDidResign:self];
+        }
+    }
+    return result;
+}
+
+@end
+
+@implementation UITextView (AmethystFloatingKeyboardHook)
+
+- (BOOL)amethyst_becomeFirstResponder {
+    AmethystFloatingKeyboard *controller = AmethystFloatingKeyboard.shared;
+    if ([controller prepareResponder:self]) {
+        if ([self amethyst_becomeFirstResponder]) {
+            [controller presentForResponder:self];
+            return YES;
+        }
+        [controller restoreResponder:self];
+        return NO;
+    }
+    [AmethystFloatingKeyboard attachDoneAccessoryToResponder:self];
+    BOOL result = [self amethyst_becomeFirstResponder];
+    if (result) {
+        [controller systemResponderDidBecome:self];
+    }
+    return result;
+}
+
+- (BOOL)amethyst_resignFirstResponder {
+    AmethystFloatingKeyboard *controller = AmethystFloatingKeyboard.shared;
+    BOOL wasPrepared = [controller isPreparedResponder:self];
+    BOOL result = [self amethyst_resignFirstResponder];
+    if (result) {
+        if (wasPrepared) {
+            [controller responderDidResign:self];
+        } else {
+            [controller systemResponderDidResign:self];
+        }
+    }
+    return result;
+}
+
+@end
+
+static void installFloatingKeyboardHooks(void) {
+    amethyst_swizzleSafely(UITextField.class, @selector(becomeFirstResponder), @selector(amethyst_becomeFirstResponder));
+    amethyst_swizzleSafely(UITextField.class, @selector(resignFirstResponder), @selector(amethyst_resignFirstResponder));
+    amethyst_swizzleSafely(UITextView.class, @selector(becomeFirstResponder), @selector(amethyst_becomeFirstResponder));
+    amethyst_swizzleSafely(UITextView.class, @selector(resignFirstResponder), @selector(amethyst_resignFirstResponder));
+}
+
 void init_hookUIKitConstructor(void) {
     installFastestEncodingGuard();
+    installFloatingKeyboardHooks();
     UIUserInterfaceIdiom idiom = getPrefBool(@"debug.debug_ipad_ui") ? UIUserInterfaceIdiomPad : UIUserInterfaceIdiomPhone;
     [UIDevice.currentDevice _setActiveUserInterfaceIdiom:idiom];
     [UIScreen.mainScreen _setUserInterfaceIdiom:idiom];

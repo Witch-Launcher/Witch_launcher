@@ -360,6 +360,12 @@
 "preference.keyboard_input_mode.auto" = "Theo bố cục bàn phím";
 "preference.keyboard_input_mode.vi" = "Tiếng Việt (Telex)";
 "preference.keyboard_input_mode.en" = "Tiếng Anh";
+"preference.title.floating_keyboard" = "Bàn phím nổi";
+"keyboard.action.done" = "Xong";
+"floating_keyboard.composition.placeholder" = "Gõ romaji...";
+"floating_keyboard.key.space" = "dấu cách";
+"floating_keyboard.key.return" = "xuống dòng";
+"floating_keyboard.emoji.recents_empty" = "Chưa có emoji gần đây";
 "preference.detail.gesture_hotbar" = "Cho phép các cử chỉ, chẳng hạn như chạm vào khe thanh nóng, trao đổi vật phẩm giữa các tay, ném vật phẩm";
 "preference.title.press_duration" = "Độ dài nhấn giữ (ms)";
 "preference.detail.press_duration" = "Khoảng thời gian chạm giữ để phá khối và ném đồ vật.";
