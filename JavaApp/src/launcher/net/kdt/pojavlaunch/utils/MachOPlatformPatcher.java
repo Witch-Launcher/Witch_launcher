@@ -2,7 +2,9 @@ package net.kdt.pojavlaunch.utils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Rewrites the platform of a macOS arm64 dylib to iOS and rebuilds its
@@ -21,6 +23,11 @@ public final class MachOPlatformPatcher {
     private static final int LC_ID_DYLIB = 0x0D;
     private static final int LC_CODE_SIGNATURE = 0x1D;
     private static final int LC_BUILD_VERSION = 0x32;
+    private static final int LC_LOAD_DYLIB = 0x0C;
+    private static final int LC_LOAD_WEAK_DYLIB = 0x80000018;
+    private static final int LC_REEXPORT_DYLIB = 0x8000001F;
+    private static final int LC_LAZY_LOAD_DYLIB = 0x20;
+    private static final int LC_LOAD_UPWARD_DYLIB = 0x80000023;
     private static final int PLATFORM_IOS = 2;
     private static final int PAGE_SIZE = 4096;
     private static final int HASH_SIZE = 32;
@@ -90,6 +97,7 @@ public final class MachOPlatformPatcher {
         int sigDataOff = 0;
         int sigDataSize = 0;
         String ident = null;
+        List<Integer> versionedDylibCmds = new ArrayList<Integer>();
         for (int i = 0; i < ncmds; i++) {
             if (off + 8 > sliceOffset + sliceSize) return null;
             int cmd = readIntLE(file, off);
@@ -114,17 +122,30 @@ public final class MachOPlatformPatcher {
                         ident = ident.substring(0, ident.length() - 6);
                     }
                 }
+            } else if (isDylibLoadCommand(cmd) && cmdsize >= 24) {
+                int nameOffset = readIntLE(file, off + 8);
+                if (nameOffset > 0 && nameOffset < cmdsize) {
+                    int start = off + nameOffset;
+                    int end = start;
+                    while (end < off + cmdsize && file[end] != 0) end++;
+                    String path = new String(file, start, end - start, StandardCharsets.UTF_8);
+                    if (stripVersionComponent(path) != null) versionedDylibCmds.add(off);
+                }
             }
             off += cmdsize;
         }
         if (buildVersionOff < 0 || codeSignatureOff < 0) return null;
-        if (readIntLE(file, buildVersionOff + 8) == PLATFORM_IOS) return null;
+        boolean patchPlatform = readIntLE(file, buildVersionOff + 8) != PLATFORM_IOS;
+        if (!patchPlatform && versionedDylibCmds.isEmpty()) return null;
         if (sigDataOff <= 0 || sigDataSize <= 0) return null;
         if ((long) sigDataOff + sigDataSize > sliceSize) return null;
         if (ident == null || ident.isEmpty()) ident = "libimgui-java64";
 
         byte[] out = file.clone();
-        writeIntLE(out, buildVersionOff + 8, PLATFORM_IOS);
+        if (patchPlatform) writeIntLE(out, buildVersionOff + 8, PLATFORM_IOS);
+        for (int cmdOff : versionedDylibCmds) {
+            rewriteVersionedDylibPath(out, cmdOff);
+        }
 
         byte[] identBytes = ident.getBytes(StandardCharsets.UTF_8);
         int nCodeSlots = (sigDataOff + PAGE_SIZE - 1) / PAGE_SIZE;
@@ -173,6 +194,38 @@ public final class MachOPlatformPatcher {
         System.arraycopy(sig, 0, out, sigBase, newSigSize);
         Arrays.fill(out, sigBase + newSigSize, sigBase + sigDataSize, (byte) 0);
         return out;
+    }
+
+    private static boolean isDylibLoadCommand(int cmd) {
+        return cmd == LC_LOAD_DYLIB || cmd == LC_LOAD_WEAK_DYLIB
+                || cmd == LC_REEXPORT_DYLIB || cmd == LC_LAZY_LOAD_DYLIB
+                || cmd == LC_LOAD_UPWARD_DYLIB;
+    }
+
+    private static String stripVersionComponent(String path) {
+        int marker = path.indexOf("/Versions/");
+        if (marker < 0) return null;
+        int after = marker + "/Versions/".length();
+        int slash = path.indexOf('/', after);
+        if (slash < 0 || slash == after) return null;
+        return path.substring(0, marker) + path.substring(slash);
+    }
+
+    private static void rewriteVersionedDylibPath(byte[] out, int cmdOff) {
+        int cmdsize = readIntLE(out, cmdOff + 4);
+        int nameOffset = readIntLE(out, cmdOff + 8);
+        if (nameOffset <= 0 || nameOffset >= cmdsize) return;
+        int start = cmdOff + nameOffset;
+        int end = start;
+        int limit = cmdOff + cmdsize;
+        while (end < limit && out[end] != 0) end++;
+        String path = new String(out, start, end - start, StandardCharsets.UTF_8);
+        String fixed = stripVersionComponent(path);
+        if (fixed == null) return;
+        byte[] bytes = fixed.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > end - start) return;
+        System.arraycopy(bytes, 0, out, start, bytes.length);
+        for (int i = start + bytes.length; i < end; i++) out[i] = 0;
     }
 
     private static int readIntBE(byte[] data, int offset) {

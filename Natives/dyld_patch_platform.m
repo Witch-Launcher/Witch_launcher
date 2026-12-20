@@ -148,13 +148,14 @@ static BOOL PLPatchMachOPlatformForSlice(const char *path, struct mach_header_64
     uint8_t *imageHeaderPtr = (uint8_t*)header + sizeof(struct mach_header_64);
 
     struct load_command *command = (struct load_command *)imageHeaderPtr;
+    int activePlatform = dyld_get_active_platform();
     for(int i = 0; i < header->ncmds; i++) {
         if (command->cmd == LC_BUILD_VERSION) {
             struct build_version_command *buildver = (struct build_version_command *)command;
-            int activePlatform = dyld_get_active_platform();
-            if (buildver->platform == activePlatform) return NO; // it is already set, stop
-            buildver->platform = activePlatform; // set to current platform
-            changed = YES;
+            if (buildver->platform != activePlatform) {
+                buildver->platform = activePlatform; // set to current platform
+                changed = YES;
+            }
         } else if (command->cmd == LC_LOAD_DYLIB) {
             struct dylib_command *dylib = (struct dylib_command *)command;
             char *dylibName = (void *)dylib + dylib->dylib.name.offset;
@@ -361,16 +362,24 @@ BOOL PLPatchMachOPlatformForFile(const char *path) {
     PLReadMachOInfo(slice, sliceSize, &info);
     uint32_t originalPlatform = info.platform;
 
+    uint32_t headerSize = (uint32_t)sizeof(struct mach_header_64) + ((struct mach_header_64 *)slice)->sizeofcmds;
+    uint8_t *headerBackup = NULL;
+    if (headerSize >= (uint32_t)sizeof(struct mach_header_64) && headerSize <= sliceSize) {
+        headerBackup = malloc(headerSize);
+        if (headerBackup != NULL) memcpy(headerBackup, slice, headerSize);
+    }
+
     BOOL patched = PLPatchMachOPlatformForSlice(path, (struct mach_header_64 *)slice);
     if (!patched) {
         // Nothing was modified - the file keeps its original signature.
+        free(headerBackup);
         munmap(map, size);
         close(fd);
         return NO;
     }
-    NSLog(@"[Witch] Patched the platform of %s", path);
+    NSLog(@"[Witch] Patched Mach-O load commands of %s", path);
 
-    // The platform byte is covered by the code signature, so the signature
+    // The patched bytes are covered by the code signature, so the signature
     // has to be rebuilt - otherwise the kernel refuses to map the patched file
     // executable on iOS 26+ and dyld drops the library.
     PLReadMachOInfo(slice, sliceSize, &info);
@@ -390,14 +399,18 @@ BOOL PLPatchMachOPlatformForFile(const char *path) {
     if (didSign) {
         NSLog(@"[Witch] Re-signed %s after the platform patch (ad-hoc)", path);
     } else {
-        NSLog(@"[Witch] Could not re-sign %s after the platform patch - restoring the original platform", path);
-        // Put the platform back so the file keeps its original (valid)
-        // signature instead of being left with a broken one.
-        if (info.buildVersionCmdOff != 0) {
+        NSLog(@"[Witch] Could not re-sign %s after the Mach-O patch - restoring the original load commands", path);
+        // Put the original load commands back so the file keeps its original
+        // (valid) signature instead of being left with a broken one.
+        if (headerBackup != NULL) {
+            memcpy(slice, headerBackup, headerSize);
+            msync(mutableMap, mutableSize, MS_SYNC);
+        } else if (info.buildVersionCmdOff != 0) {
             PLPutHost32(mutableMap + sliceBase + info.buildVersionCmdOff + 8, originalPlatform);
             msync(mutableMap, mutableSize, MS_SYNC);
         }
     }
+    free(headerBackup);
 
     munmap(mutableMap, mutableSize);
     close(fd);

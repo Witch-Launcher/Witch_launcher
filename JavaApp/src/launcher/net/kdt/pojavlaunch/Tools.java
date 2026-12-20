@@ -268,7 +268,14 @@ public final class Tools {
                 // explicit suffixes; provide both spellings.
                 for (String name : new String[] {"libjnidispatch.dylib", "libjnidispatch.jnilib"}) {
                     File out = new File(dir, name);
-                    if (!(out.isFile() && out.length() == dispatch.length)) {
+                    boolean same = false;
+                    if (out.isFile() && out.length() == dispatch.length) {
+                        try {
+                            same = Arrays.equals(Files.readAllBytes(out.toPath()), dispatch);
+                        } catch (IOException ignored) {
+                        }
+                    }
+                    if (!same) {
                         try (FileOutputStream fos = new FileOutputStream(out)) {
                             fos.write(dispatch);
                         }
