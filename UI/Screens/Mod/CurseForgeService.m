@@ -376,6 +376,8 @@ static NSString* CFLoaderForToken(NSString *token) {
                 }
                 // Map loaders
                 NSMutableArray *loaders = [NSMutableArray array];
+                NSMutableArray *gameVersions = [NSMutableArray array];
+                NSMutableSet *gameVersionSet = [NSMutableSet set];
                 NSArray *latestFilesIndexes = mod[@"latestFilesIndexes"];
                 if ([latestFilesIndexes isKindOfClass:[NSArray class]]) {
                     NSMutableSet *loaderSet = [NSMutableSet set];
@@ -388,6 +390,12 @@ static NSString* CFLoaderForToken(NSString *token) {
                                 case 5: [loaderSet addObject:@"quilt"]; break;
                                 case 6: [loaderSet addObject:@"neoforge"]; break;
                             }
+                        }
+                        NSString *gameVersion = fi[@"gameVersion"];
+                        if ([gameVersion isKindOfClass:[NSString class]] && gameVersion.length > 0 &&
+                            ![gameVersionSet containsObject:gameVersion]) {
+                            [gameVersionSet addObject:gameVersion];
+                            [gameVersions addObject:gameVersion];
                         }
                     }
                     [loaders addObjectsFromArray:loaderSet.allObjects];
@@ -403,6 +411,7 @@ static NSString* CFLoaderForToken(NSString *token) {
                     @"follows": mod[@"thumbsUpCount"] ?: @0,
                     @"author": author,
                     @"loaders": loaders,
+                    @"game_versions": gameVersions,
                     @"project_id": [mod[@"id"] stringValue] ?: @"",
                     @"_source": @"curseforge",
                 }];

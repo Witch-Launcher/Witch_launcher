@@ -1471,6 +1471,10 @@
 "mod.dependency_missing" = "Not installed";
 "mod.resolving_dependencies" = "Resolving dependencies";
 "mod.resolve_deps_failed" = "Could not resolve dependencies: %@";
+"mod.no_compatible_with_profile" = "No compatible version with %@";
+"mod.supports_mc_versions" = "Supports Minecraft %@";
+"mod.supports_loaders" = "Loaders: %@";
+"All Mods" = "All Mods";
 
 "runtime.detail.installed_version" = "Installed • %@";
 "runtime.detail.update_available" = "Update available (%@)";

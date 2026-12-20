@@ -1455,6 +1455,10 @@
 "mod.dependency_missing" = "Chưa cài đặt";
 "mod.resolving_dependencies" = "Đang phân giải thành phần phụ thuộc";
 "mod.resolve_deps_failed" = "Không thể phân giải thành phần phụ thuộc: %@";
+"mod.no_compatible_with_profile" = "Không có phiên bản tương thích với %@";
+"mod.supports_mc_versions" = "Hỗ trợ Minecraft %@";
+"mod.supports_loaders" = "Mod loader: %@";
+"All Mods" = "Tất cả mod";
 
 "runtime.detail.installed_version" = "Đã cài • %@";
 "runtime.detail.update_available" = "Có bản cập nhật (%@)";

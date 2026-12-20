@@ -64,7 +64,25 @@ static NSString *const kModrinthBaseURL = @"https://api.modrinth.com/v2";
         }
         NSArray *hits = json[@"hits"];
         NSMutableArray *results = [NSMutableArray array];
+        NSSet *knownLoaders = [NSSet setWithArray:@[@"fabric", @"forge", @"neoforge", @"quilt",
+                                                    @"liteloader", @"modloader", @"rift",
+                                                    @"iris", @"optifine", @"canvas", @"vanilla"]];
         for (NSDictionary *hit in hits) {
+            NSArray *categories = [hit[@"categories"] isKindOfClass:[NSArray class]] ? hit[@"categories"] : @[];
+            NSArray *gameVersions = [hit[@"versions"] isKindOfClass:[NSArray class]] ? hit[@"versions"]
+                : ([hit[@"game_versions"] isKindOfClass:[NSArray class]] ? hit[@"game_versions"] : @[]);
+            NSArray *loaders = nil;
+            if ([hit[@"loaders"] isKindOfClass:[NSArray class]]) {
+                loaders = hit[@"loaders"];
+            } else {
+                NSMutableArray *derived = [NSMutableArray array];
+                for (id cat in categories) {
+                    if ([cat isKindOfClass:[NSString class]] && [knownLoaders containsObject:cat]) {
+                        [derived addObject:cat];
+                    }
+                }
+                loaders = derived;
+            }
             [results addObject:@{
                 @"project_id": hit[@"project_id"] ?: @"",
                 @"title": hit[@"title"] ?: @"",
@@ -75,9 +93,10 @@ static NSString *const kModrinthBaseURL = @"https://api.modrinth.com/v2";
                 @"follows": hit[@"follows"] ?: @0,
                 @"project_type": hit[@"project_type"] ?: projectType,
                 @"latest_version": hit[@"latest_version"] ?: @"",
-                @"categories": hit[@"categories"] ?: @[],
-                @"game_versions": hit[@"game_versions"] ?: @[],
-                @"loaders": hit[@"loaders"] ?: @[],
+                @"categories": categories,
+                @"game_versions": gameVersions,
+                @"loaders": loaders,
+                @"date_modified": hit[@"date_modified"] ?: @"",
             }];
         }
         dispatch_async(dispatch_get_main_queue(), ^{

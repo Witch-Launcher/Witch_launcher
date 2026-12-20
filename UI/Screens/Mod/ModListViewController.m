@@ -16,9 +16,90 @@
 #import "ModSourceService.h"
 #import "AFImageDownloader.h"
 #import "AmethystBlurView.h"
+#import "UIButton+AmethystGlass.h"
 #import "utils.h"
 #import "AppSheet.h"
 #import "ErrorPresenter.h"
+
+static const CGFloat kModListCellHeight = 90.0;
+static const CGFloat kModListIncompatibleCellHeight = 136.0;
+
+static BOOL ModListIsReleaseVersion(NSString *version) {
+    if (![version isKindOfClass:[NSString class]] || version.length == 0) return NO;
+    NSCharacterSet *invalid = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789."] invertedSet];
+    return [version rangeOfCharacterFromSet:invalid].location == NSNotFound;
+}
+
+static NSString *ModListMinecraftVersionRange(NSArray *versions) {
+    if (![versions isKindOfClass:[NSArray class]] || versions.count == 0) return @"";
+    NSMutableArray<NSString *> *all = [NSMutableArray array];
+    NSMutableArray<NSString *> *releases = [NSMutableArray array];
+    for (id item in versions) {
+        if (![item isKindOfClass:[NSString class]] || [(NSString *)item length] == 0) continue;
+        [all addObject:item];
+        if (ModListIsReleaseVersion(item)) [releases addObject:item];
+    }
+    NSArray<NSString *> *source = releases.count > 0 ? releases : all;
+    if (source.count == 0) return @"";
+    NSArray<NSString *> *sorted = [source sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSNumericSearch];
+    }];
+    if (sorted.count == 1) return sorted.firstObject;
+    if ([sorted.firstObject isEqualToString:sorted.lastObject]) return sorted.firstObject;
+    return [NSString stringWithFormat:@"%@ – %@", sorted.firstObject, sorted.lastObject];
+}
+
+static NSString *ModListLoaderDisplayName(NSString *loader) {
+    if (loader.length == 0) return @"";
+    if ([loader isEqualToString:@"fabric"]) return @"Fabric";
+    if ([loader isEqualToString:@"forge"]) return @"Forge";
+    if ([loader isEqualToString:@"neoforge"]) return @"NeoForge";
+    if ([loader isEqualToString:@"quilt"]) return @"Quilt";
+    if ([loader isEqualToString:@"iris"]) return @"Iris";
+    if ([loader isEqualToString:@"vanilla"]) return @"Vanilla";
+    return [loader capitalizedString];
+}
+
+static NSString *ModListLoadersText(NSArray *loaders) {
+    if (![loaders isKindOfClass:[NSArray class]] || loaders.count == 0) return @"";
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (id item in loaders) {
+        if (![item isKindOfClass:[NSString class]] || [(NSString *)item length] == 0) continue;
+        NSString *lower = [(NSString *)item lowercaseString];
+        if ([seen containsObject:lower]) continue;
+        [seen addObject:lower];
+        [names addObject:ModListLoaderDisplayName(lower)];
+    }
+    return [names componentsJoinedByString:@", "];
+}
+
+static NSString *ModListProfileDescription(NSString *version, NSString *loader) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (version.length > 0) [parts addObject:version];
+    if (loader.length > 0) [parts addObject:ModListLoaderDisplayName(loader.lowercaseString)];
+    if (parts.count == 0) return localize(@"Unknown", nil);
+    return [parts componentsJoinedByString:@" · "];
+}
+
+static NSString *ModListCompatibilityWarning(NSDictionary *mod) {
+    NSString *targetVersion = [mod[@"_profileTargetVersion"] isKindOfClass:[NSString class]] ? mod[@"_profileTargetVersion"] : @"";
+    NSString *targetLoader = [mod[@"_profileTargetLoader"] isKindOfClass:[NSString class]] ? mod[@"_profileTargetLoader"] : @"";
+    NSString *line1 = [NSString stringWithFormat:localize(@"mod.no_compatible_with_profile", nil),
+                       ModListProfileDescription(targetVersion, targetLoader.lowercaseString)];
+
+    NSMutableArray<NSString *> *supportParts = [NSMutableArray array];
+    NSString *range = ModListMinecraftVersionRange(mod[@"game_versions"]);
+    if (range.length > 0) {
+        [supportParts addObject:[NSString stringWithFormat:localize(@"mod.supports_mc_versions", nil), range]];
+    }
+    NSString *loaders = ModListLoadersText(mod[@"loaders"]);
+    if (loaders.length > 0) {
+        [supportParts addObject:[NSString stringWithFormat:localize(@"mod.supports_loaders", nil), loaders]];
+    }
+    if (supportParts.count == 0) return line1;
+    return [NSString stringWithFormat:@"%@\n%@", line1, [supportParts componentsJoinedByString:@" · "]];
+}
 
 @interface ModTagView : UIView
 @property (nonatomic) UILabel *label;
@@ -47,6 +128,11 @@
     }
     return self;
 }
+
+- (CGSize)intrinsicContentSize {
+    CGSize labelSize = [_label intrinsicContentSize];
+    return CGSizeMake(ceil(labelSize.width) + 10.0, ceil(labelSize.height) + 4.0);
+}
 @end
 
 @interface ModCell : UITableViewCell
@@ -54,6 +140,7 @@
 @property (nonatomic) UILabel *titleLabel;
 @property (nonatomic) UILabel *downloadsLabel;
 @property (nonatomic) UILabel *descLabel;
+@property (nonatomic) UILabel *compatLabel;
 @property (nonatomic) UIStackView *tagsStack;
 @property (nonatomic) UIButton *versionBtn;
 @property (nonatomic) UIButton *downloadBtn;
@@ -103,6 +190,14 @@
         _descLabel.textColor = ThemeManager.shared.secondaryTextColor;
         _descLabel.numberOfLines = 1;
         [self.contentView addSubview:_descLabel];
+
+        _compatLabel = [[UILabel alloc] init];
+        _compatLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        _compatLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+        _compatLabel.textColor = ThemeManager.shared.warningColor;
+        _compatLabel.numberOfLines = 2;
+        _compatLabel.hidden = YES;
+        [self.contentView addSubview:_compatLabel];
 
         _tagsStack = [[UIStackView alloc] init];
         _tagsStack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -178,6 +273,10 @@
             [_tagsStack.trailingAnchor constraintLessThanOrEqualToAnchor:_versionBtn.leadingAnchor constant:-8],
             [_tagsStack.topAnchor constraintEqualToAnchor:_descLabel.bottomAnchor constant:4],
             [_tagsStack.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-8],
+
+            [_compatLabel.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
+            [_compatLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_versionBtn.leadingAnchor constant:-8],
+            [_compatLabel.topAnchor constraintEqualToAnchor:_tagsStack.bottomAnchor constant:4],
         ]];
 
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateTheme) name:ThemeDidChangeNotification object:nil];
@@ -191,6 +290,7 @@
     _titleLabel.textColor = ThemeManager.shared.primaryTextColor;
     _downloadsLabel.textColor = ThemeManager.shared.accentColor;
     _descLabel.textColor = ThemeManager.shared.secondaryTextColor;
+    _compatLabel.textColor = ThemeManager.shared.warningColor;
     _projectIcon.tintColor = ThemeManager.shared.secondaryTextColor;
     _versionBtn.backgroundColor = ThemeManager.shared.cardBackgroundColor;
     _versionBtn.layer.borderColor = ThemeManager.shared.separatorColor.CGColor;
@@ -219,6 +319,16 @@
     _downloadsLabel.text = [NSString stringWithFormat:@"\u2191 %@ downloads", dlStr];
 
     _descLabel.text = mod[@"description"];
+
+    NSNumber *profileCompatible = [mod[@"_profileCompatible"] isKindOfClass:[NSNumber class]]
+        ? mod[@"_profileCompatible"] : nil;
+    if (profileCompatible && !profileCompatible.boolValue) {
+        _compatLabel.text = ModListCompatibilityWarning(mod);
+        _compatLabel.hidden = NO;
+    } else {
+        _compatLabel.text = nil;
+        _compatLabel.hidden = YES;
+    }
 
     UIImage *placeholder = [UIImage systemImageNamed:@"wrench.and.screwdriver"];
     _projectIcon.image = placeholder;
@@ -283,6 +393,8 @@
     _titleLabel.text = nil;
     _downloadsLabel.text = nil;
     _descLabel.text = nil;
+    _compatLabel.text = nil;
+    _compatLabel.hidden = YES;
     _modData = nil;
     _onVersionTap = nil;
     _onDownloadTap = nil;
@@ -428,12 +540,15 @@
 @property (nonatomic) NSInteger currentOffset;
 @property (nonatomic) BOOL hasMore;
 @property (nonatomic) BOOL isLoadingMore;
+@property (nonatomic) BOOL isFallbackSearch;
 @property (nonatomic) NSString *currentQuery;
 
 @property (nonatomic) UIButton *downloadBtn;
 @property (nonatomic) UIButton *installBtn;
+@property (nonatomic) UIButton *allModsBtn;
 @property (nonatomic) UISegmentedControl *sourceControl;
 @property (nonatomic) NSLayoutConstraint *sourceControlWidthConstraint;
+@property (nonatomic) BOOL showAllMods;
 @property (nonatomic) NSDictionary *selectedMod;
 @property (nonatomic) NSInteger currentRequestId;
 
@@ -548,13 +663,27 @@
     [ThemeManager.shared styleSegmentedControl:_sourceControl];
     [self.view addSubview:_sourceControl];
 
+    _allModsBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+    _allModsBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    _allModsBtn.amethystGlassDisabled = YES;
+    [_allModsBtn setTitle:localize(@"All Mods", nil) forState:UIControlStateNormal];
+    _allModsBtn.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    _allModsBtn.layer.cornerRadius = 8;
+    _allModsBtn.layer.borderWidth = 1;
+    _allModsBtn.clipsToBounds = YES;
+    _allModsBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
+    _allModsBtn.accessibilityLabel = localize(@"All Mods", nil);
+    [_allModsBtn addTarget:self action:@selector(allModsTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_allModsBtn];
+    [self updateAllModsButtonStyle];
+
     _tableView = [[UITableView alloc] init];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
     _tableView.delegate = self;
     _tableView.dataSource = self;
     _tableView.backgroundColor = [UIColor clearColor];
     _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    _tableView.rowHeight = 80;
+    _tableView.rowHeight = kModListCellHeight;
     UIRefreshControl *refresh = [[UIRefreshControl alloc] init];
     [refresh addTarget:self action:@selector(pullToRefresh) forControlEvents:UIControlEventValueChanged];
     _tableView.refreshControl = refresh;
@@ -569,7 +698,12 @@
     [NSLayoutConstraint activateConstraints:@[
         [_searchBar.topAnchor constraintEqualToAnchor:self.view.topAnchor constant:8],
         [_searchBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-        [_searchBar.trailingAnchor constraintEqualToAnchor:_sourceControl.leadingAnchor constant:(showToggle ? -8 : -12)],
+        [_searchBar.trailingAnchor constraintEqualToAnchor:_allModsBtn.leadingAnchor constant:-8],
+
+        [_allModsBtn.centerYAnchor constraintEqualToAnchor:_searchBar.centerYAnchor],
+        [_allModsBtn.trailingAnchor constraintEqualToAnchor:_sourceControl.leadingAnchor constant:-8],
+        [_allModsBtn.widthAnchor constraintEqualToConstant:88],
+        [_allModsBtn.heightAnchor constraintEqualToConstant:32],
 
         [_spinner.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [_spinner.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
@@ -613,6 +747,20 @@
     _emptyLabel.textColor = theme.secondaryTextColor;
     _errorLabel.textColor = theme.errorColor;
     [theme styleSegmentedControl:_sourceControl];
+    [self updateAllModsButtonStyle];
+}
+
+- (void)updateAllModsButtonStyle {
+    ThemeManager *theme = ThemeManager.shared;
+    UIColor *titleColor = _showAllMods ? theme.buttonTextColor : theme.primaryTextColor;
+    UIColor *backgroundColor = _showAllMods ? theme.accentColor : theme.cardBackgroundColor;
+    UIColor *borderColor = _showAllMods ? theme.accentColor : theme.separatorColor;
+    _allModsBtn.backgroundColor = backgroundColor;
+    _allModsBtn.layer.borderColor = borderColor.CGColor;
+    [_allModsBtn setTitleColor:titleColor forState:UIControlStateNormal];
+    [_allModsBtn setTitleColor:titleColor forState:UIControlStateHighlighted];
+    [_allModsBtn setTitleColor:titleColor forState:UIControlStateSelected];
+    _allModsBtn.selected = _showAllMods;
 }
 
 - (NSString *)selectedVersion {
@@ -629,6 +777,41 @@
     return getPrefObject(@"internal.mod_loader") ?: @"Vanilla";
 }
 
+- (void)performSearchWithQuery:(NSString *)query
+                        offset:(NSInteger)offset
+                  loaderFilter:(NSString *)loaderFilter
+               gameVersionFilter:(NSString *)gameVersionFilter
+                      fallback:(BOOL)fallback
+                    completion:(void(^)(NSArray<NSDictionary *> *results, NSError *error))completion {
+    NSString *effectiveLoader = fallback ? nil : loaderFilter;
+    NSString *effectiveVersion = fallback ? nil : gameVersionFilter;
+    if ([_selectedSource isEqualToString:@"curseforge"]) {
+        [CurseForgeService.shared searchProjectsWithClassId:6 query:query offset:offset limit:50 loaderFilter:effectiveLoader gameVersionFilter:effectiveVersion completion:completion];
+    } else {
+        [ModrinthService.shared searchProjectsWithType:@"mod" query:query offset:offset limit:50 categoryFilter:nil loaderFilter:effectiveLoader gameVersionFilter:effectiveVersion completion:completion];
+    }
+}
+
+- (NSArray<NSDictionary *> *)annotateCompatibilityForResults:(NSArray<NSDictionary *> *)results
+                                               targetVersion:(NSString *)targetVersion
+                                                targetLoader:(NSString *)targetLoader {
+    NSString *loader = targetLoader.lowercaseString ?: @"";
+    NSMutableArray<NSDictionary *> *annotated = [NSMutableArray arrayWithCapacity:results.count];
+    for (NSDictionary *mod in results) {
+        if (![mod isKindOfClass:[NSDictionary class]]) continue;
+        NSMutableDictionary *mutable = [mod mutableCopy];
+        NSArray *gameVersions = [mutable[@"game_versions"] isKindOfClass:[NSArray class]] ? mutable[@"game_versions"] : @[];
+        NSArray *loaders = [mutable[@"loaders"] isKindOfClass:[NSArray class]] ? mutable[@"loaders"] : @[];
+        BOOL versionCompatible = targetVersion.length == 0 || [gameVersions containsObject:targetVersion];
+        BOOL loaderCompatible = loader.length == 0 || [loader isEqualToString:@"vanilla"] || [loaders containsObject:loader];
+        mutable[@"_profileCompatible"] = @(versionCompatible && loaderCompatible);
+        mutable[@"_profileTargetVersion"] = targetVersion ?: @"";
+        mutable[@"_profileTargetLoader"] = targetLoader ?: @"";
+        [annotated addObject:mutable];
+    }
+    return annotated;
+}
+
 - (void)loadModsWithQuery:(NSString *)query offset:(NSInteger)offset {
     _currentRequestId++;
     NSInteger requestId = _currentRequestId;
@@ -636,6 +819,7 @@
     if (offset == 0) {
         _currentOffset = 0;
         _hasMore = YES;
+        _isFallbackSearch = NO;
         _currentQuery = query;
         [_pageCache removeAllObjects];
         [_pageOffsets removeAllObjects];
@@ -660,14 +844,16 @@
 
     NSString *loaderFilter = nil;
     NSString *selectedLoader = [self selectedModloader];
-    if (selectedLoader && ![selectedLoader isEqualToString:@"Vanilla"]) {
+    if (!_showAllMods && selectedLoader && ![selectedLoader isEqualToString:@"Vanilla"]) {
         loaderFilter = selectedLoader.lowercaseString;
     }
     NSString *gameVersionFilter = nil;
     NSString *selVer = [self selectedVersion];
-    if (selVer.length > 0) {
+    if (!_showAllMods && selVer.length > 0) {
         gameVersionFilter = selVer;
     }
+    NSString *targetVersion = selVer ?: @"";
+    NSString *targetLoader = selectedLoader ?: @"";
 
     void (^handleResults)(NSArray *, NSError *) = ^(NSArray<NSDictionary *> *results, NSError *error) {
         if (requestId != self.currentRequestId && offset > 0) return;
@@ -696,6 +882,7 @@
                 [self.mods addObjectsFromArray:results];
             }
 
+            self.errorLabel.hidden = YES;
             self.tableView.hidden = NO;
             self.emptyLabel.hidden = self.mods.count > 0;
             [self.tableView reloadData];
@@ -707,11 +894,38 @@
         }
     };
 
-    if ([_selectedSource isEqualToString:@"curseforge"]) {
-        [CurseForgeService.shared searchProjectsWithClassId:6 query:query offset:offset limit:50 loaderFilter:loaderFilter gameVersionFilter:gameVersionFilter completion:handleResults];
-    } else {
-        [ModrinthService.shared searchProjectsWithType:@"mod" query:query offset:offset limit:50 categoryFilter:nil loaderFilter:loaderFilter gameVersionFilter:gameVersionFilter completion:handleResults];
+    if (offset > 0) {
+        [self performSearchWithQuery:query offset:offset loaderFilter:loaderFilter gameVersionFilter:gameVersionFilter fallback:_isFallbackSearch completion:^(NSArray<NSDictionary *> *results, NSError *error) {
+            if (_isFallbackSearch && results.count > 0 && requestId == self.currentRequestId) {
+                results = [self annotateCompatibilityForResults:results targetVersion:targetVersion targetLoader:targetLoader];
+            }
+            handleResults(results, error);
+        }];
+        return;
     }
+
+    [self performSearchWithQuery:query offset:0 loaderFilter:loaderFilter gameVersionFilter:gameVersionFilter fallback:NO completion:^(NSArray<NSDictionary *> *results, NSError *error) {
+        if (requestId != self.currentRequestId) return;
+
+        NSString *trimmedQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        BOOL hasFilters = loaderFilter.length > 0 || gameVersionFilter.length > 0;
+        BOOL shouldFallback = error == nil && results.count == 0 && trimmedQuery.length > 0 && hasFilters;
+        if (shouldFallback) {
+            [self performSearchWithQuery:query offset:0 loaderFilter:loaderFilter gameVersionFilter:gameVersionFilter fallback:YES completion:^(NSArray<NSDictionary *> *fallbackResults, NSError *fallbackError) {
+                if (requestId != self.currentRequestId) return;
+                if (fallbackError == nil && fallbackResults.count > 0) {
+                    self.isFallbackSearch = YES;
+                    NSArray<NSDictionary *> *annotated = [self annotateCompatibilityForResults:fallbackResults targetVersion:targetVersion targetLoader:targetLoader];
+                    handleResults(annotated, nil);
+                } else {
+                    handleResults(fallbackResults ?: @[], fallbackError);
+                }
+            }];
+            return;
+        }
+
+        handleResults(results, error);
+    }];
 }
 
 - (void)trimModsIfNeeded {
@@ -726,7 +940,7 @@
     [self.mods removeObjectsInRange:range];
 
     CGFloat offsetY = self.tableView.contentOffset.y;
-    CGFloat estimatedCellHeight = 80;
+    CGFloat estimatedCellHeight = kModListCellHeight;
     CGFloat adjustedOffset = offsetY - removeCount * estimatedCellHeight;
     if (adjustedOffset < 0) adjustedOffset = 0;
 
@@ -783,7 +997,7 @@
     CGFloat offsetY = self.tableView.contentOffset.y;
     self.adjustingContentOffset = YES;
     [self.tableView reloadData];
-    CGFloat estimatedCellHeight = 80;
+    CGFloat estimatedCellHeight = kModListCellHeight;
     self.tableView.contentOffset = CGPointMake(0, offsetY + cachedPage.count * estimatedCellHeight);
     self.adjustingContentOffset = NO;
     _isRestoringPage = NO;
@@ -858,10 +1072,29 @@
     [self loadModsWithQuery:_searchBar.text ?: @"" offset:0];
 }
 
+- (void)allModsTapped {
+    [HapticManager.shared play:HapticTypeLight];
+    _showAllMods = !_showAllMods;
+    [self updateAllModsButtonStyle];
+    [self loadModsWithQuery:_searchBar.text ?: @"" offset:0];
+}
+
 #pragma mark - TableView (main mod list)
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     return _mods.count;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (tableView == _tableView && indexPath.row < (NSInteger)_mods.count) {
+        NSDictionary *mod = _mods[indexPath.row];
+        NSNumber *profileCompatible = [mod[@"_profileCompatible"] isKindOfClass:[NSNumber class]]
+            ? mod[@"_profileCompatible"] : nil;
+        if (profileCompatible && !profileCompatible.boolValue) {
+            return kModListIncompatibleCellHeight;
+        }
+    }
+    return kModListCellHeight;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1014,7 +1247,7 @@
 }
 
 - (void)versionDidChangeExternal {
-    [self loadModsWithQuery:@"" offset:0];
+    [self loadModsWithQuery:_searchBar.text ?: @"" offset:0];
 }
 
 - (void)installedModsDidChange {
