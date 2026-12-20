@@ -1,4 +1,5 @@
 #import "ProfileDetailPageViewController.h"
+#import "AmethystGlassControl.h"
 #import "ThemeManager.h"
 #import "AmethystBlurView.h"
 #import "HapticManager.h"
@@ -86,7 +87,7 @@
         _statusBadge.clipsToBounds = YES;
         [self.contentView addSubview:_statusBadge];
 
-        _enabledSwitch = [[UISwitch alloc] init];
+        _enabledSwitch = [[AmethystSwitch alloc] init];
         _enabledSwitch.translatesAutoresizingMaskIntoConstraints = NO;
         _enabledSwitch.onTintColor = ThemeManager.shared.successColor;
         [_enabledSwitch addTarget:self action:@selector(switchChanged) forControlEvents:UIControlEventValueChanged];
@@ -986,7 +987,7 @@ typedef NS_ENUM(NSInteger, ProfileContentFilter) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             cell.textLabel.font = [UIFont systemFontOfSize:15];
             cell.detailTextLabel.font = [UIFont systemFontOfSize:12];
-            UISwitch *sw = [[UISwitch alloc] init];
+            UISwitch *sw = [[AmethystSwitch alloc] init];
             sw.onTintColor = ThemeManager.shared.accentColor;
             [sw addTarget:self action:@selector(settingSwitchChanged:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = sw;

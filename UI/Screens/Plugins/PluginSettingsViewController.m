@@ -1,4 +1,5 @@
 #import "PluginSettingsViewController.h"
+#import "AmethystGlassControl.h"
 #import "WitchPluginManager.h"
 #import "WitchPlugin.h"
 #import "ThemeManager.h"
@@ -30,7 +31,7 @@
         _valueLabel.textAlignment = NSTextAlignmentRight;
         _valueLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightMedium];
         [self.contentView addSubview:_valueLabel];
-        _slider = [[UISlider alloc] initWithFrame:CGRectMake(16, 36, self.contentView.bounds.size.width - 32, 30)];
+        _slider = [[AmethystSlider alloc] initWithFrame:CGRectMake(16, 36, self.contentView.bounds.size.width - 32, 30)];
         _slider.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [self.contentView addSubview:_slider];
         __weak typeof(self) weakSelf = self;
@@ -170,7 +171,7 @@
 
     if ([type isEqualToString:@"switch"]) {
         cell.detailTextLabel.text = [item[@"description"] isKindOfClass:[NSString class]] ? item[@"description"] : nil;
-        UISwitch *toggle = [[UISwitch alloc] init];
+        UISwitch *toggle = [[AmethystSwitch alloc] init];
         toggle.on = [current boolValue];
         __weak typeof(self) weakSelf = self;
         [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {

@@ -381,6 +381,8 @@ egl_bridge.m
    ../UI/Common/InstallerProgressViewController.m
     ../UI/Common/AmethystProjectCell.m
     ../UI/Common/UIView+LiquidGlass.m
+    ../UI/Common/AmethystGlassControl.m
+    ../UI/Common/UIButton+AmethystGlass.m
     ../UI/Common/AmethystBlurView.m
     ../UI/Common/UILabel+AmethystMarquee.m
     ../UI/Common/LinearProgressView.m
@@ -388,7 +390,7 @@ egl_bridge.m
    ../UI/Common/AppErrorDialog.m
    ../UI/Common/ErrorPresenter.m
    ../UI/Common/AppSheet.m
-   ../UI/Common/AmethystNoticePanel.m
+    ../UI/Common/AmethystNoticePanel.m
     ../UI/Common/AmethystFloatingKeyboard.m
     ../UI/Root/AmethystRootViewController.m
    ../UI/Root/TopBarView.m
@@ -555,4 +557,74 @@ set_target_properties(Witch PROPERTIES
   CXX_STANDARD_REQUIRED ON
   OBJCXX_STANDARD 23
   OBJCXX_STANDARD_REQUIRED ON
+)
+
+# LiquidGlassKit: Swift + Metal fallback for Liquid Glass on iOS 14-18.
+# Built as a dynamic framework so the Swift runtime pieces resolve from the
+# OS framework cache and both ObjC and Swift callers can share one renderer.
+set(LGK_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/external/LiquidGlassKit")
+set(LGK_SWIFT_DIR "${LGK_SOURCE_DIR}/Sources/LiquidGlassKit")
+set(LGK_FRAMEWORK_DIR "${CMAKE_BINARY_DIR}/LiquidGlassKit.framework")
+set(LGK_FRAMEWORK_BIN "${LGK_FRAMEWORK_DIR}/LiquidGlassKit")
+set(LGK_STAMP "${CMAKE_BINARY_DIR}/LiquidGlassKit.framework.stamp")
+set(LGK_SWIFT_SOURCES
+  "${LGK_SWIFT_DIR}/LiquidGlassEffectView.swift"
+  "${LGK_SWIFT_DIR}/LiquidGlassSlider.swift"
+  "${LGK_SWIFT_DIR}/LiquidGlassSwitch.swift"
+  "${LGK_SWIFT_DIR}/LiquidGlassView.swift"
+  "${LGK_SWIFT_DIR}/LiquidLensView.swift"
+  "${LGK_SWIFT_DIR}/ZeroCopyBridge.swift"
+  "${LGK_SWIFT_DIR}/LiquidGlassKitBridge.swift"
+)
+add_custom_command(
+  OUTPUT "${LGK_STAMP}" "${LGK_FRAMEWORK_BIN}" "${LGK_FRAMEWORK_DIR}/default.metallib"
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf "${LGK_FRAMEWORK_DIR}"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory
+    "${LGK_FRAMEWORK_DIR}/Headers" "${LGK_FRAMEWORK_DIR}/Modules"
+  COMMAND xcrun --sdk iphoneos swiftc -parse-as-library -emit-library -emit-module
+    -emit-module-path "${LGK_FRAMEWORK_DIR}/Modules/LiquidGlassKit.swiftmodule"
+    -module-name LiquidGlassKit -target arm64-apple-ios14.0 -sdk "${CMAKE_OSX_SYSROOT}"
+    -O -whole-module-optimization
+    -Xlinker -install_name -Xlinker @rpath/LiquidGlassKit.framework/LiquidGlassKit
+    -o "${LGK_FRAMEWORK_BIN}" ${LGK_SWIFT_SOURCES}
+  COMMAND xcrun --sdk iphoneos swiftc -parse-as-library -emit-module
+    -emit-module-path "${CMAKE_BINARY_DIR}/LiquidGlassKit-header.swiftmodule"
+    -emit-objc-header -emit-objc-header-path "${LGK_FRAMEWORK_DIR}/Headers/LiquidGlassKit-Swift.h"
+    -module-name LiquidGlassKit -target arm64-apple-ios14.0 -sdk "${CMAKE_OSX_SYSROOT}"
+    -O ${LGK_SWIFT_SOURCES}
+  COMMAND xcrun --sdk iphoneos metal -target air64-apple-ios14.0 -c
+    "${LGK_SWIFT_DIR}/LiquidGlassFragment.metal" -o "${CMAKE_BINARY_DIR}/LiquidGlassFragment.air"
+  COMMAND xcrun --sdk iphoneos metal -target air64-apple-ios14.0 -c
+    "${LGK_SWIFT_DIR}/LiquidGlassVertex.metal" -o "${CMAKE_BINARY_DIR}/LiquidGlassVertex.air"
+  COMMAND xcrun --sdk iphoneos metallib
+    "${CMAKE_BINARY_DIR}/LiquidGlassFragment.air" "${CMAKE_BINARY_DIR}/LiquidGlassVertex.air"
+    -o "${LGK_FRAMEWORK_DIR}/default.metallib"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+    "${LGK_SOURCE_DIR}/LiquidGlassKit-Info.plist" "${LGK_FRAMEWORK_DIR}/Info.plist"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+    "${LGK_SOURCE_DIR}/module.modulemap" "${LGK_FRAMEWORK_DIR}/Modules/module.modulemap"
+  COMMAND "${CMAKE_COMMAND}" -E touch "${LGK_STAMP}"
+  DEPENDS ${LGK_SWIFT_SOURCES}
+    "${LGK_SWIFT_DIR}/LiquidGlassFragment.metal"
+    "${LGK_SWIFT_DIR}/LiquidGlassVertex.metal"
+    "${LGK_SOURCE_DIR}/LiquidGlassKit-Info.plist"
+    "${LGK_SOURCE_DIR}/module.modulemap"
+  VERBATIM
+)
+add_custom_target(LiquidGlassKitFramework DEPENDS "${LGK_STAMP}")
+add_dependencies(Witch LiquidGlassKitFramework)
+set_property(TARGET Witch APPEND PROPERTY LINK_DEPENDS
+  "${LGK_FRAMEWORK_BIN};${LGK_STAMP}"
+)
+target_compile_options(Witch PRIVATE "-F${CMAKE_BINARY_DIR}")
+target_link_libraries(Witch PRIVATE
+  "-F${CMAKE_BINARY_DIR}"
+  "-framework LiquidGlassKit"
+)
+add_custom_command(TARGET Witch POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_DIR:Witch>/Frameworks"
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_BUNDLE_DIR:Witch>/Frameworks/LiquidGlassKit.framework"
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory
+    "${LGK_FRAMEWORK_DIR}" "$<TARGET_BUNDLE_DIR:Witch>/Frameworks/LiquidGlassKit.framework"
+  VERBATIM
 )

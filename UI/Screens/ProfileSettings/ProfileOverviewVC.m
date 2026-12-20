@@ -1,4 +1,5 @@
 #import "ProfileOverviewVC.h"
+#import "AmethystGlassControl.h"
 #import "ThemeManager.h"
 #import "AmethystBlurView.h"
 #import "HapticManager.h"
@@ -417,7 +418,7 @@
             cell.textLabel.font = [UIFont systemFontOfSize:15];
             cell.detailTextLabel.font = [UIFont systemFontOfSize:12];
             cell.detailTextLabel.numberOfLines = 2;
-            UISwitch *sw = [[UISwitch alloc] init];
+            UISwitch *sw = [[AmethystSwitch alloc] init];
             [sw addTarget:self action:@selector(simpleFPEToggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = sw;
         } else {

@@ -1,4 +1,5 @@
 #import "ProfileSettingsViewController.h"
+#import "AmethystGlassControl.h"
 #import "AppSheet.h"
 #import "ThemeManager.h"
 #import "LauncherPreferences.h"
@@ -325,7 +326,7 @@
             cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
             cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            UISwitch *sw = [[UISwitch alloc] init];
+            UISwitch *sw = [[AmethystSwitch alloc] init];
             [sw addTarget:self action:@selector(simpleFPEToggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = sw;
         }

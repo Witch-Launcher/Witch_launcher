@@ -23,6 +23,7 @@
             @"cosmetica": @YES,
             @"debug_logging": @(WitchFeatureDefaultEnabled(@"logs")),
             @"liquid_glass": @NO,
+            @"liquid_glass_buttons": @NO,
             @"auto_hide_launching": @YES,
             @"widget_menu": @NO,
             @"widget_design": @"sleek-compact",

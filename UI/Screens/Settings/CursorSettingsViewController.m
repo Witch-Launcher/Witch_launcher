@@ -1,4 +1,5 @@
 #import "CursorSettingsViewController.h"
+#import "AmethystGlassControl.h"
 #import "CursorTypeDetailViewController.h"
 #import "CursorTypeManager.h"
 #import "CursorManager.h"
@@ -84,7 +85,7 @@
         cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-        UISwitch *toggle = [[UISwitch alloc] init];
+        UISwitch *toggle = [[AmethystSwitch alloc] init];
         toggle.on = [CursorTypeManager isMasterToggleEnabled];
         [toggle addTarget:self action:@selector(masterToggleChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle;

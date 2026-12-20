@@ -9,10 +9,8 @@ extern NSString * const AmethystBlurIntensityDidChangeNotification;
 @interface AmethystBlurView : UIView
 
 - (instancetype)initWithPrefKey:(NSString *)key;
-// glassEligible marks navigation/chrome surfaces that may use Liquid Glass.
-// Content-layer backgrounds keep the standard blur material even when the
-// launcher-wide Liquid Glass preference is on (Apple HIG: don't put glass in
-// the content layer).
+// glassEligible is kept for call-site compatibility; when Liquid Glass is on
+// every installed background uses glass (native iOS 26+, LiquidGlassKit below).
 - (instancetype)initWithPrefKey:(NSString *)key glassEligible:(BOOL)glassEligible;
 - (void)applyCurrentIntensity;
 

@@ -1,4 +1,5 @@
 #import "CustomControlsViewController.h"
+#import "AmethystGlassControl.h"
 #import "FileListViewController.h"
 #import "LauncherPreferences.h"
 #import "ios_uikit_bridge.h"
@@ -1764,7 +1765,7 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
 
     UITableViewCell *cell = [self inlineCellInTableView:tableView];
     cell.textLabel.text = title;
-    UISwitch *toggle = [[UISwitch alloc] init];
+    UISwitch *toggle = [[AmethystSwitch alloc] init];
     toggle.tag = tag;
     toggle.onTintColor = ThemeManager.shared.accentColor;
     [toggle setOn:[self.targetButton.properties[key] boolValue] animated:NO];
@@ -1793,7 +1794,7 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
     cell.titleLabel.text = title;
     cell.valueLabel.text = valueLabel;
 
-    UISlider *slider = [[UISlider alloc] init];
+    UISlider *slider = [[AmethystSlider alloc] init];
     slider.tag = tag;
     slider.minimumValue = minValue;
     slider.maximumValue = MAX(maxValue, minValue + 1.0);
@@ -1899,7 +1900,7 @@ typedef NS_ENUM(NSInteger, CCColorWellTag) {
 - (UITableViewCell *)switchCellWithTitle:(NSString *)title tag:(CCSwitchTag)tag key:(NSString *)key fallback:(BOOL)fallback tableView:(UITableView *)tableView {
     UITableViewCell *cell = [self inlineCellInTableView:tableView];
     cell.textLabel.text = title;
-    UISwitch *toggle = [[UISwitch alloc] init];
+    UISwitch *toggle = [[AmethystSwitch alloc] init];
     toggle.tag = tag;
     toggle.onTintColor = ThemeManager.shared.accentColor;
     [toggle setOn:[ControlJoystick boolForProperties:self.targetButton.properties key:key fallback:fallback] animated:NO];

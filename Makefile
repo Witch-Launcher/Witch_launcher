@@ -202,7 +202,7 @@ METHOD_MACHO_JRE = \
 		if [[ "$$file" == *"/lib/server/libjvm.dylib" ]]; then \
 			continue; \
 		fi; \
-		if [[ "$$file" == *"/PlugIns/"* || "$$file" == *"/Frameworks/StikJIT.framework/"* ]]; then \
+		if [[ "$$file" == *"/PlugIns/"* || "$$file" == *"/Frameworks/StikJIT.framework/"* || "$$file" == *"/Frameworks/LiquidGlassKit.framework/"* ]]; then \
 			continue; \
 		fi; \
 		if [[ "$$(file $$file)" == *"Mach-O"* ]]; then \
@@ -1185,6 +1185,10 @@ payload:
 	if [ -d $(OUTPUTDIR)/Payload/Witch.app/Frameworks/StikJIT.framework ]; then \
 		ldid -S $(OUTPUTDIR)/Payload/Witch.app/Frameworks/StikJIT.framework || exit 1; \
 	fi
+	if [ -d $(OUTPUTDIR)/Payload/Witch.app/Frameworks/LiquidGlassKit.framework ]; then \
+		rm -rf $(OUTPUTDIR)/Payload/Witch.app/Frameworks/LiquidGlassKit.framework/_CodeSignature; \
+		ldid -S $(OUTPUTDIR)/Payload/Witch.app/Frameworks/LiquidGlassKit.framework || exit 1; \
+	fi
 	if [ -d $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex ]; then \
 		ldid -S $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex || exit 1; \
 	fi
@@ -1270,6 +1274,10 @@ codesign:
 	if [ -d $(OUTPUTDIR)/Payload/Witch.app/Frameworks/StikJIT.framework ]; then \
 		codesign --remove-signature $(OUTPUTDIR)/Payload/Witch.app/Frameworks/StikJIT.framework || true; \
 		codesign -f -s $(SIGNING_TEAMID) --generate-entitlement-der $(OUTPUTDIR)/Payload/Witch.app/Frameworks/StikJIT.framework || exit 1; \
+	fi
+	if [ -d $(OUTPUTDIR)/Payload/Witch.app/Frameworks/LiquidGlassKit.framework ]; then \
+		codesign --remove-signature $(OUTPUTDIR)/Payload/Witch.app/Frameworks/LiquidGlassKit.framework || true; \
+		codesign -f -s $(SIGNING_TEAMID) --generate-entitlement-der $(OUTPUTDIR)/Payload/Witch.app/Frameworks/LiquidGlassKit.framework || exit 1; \
 	fi
 	if [ -d $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex ]; then \
 		cp '$(PROVISIONING)' $(OUTPUTDIR)/Payload/Witch.app/PlugIns/WitchJITHelper.appex/embedded.mobileprovision || true; \

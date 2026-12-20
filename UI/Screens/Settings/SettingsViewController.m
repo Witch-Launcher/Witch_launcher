@@ -1,4 +1,5 @@
 #import "SettingsViewController.h"
+#import "AmethystGlassControl.h"
 #import "AmethystFloatingKeyboard.h"
 #import "ThemeManager.h"
 #import "LauncherPreferences.h"
@@ -11,6 +12,7 @@
 #import "CustomControlsViewController.h"
 #import "AmethystBlurView.h"
 #import "UIView+LiquidGlass.h"
+#import "UIButton+AmethystGlass.h"
 #import "AppSheet.h"
 #import "FontManager.h"
 #import "UILabel+AmethystMarquee.h"
@@ -547,8 +549,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         }
     }
     NSMutableArray *appearanceItems = [_sections[appearanceIndex][@"items"] mutableCopy];
-    if (@available(iOS 26.0, *)) {
-        [appearanceItems insertObject:@{@"type": @"switch", @"label": @"Liquid Glass", @"key": @"general.liquid_glass"} atIndex:0];
+    if ([UIView lg_isAvailable]) {
+        [appearanceItems insertObject:@{@"type": @"switch", @"label": @"Liquid Glass (UI)", @"key": @"general.liquid_glass"} atIndex:0];
+        [appearanceItems insertObject:@{@"type": @"switch", @"label": @"Liquid Glass (Buttons)", @"key": @"general.liquid_glass_buttons"} atIndex:1];
     }
     NSMutableDictionary *appearanceSection = [_sections[appearanceIndex] mutableCopy];
     appearanceSection[@"items"] = appearanceItems;
@@ -1261,7 +1264,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             cell.textLabel.font = [UIFont systemFontOfSize:15];
             cell.backgroundColor = ThemeManager.shared.cardBackgroundColor;
             cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
-            UISwitch *sw = [[UISwitch alloc] init];
+            UISwitch *sw = [[AmethystSwitch alloc] init];
             sw.onTintColor = ThemeManager.shared.accentColor;
             [sw addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = sw;
@@ -1287,7 +1290,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             valLabel.textAlignment = NSTextAlignmentRight;
             [cell.contentView addSubview:valLabel];
 
-            UISlider *slider = [[UISlider alloc] init];
+            UISlider *slider = [[AmethystSlider alloc] init];
             slider.translatesAutoresizingMaskIntoConstraints = NO;
             slider.tag = kSliderTag;
             slider.minimumValue = [item[@"min"] floatValue];
@@ -1748,6 +1751,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         setPrefBool(key, nowOn);
         if ([key isEqualToString:@"general.liquid_glass"]) {
             [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+            [[NSNotificationCenter defaultCenter] postNotificationName:ThemeDidChangeNotification object:nil];
+        } else if ([key isEqualToString:@"general.liquid_glass_buttons"]) {
+            [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
         } else if ([key isEqualToString:@"general.marquee_enabled"]) {
             [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
         } else if ([key isEqualToString:@"control.floating_keyboard"]) {
@@ -1823,6 +1829,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         [self reloadTables];
     } else if ([item[@"key"] isEqualToString:@"general.liquid_glass"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] postNotificationName:ThemeDidChangeNotification object:nil];
+    } else if ([item[@"key"] isEqualToString:@"general.liquid_glass_buttons"]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"general.marquee_enabled"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"control.floating_keyboard"]) {
@@ -2093,6 +2102,7 @@ static BOOL isPercentPrefKey(NSString *key) {
 
     data[@"launcher.theme"] = getPrefObject(@"launcher.theme") ?: @"System";
     data[@"general.liquid_glass"] = @(getPrefBool(@"general.liquid_glass"));
+    data[@"general.liquid_glass_buttons"] = @(getPrefBool(@"general.liquid_glass_buttons"));
 
     UIImage *bg = ThemeManager.shared.backgroundImage;
     if (bg) {
@@ -2256,6 +2266,12 @@ static BOOL isPercentPrefKey(NSString *key) {
     if ([liquidGlass isKindOfClass:[NSNumber class]]) {
         setPrefBool(@"general.liquid_glass", [liquidGlass boolValue]);
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] postNotificationName:ThemeDidChangeNotification object:nil];
+    }
+    id liquidGlassButtons = dict[@"general.liquid_glass_buttons"];
+    if ([liquidGlassButtons isKindOfClass:[NSNumber class]]) {
+        setPrefBool(@"general.liquid_glass_buttons", [liquidGlassButtons boolValue]);
+        [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
     }
 
     [theme applyThemeToAllWindows];
@@ -2594,6 +2610,7 @@ static BOOL isPercentPrefKey(NSString *key) {
     // Appearance rows backed by the launcher preference plist or other
     // stores were skipped before, so a reset only reverted part of the tab.
     setPrefObject(@"general.liquid_glass", @NO);
+    setPrefObject(@"general.liquid_glass_buttons", @NO);
     setPrefObject(@"general.mainsidebar_portrait", @"bottom");
     setPrefObject(@"general.mainsidebar_landscape", @"left");
     setPrefObject(@"appearance.launch_splash", @NO);
@@ -2603,6 +2620,8 @@ static BOOL isPercentPrefKey(NSString *key) {
     [ThemeManager.shared resetAppearance];
 
     [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] postNotificationName:ThemeDidChangeNotification object:nil];
     [self reloadTables];
 }
 

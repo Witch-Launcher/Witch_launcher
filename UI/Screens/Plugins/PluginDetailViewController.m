@@ -1,4 +1,5 @@
 #import "PluginDetailViewController.h"
+#import "AmethystGlassControl.h"
 #import "PluginSettingsViewController.h"
 #import "PluginInstallFlow.h"
 #import "PluginRiskBadgeView.h"
@@ -380,7 +381,7 @@ static NSString *WPRiskString(id value) {
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if ([row isEqualToString:@"enabled"]) {
             cell.textLabel.text = localize(@"Enabled", nil);
-            UISwitch *toggle = [[UISwitch alloc] init];
+            UISwitch *toggle = [[AmethystSwitch alloc] init];
             toggle.on = self.plugin.enabled;
             toggle.enabled = self.plugin.verificationState != WitchPluginVerificationStateRevoked && self.plugin.verificationState != WitchPluginVerificationStateInvalid;
             [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
@@ -407,7 +408,7 @@ static NSString *WPRiskString(id value) {
             } else {
                 cell.detailTextLabel.text = localize(@"The plugin runs with the full launcher permissions.", nil);
             }
-            UISwitch *toggle = [[UISwitch alloc] init];
+            UISwitch *toggle = [[AmethystSwitch alloc] init];
             toggle.on = self.plugin.sandboxed;
             [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
                 UISwitch *sender = (UISwitch *)action.sender;

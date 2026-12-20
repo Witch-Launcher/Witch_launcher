@@ -100,8 +100,13 @@
 @interface SidebarViewController ()
 @property (nonatomic) NSArray<SidebarTabItem *> *items;
 @property (nonatomic) UIView *stackContainer;
+@property (nonatomic) UIView *dockBackground;
+@property (nonatomic) UIView *selectionView;
 @property (nonatomic) NSArray<NSDictionary *> *tabConfig;
 @property (nonatomic) NSArray<NSLayoutConstraint *> *itemConstraints;
+@property (nonatomic) NSLayoutConstraint *containerWidthConstraint;
+@property (nonatomic) NSLayoutConstraint *containerHeightConstraint;
+@property (nonatomic) BOOL selectionInitialized;
 @end
 
 @implementation SidebarViewController
@@ -112,6 +117,29 @@
     self.stackContainer = [[UIView alloc] init];
     self.stackContainer.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:self.stackContainer];
+
+    self.dockBackground = [[UIView alloc] init];
+    self.dockBackground.translatesAutoresizingMaskIntoConstraints = NO;
+    self.dockBackground.userInteractionEnabled = NO;
+    self.dockBackground.hidden = YES;
+    [self.stackContainer addSubview:self.dockBackground];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.dockBackground.topAnchor constraintEqualToAnchor:self.stackContainer.topAnchor],
+        [self.dockBackground.bottomAnchor constraintEqualToAnchor:self.stackContainer.bottomAnchor],
+        [self.dockBackground.leadingAnchor constraintEqualToAnchor:self.stackContainer.leadingAnchor],
+        [self.dockBackground.trailingAnchor constraintEqualToAnchor:self.stackContainer.trailingAnchor],
+    ]];
+
+    self.selectionView = [[UIView alloc] init];
+    self.selectionView.userInteractionEnabled = NO;
+    self.selectionView.hidden = YES;
+    self.selectionView.layer.borderWidth = 1.0;
+    self.selectionView.layer.shadowColor = UIColor.blackColor.CGColor;
+    self.selectionView.layer.shadowOpacity = 0.12;
+    self.selectionView.layer.shadowRadius = 6.0;
+    self.selectionView.layer.shadowOffset = CGSizeMake(0, 2);
+    self.selectionView.layer.masksToBounds = NO;
+    [self.stackContainer addSubview:self.selectionView];
 
     NSArray *tabConfig = @[
         @{@"icon": @"gamecontroller", @"title": @"Game"},
@@ -139,20 +167,24 @@
     self.items = itemArray;
     [self rebuildItemConstraints];
 
+    self.containerWidthConstraint = [self.stackContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor];
+    self.containerHeightConstraint = [self.stackContainer.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:0.85];
     [NSLayoutConstraint activateConstraints:@[
         [self.stackContainer.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [self.stackContainer.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [self.stackContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor],
-        [self.stackContainer.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:0.85],
+        self.containerWidthConstraint,
+        self.containerHeightConstraint,
     ]];
+    [self applyContainerLayout];
 
-    self.selectedTab = SidebarTabGame;
+    _selectedTab = SidebarTabGame;
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:ThemeDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:AmethystBlurIntensityDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:LiquidGlassDidChangeNotification object:nil];
-        [self updateColors];
-    }
+    [self updateColors];
+    [self updateSelectionAnimated:NO];
+}
 
 // Rebuilds item layout for vertical (side rails) vs horizontal (bottom bar).
 - (void)rebuildItemConstraints {
@@ -193,26 +225,124 @@
     }
 }
 
+- (void)applyContainerLayout {
+    if (!self.stackContainer) return;
+    BOOL glass = [UIView lg_isEnabled];
+    if (self.containerWidthConstraint) self.containerWidthConstraint.active = NO;
+    if (self.containerHeightConstraint) self.containerHeightConstraint.active = NO;
+
+    if (glass) {
+        if (_horizontal) {
+            self.containerWidthConstraint = [self.stackContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-12];
+            self.containerHeightConstraint = [self.stackContainer.heightAnchor constraintEqualToAnchor:self.view.heightAnchor constant:-8];
+        } else {
+            self.containerWidthConstraint = [self.stackContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-8];
+            self.containerHeightConstraint = [self.stackContainer.heightAnchor constraintEqualToAnchor:self.view.heightAnchor constant:-12];
+        }
+    } else {
+        self.containerWidthConstraint = [self.stackContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor];
+        self.containerHeightConstraint = [self.stackContainer.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:0.85];
+    }
+    self.containerWidthConstraint.active = YES;
+    self.containerHeightConstraint.active = YES;
+    [self.view setNeedsLayout];
+}
+
 - (void)setHorizontal:(BOOL)horizontal {
     if (_horizontal == horizontal && _itemConstraints.count > 0) return;
     _horizontal = horizontal;
     if (!self.items) return;
     [self rebuildItemConstraints];
+    [self applyContainerLayout];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if ([UIView lg_isEnabled]) {
+        [self updateDockChrome];
+        [self updateSelectionAnimated:NO];
+    }
+}
+
+- (void)updateDockChrome {
+    if (![UIView lg_isEnabled] || !self.dockBackground) return;
+    self.dockBackground.hidden = NO;
+    CGFloat w = self.stackContainer.bounds.size.width;
+    CGFloat h = self.stackContainer.bounds.size.height;
+    if (w <= 0 || h <= 0) return;
+    CGFloat radius = MIN(w, h) / 2.0;
+    [self.dockBackground lg_addGlassEffectWithTint:nil
+                                      cornerRadius:radius
+                                     maskedCorners:kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner];
+    self.dockBackground.layer.borderWidth = 0.75;
+    self.dockBackground.layer.borderColor = [ThemeManager.shared.uiBorderColor colorWithAlphaComponent:0.35].CGColor;
+}
+
+- (void)updateSelectionAnimated:(BOOL)animated {
+    if (!self.selectionView || !self.items.count) return;
+    if (![UIView lg_isEnabled]) {
+        self.selectionView.hidden = YES;
+        return;
+    }
+    self.selectionView.hidden = NO;
+    [self.stackContainer layoutIfNeeded];
+    NSUInteger idx = MIN((NSUInteger)MAX((NSInteger)0, (NSInteger)self.selectedTab), self.items.count - 1);
+    SidebarTabItem *item = self.items[idx];
+    CGRect target = CGRectInset(item.frame, 4, 4);
+    if (target.size.width <= 0 || target.size.height <= 0) return;
+    CGFloat radius = MIN(target.size.width, target.size.height) / 2.0;
+
+    if (animated && self.selectionInitialized && !CGRectEqualToRect(self.selectionView.frame, target)) {
+        [UIView animateWithDuration:0.42
+                              delay:0.0
+             usingSpringWithDamping:0.78
+              initialSpringVelocity:0.7
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+            self.selectionView.frame = target;
+            self.selectionView.layer.cornerRadius = radius;
+        } completion:nil];
+    } else {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        self.selectionView.frame = target;
+        self.selectionView.layer.cornerRadius = radius;
+        [CATransaction commit];
+    }
+    self.selectionInitialized = YES;
 }
 
 - (void)updateColors {
     ThemeManager *theme = ThemeManager.shared;
-    if ([UIView lg_isEnabled]) {
+    BOOL glass = [UIView lg_isEnabled];
+    for (UIView *sub in self.view.subviews) {
+        if ([sub isKindOfClass:AmethystBlurView.class]) sub.hidden = glass;
+    }
+    if (glass) {
         self.view.backgroundColor = [UIColor clearColor];
     } else if ([AmethystBlurView blurEnabledForKey:@"amethyst_sidebar_blur"]) {
         self.view.backgroundColor = [theme.sidebarBackgroundColor colorWithAlphaComponent:0.25 * theme.uiOpacity];
     } else {
         self.view.backgroundColor = theme.sidebarBackgroundColor;
     }
+
+    [self applyContainerLayout];
+    self.dockBackground.hidden = !glass;
+    if (!glass) {
+        [self.dockBackground lg_removeGlassEffect];
+    } else {
+        [self updateDockChrome];
+    }
+
+    self.selectionView.hidden = !glass;
+    self.selectionView.backgroundColor = [theme.accentColor colorWithAlphaComponent:0.16];
+    self.selectionView.layer.borderColor = [theme.accentColor colorWithAlphaComponent:0.35].CGColor;
     for (SidebarTabItem *item in self.items) {
         item.iconView.tintColor = item.isSelected ? theme.accentColor : theme.secondaryTextColor;
         item.titleLabel.textColor = item.isSelected ? theme.accentColor : theme.secondaryTextColor;
         item.indicatorView.backgroundColor = theme.accentColor;
+        item.indicatorView.hidden = glass ? YES : !item.isSelected;
+        item.iconView.transform = (glass && item.isSelected) ? CGAffineTransformMakeScale(1.12, 1.12) : CGAffineTransformIdentity;
     }
 }
 
@@ -223,8 +353,9 @@
         item.isSelected = NO;
     }
     self.items[index].isSelected = YES;
-    self.selectedTab = index;
+    _selectedTab = (SidebarTab)index;
     [self updateColors];
+    [self updateSelectionAnimated:YES];
 
     if (self.delegate) {
         [self.delegate sidebarDidSelectTab:index];
@@ -236,12 +367,23 @@
     for (SidebarTabItem *item in self.items) {
         item.isSelected = NO;
     }
-    self.items[tab].isSelected = YES;
+    if (tab < self.items.count) self.items[tab].isSelected = YES;
     [self updateColors];
+    [self updateSelectionAnimated:NO];
 }
 
 - (void)setSelectedTab:(SidebarTab)tab animated:(BOOL)animated {
-    [self selectItemAtIndex:tab];
+    if (tab == _selectedTab && self.items.count > 0) {
+        [self updateSelectionAnimated:animated];
+        return;
+    }
+    _selectedTab = tab;
+    for (SidebarTabItem *item in self.items) {
+        item.isSelected = NO;
+    }
+    if (tab < self.items.count) self.items[tab].isSelected = YES;
+    [self updateColors];
+    [self updateSelectionAnimated:animated];
 }
 
 - (void)updateTabAvailabilityForLoader:(NSString *)loader {

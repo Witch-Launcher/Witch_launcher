@@ -1,4 +1,5 @@
 #import "F3SettingsViewController.h"
+#import "AmethystGlassControl.h"
 
 #import "AmethystBlurView.h"
 #import "LauncherPreferences.h"
@@ -97,7 +98,7 @@ static NSArray<NSString *> *F3LineKeys(void) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"switch"];
         cell.textLabel.font = [UIFont systemFontOfSize:15];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        UISwitch *sw = [[UISwitch alloc] init];
+        UISwitch *sw = [[AmethystSwitch alloc] init];
         sw.onTintColor = ThemeManager.shared.accentColor;
         [sw addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;

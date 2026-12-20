@@ -1,4 +1,5 @@
 #import "PluginsViewController.h"
+#import "AmethystGlassControl.h"
 #import "PluginDetailViewController.h"
 #import "PluginInstallFlow.h"
 #import "PluginRiskBadgeView.h"
@@ -81,7 +82,7 @@ typedef NS_ENUM(NSInteger, PluginsSection) {
         _actionButton.contentEdgeInsets = UIEdgeInsetsMake(5, 10, 5, 10);
         _actionButton.hidden = YES;
 
-        _enabledSwitch = [[UISwitch alloc] init];
+        _enabledSwitch = [[AmethystSwitch alloc] init];
         _enabledSwitch.translatesAutoresizingMaskIntoConstraints = NO;
         _enabledSwitch.hidden = YES;
 
@@ -484,7 +485,7 @@ typedef NS_ENUM(NSInteger, PluginsSection) {
         cell.detailTextLabel.text = WitchPluginManager.shared.safeMode ? localize(@"Plugins are skipped at launch.", nil) : localize(@"Plugins load normally at launch.", nil);
         UISwitch *toggle = (UISwitch *)cell.accessoryView;
         if (![toggle isKindOfClass:[UISwitch class]]) {
-            toggle = [[UISwitch alloc] init];
+            toggle = [[AmethystSwitch alloc] init];
             [toggle addTarget:self action:@selector(safeModeChanged:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
         }

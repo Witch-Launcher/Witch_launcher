@@ -1,4 +1,5 @@
 #import "BackupSettingsViewController.h"
+#import "AmethystGlassControl.h"
 #import "BackupHistoryViewController.h"
 #import "BackupScopeViewController.h"
 #import "BackupManager.h"
@@ -174,7 +175,7 @@
     }
 
     if ([type isEqualToString:@"switch"]) {
-        UISwitch *toggle = [[UISwitch alloc] init];
+        UISwitch *toggle = [[AmethystSwitch alloc] init];
         toggle.onTintColor = ThemeManager.shared.accentColor;
         toggle.on = [row[@"value"] boolValue];
         objc_setAssociatedObject(toggle, @selector(switchChanged:), row[@"handler"], OBJC_ASSOCIATION_COPY_NONATOMIC);

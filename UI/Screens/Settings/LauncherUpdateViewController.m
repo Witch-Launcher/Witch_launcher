@@ -1,4 +1,5 @@
 #import "LauncherUpdateViewController.h"
+#import "AmethystGlassControl.h"
 #import "WitchUpdateService.h"
 #import "LauncherPreferences.h"
 #import "ThemeManager.h"
@@ -191,7 +192,7 @@ typedef NS_ENUM(NSInteger, UpdateSection) {
             cell.detailTextLabel.text = localize(@"launcher_update.auto_check_detail", nil);
             cell.accessoryType = UITableViewCellAccessoryNone;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            UISwitch *toggle = [UISwitch new];
+            UISwitch *toggle = [AmethystSwitch new];
             toggle.onTintColor = ThemeManager.shared.accentColor;
             toggle.on = getPrefBool(@"witch.update_auto_check");
             [toggle addTarget:self action:@selector(autoCheckChanged:) forControlEvents:UIControlEventValueChanged];

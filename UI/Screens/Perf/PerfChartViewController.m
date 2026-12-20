@@ -1,4 +1,5 @@
 #import "PerfChartViewController.h"
+#import "AmethystGlassControl.h"
 
 #import "AmethystBlurView.h"
 #import "AppSheet.h"
@@ -73,7 +74,7 @@
     [stack addArrangedSubview:metricRow];
 
     UIView *combineRow = [self makeRow];
-    _combineSwitch = [[UISwitch alloc] init];
+    _combineSwitch = [[AmethystSwitch alloc] init];
     _combineSwitch.onTintColor = ThemeManager.shared.accentColor;
     [_combineSwitch addTarget:self action:@selector(combineChanged) forControlEvents:UIControlEventValueChanged];
     [self addRowTitle:localize(@"perf.chart.combine", nil) content:_combineSwitch toRow:combineRow];

@@ -1,4 +1,5 @@
 #import "CursorTypeManageViewController.h"
+#import "AmethystGlassControl.h"
 #import "CursorTypeManager.h"
 #import "CursorManager.h"
 #import "CursorHitboxEditorViewController.h"
@@ -297,7 +298,7 @@
         cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
 
         // Toggle switch for enable/disable
-        UISwitch *toggle = [[UISwitch alloc] init];
+        UISwitch *toggle = [[AmethystSwitch alloc] init];
         toggle.on = isEnabled;
         toggle.tag = indexPath.row;
         [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];

@@ -1,6 +1,7 @@
 #import "AmethystBlurView.h"
 #import "ThemeManager.h"
 #import "UIView+LiquidGlass.h"
+#import <LiquidGlassKit/LiquidGlassKit-Swift.h>
 
 NSString * const AmethystBlurIntensityDidChangeNotification = @"AmethystBlurIntensityDidChangeNotification";
 
@@ -10,7 +11,8 @@ static NSString * const kDefaultBlurPrefKey = @"amethyst_settings_blur";
 @property (nonatomic, copy) NSString *prefKey;
 @property (nonatomic) BOOL glassEligible;
 @property (nonatomic, strong) UIView *effectWrap;             // scales frost strength
-@property (nonatomic, strong) UIVisualEffectView *effectView; // REALTIME system gaussian
+@property (nonatomic, strong) UIVisualEffectView *effectView; // REALTIME system gaussian / native iOS 26 glass
+@property (nonatomic, strong) LGKLiquidGlassView *glassView;        // LiquidGlassKit (iOS 14-18)
 @property (nonatomic, strong) UIView *tintView;               // readability tint
 - (void)updateGlassCornerConfiguration;
 @end
@@ -22,7 +24,7 @@ static NSString * const kDefaultBlurPrefKey = @"amethyst_settings_blur";
 }
 
 - (instancetype)initWithPrefKey:(NSString *)key {
-    return [self initWithPrefKey:key glassEligible:NO];
+    return [self initWithPrefKey:key glassEligible:YES];
 }
 
 - (instancetype)initWithPrefKey:(NSString *)key glassEligible:(BOOL)glassEligible {
@@ -85,8 +87,8 @@ static NSString * const kDefaultBlurPrefKey = @"amethyst_settings_blur";
     return MAX(0.0f, MIN(v, 100.0f)) / 100.0f;
 }
 + (CGFloat)currentIntensity { return [self intensityForKey:kDefaultBlurPrefKey]; }
-+ (BOOL)blurEnabled { return [self currentIntensity] > 0.001f; }
-+ (BOOL)blurEnabledForKey:(NSString *)key { return [self intensityForKey:key] > 0.001f; }
++ (BOOL)blurEnabled { return [self currentIntensity] > 0.001f || [UIView lg_isEnabled]; }
++ (BOOL)blurEnabledForKey:(NSString *)key { return [self intensityForKey:key] > 0.001f || [UIView lg_isEnabled]; }
 - (CGFloat)intensity { return [AmethystBlurView intensityForKey:_prefKey]; }
 
 + (UIBlurEffect *)materialForIntensity:(CGFloat)t {
@@ -119,30 +121,63 @@ static NSString * const kDefaultBlurPrefKey = @"amethyst_settings_blur";
 
 - (void)applyCurrentIntensity {
     CGFloat t = [self intensity];
-    BOOL glass = self.glassEligible && [UIView lg_isEnabled];
+    BOOL glass = [UIView lg_isEnabled];
+    BOOL nativeGlass = NO;
+    if (@available(iOS 26.0, *)) {
+        nativeGlass = glass && NSClassFromString(@"UIGlassEffect") != nil;
+    }
     BOOL on = glass || t > 0.001f;
 
     _effectWrap.hidden = !on;
 
     if (on) {
         if (glass) {
-            // UIGlassEffect must not be alpha-scaled: the system needs the
-            // effect view at full opacity to sample and refract the backdrop.
+            // Glass must not be alpha-scaled: the material needs the full
+            // effect view opacity to sample and refract the backdrop.
             _effectWrap.alpha = 1.0;
-            UIVisualEffect *effect = [UIView lg_makeEffectWithTint:nil];
-            if (effect) {
-                _effectView.effect = effect;
+            if (nativeGlass) {
+                [_glassView removeFromSuperview];
+                _glassView = nil;
+                _effectView.hidden = NO;
+                UIVisualEffect *effect = [UIView lg_makeEffectWithTint:nil];
+                if (effect) {
+                    _effectView.effect = effect;
+                }
+            } else {
+                _effectView.effect = nil;
+                _effectView.hidden = YES;
+                if (!_glassView) {
+                    LGKLiquidGlassView *glassView = [[LGKLiquidGlassView alloc] initWithTintColor:nil
+                                                                                 cornerRadius:0.0
+                                                                                maskedCorners:(NSUInteger)(kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner)];
+                    glassView.translatesAutoresizingMaskIntoConstraints = NO;
+                    glassView.preferredFramesPerSecond = 24;
+                    [_effectWrap addSubview:glassView];
+                    [NSLayoutConstraint activateConstraints:@[
+                        [glassView.topAnchor constraintEqualToAnchor:_effectWrap.topAnchor],
+                        [glassView.bottomAnchor constraintEqualToAnchor:_effectWrap.bottomAnchor],
+                        [glassView.leadingAnchor constraintEqualToAnchor:_effectWrap.leadingAnchor],
+                        [glassView.trailingAnchor constraintEqualToAnchor:_effectWrap.trailingAnchor],
+                    ]];
+                    _glassView = glassView;
+                }
+                _glassView.hidden = NO;
             }
             [self updateGlassCornerConfiguration];
         } else {
-            // buckets; the full material at all times so the blur is a real
-            // gaussian sampling of the backdrop, never a dimming overlay.
+            [_glassView removeFromSuperview];
+            _glassView = nil;
+            _effectView.hidden = NO;
             _effectWrap.alpha = 1.0;
             UIBlurEffect *newEffect = [AmethystBlurView materialForIntensity:t];
             if (![_effectView.effect isEqual:newEffect]) {
                 [_effectView setEffect:newEffect];
             }
         }
+    } else {
+        [_glassView removeFromSuperview];
+        _glassView = nil;
+        _effectView.hidden = NO;
     }
 
     // Readability tint follows light/dark and scales down with intensity so
@@ -155,14 +190,20 @@ static NSString * const kDefaultBlurPrefKey = @"amethyst_settings_blur";
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (self.glassEligible && [UIView lg_isEnabled]) {
+    if ([UIView lg_isEnabled]) {
         [self updateGlassCornerConfiguration];
     }
 }
 
 - (void)updateGlassCornerConfiguration {
+    UIView *host = self.superview;
+    if (_glassView) {
+        [_glassView updateWithTintColor:nil
+                            cornerRadius:host.layer.cornerRadius
+                           maskedCorners:(NSUInteger)host.layer.maskedCorners];
+        return;
+    }
     if (@available(iOS 26.0, *)) {
-        UIView *host = self.superview;
         [UIView lg_configureGlassEffectView:_effectView
                                 cornerRadius:host.layer.cornerRadius
                                maskedCorners:host.layer.maskedCorners];
@@ -170,11 +211,11 @@ static NSString * const kDefaultBlurPrefKey = @"amethyst_settings_blur";
 }
 
 + (void)installInView:(UIView *)containerView {
-    [self installInView:containerView prefKey:nil glassEligible:NO];
+    [self installInView:containerView prefKey:nil glassEligible:YES];
 }
 
 + (void)installInView:(UIView *)containerView prefKey:(NSString *)key {
-    [self installInView:containerView prefKey:key glassEligible:NO];
+    [self installInView:containerView prefKey:key glassEligible:YES];
 }
 
 + (void)installInView:(UIView *)containerView prefKey:(NSString *)key glassEligible:(BOOL)glassEligible {

@@ -1,4 +1,5 @@
 #import "CursorTypeDetailViewController.h"
+#import "AmethystGlassControl.h"
 #import "CursorHitboxEditorViewController.h"
 #import "CursorTypeManager.h"
 #import "CursorManager.h"
@@ -219,7 +220,7 @@
             cell.textLabel.textColor = isEnabled ? ThemeManager.shared.accentColor : ThemeManager.shared.secondaryTextColor;
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-            UISwitch *toggle = [[UISwitch alloc] init];
+            UISwitch *toggle = [[AmethystSwitch alloc] init];
             toggle.on = isEnabled;
             if ([self.typeId isEqualToString:@"normal"] || [self.typeId isEqualToString:@"hidden"]) {
                 toggle.on = YES;

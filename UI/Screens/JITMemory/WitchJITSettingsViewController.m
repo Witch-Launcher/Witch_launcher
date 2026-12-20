@@ -1,4 +1,5 @@
 #import "WitchJITSettingsViewController.h"
+#import "AmethystGlassControl.h"
 
 #import "AmethystBlurView.h"
 #import "AppSheet.h"
@@ -156,7 +157,7 @@
         UITableViewCell *cell = [self cellWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"force"];
         cell.textLabel.text = localize(@"jit.force_script", nil);
         cell.accessoryView = nil;
-        UISwitch *toggle = [UISwitch new];
+        UISwitch *toggle = [AmethystSwitch new];
         toggle.onTintColor = ThemeManager.shared.accentColor;
         toggle.on = coordinator.forceScript;
         [toggle addTarget:self action:@selector(forceScriptChanged:) forControlEvents:UIControlEventValueChanged];

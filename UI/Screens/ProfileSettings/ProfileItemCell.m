@@ -1,4 +1,5 @@
 #import "ProfileItemCell.h"
+#import "AmethystGlassControl.h"
 #import "ThemeManager.h"
 #import "InstalledModsManager.h"
 #import "ModMetadataReader.h"
@@ -37,7 +38,7 @@
         _sourceBadge = [self makeBadge];
         _statusBadge = [self makeBadge];
 
-        _enabledSwitch = [[UISwitch alloc] init];
+        _enabledSwitch = [[AmethystSwitch alloc] init];
         _enabledSwitch.translatesAutoresizingMaskIntoConstraints = NO;
         _enabledSwitch.onTintColor = ThemeManager.shared.successColor;
         [_enabledSwitch addTarget:self action:@selector(switchChanged) forControlEvents:UIControlEventValueChanged];

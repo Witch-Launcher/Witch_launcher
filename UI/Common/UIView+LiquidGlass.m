@@ -1,6 +1,7 @@
 #import "UIView+LiquidGlass.h"
 #import "ThemeManager.h"
 #import "LauncherPreferences.h"
+#import <LiquidGlassKit/LiquidGlassKit-Swift.h>
 #import <objc/runtime.h>
 
 NSString * const LiquidGlassDidChangeNotification = @"LiquidGlassDidChangeNotification";
@@ -14,7 +15,8 @@ static void * const kLiquidGlassConfigKey = (void *)&kLiquidGlassConfigKey;
 @property (nonatomic) CACornerMask maskedCorners;
 @property (nonatomic, strong) UIColor *baseColor;
 @property (nonatomic) BOOL baseColorCaptured;
-@property (nonatomic, strong) UIVisualEffectView *effectView;
+@property (nonatomic) BOOL requiresUIToggle;
+@property (nonatomic, strong) UIView *effectView;
 @end
 
 @implementation AmethystLiquidGlassConfig
@@ -73,12 +75,17 @@ static UICornerConfiguration *LGConfigurationForRadius(CGFloat radius, CACornerM
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         weakSelf.refreshPending = NO;
-        if ([UIView lg_isEnabled]) {
-            [UIView lg_refreshAllInWindows];
-        }
+        [UIView lg_refreshAllInWindows];
     });
 }
 
+@end
+
+@interface UIView (AmethystLiquidGlassPrivate)
+- (UIView *)lg_addGlassEffectWithTint:(UIColor *)tintColor
+                         cornerRadius:(CGFloat)radius
+                        maskedCorners:(CACornerMask)maskedCorners
+                     requiresUIToggle:(BOOL)requiresUIToggle;
 @end
 
 static void LGEnsureCenter(void) {
@@ -87,17 +94,26 @@ static void LGEnsureCenter(void) {
 
 @implementation UIView (LiquidGlass)
 
-+ (BOOL)lg_isAvailable {
++ (BOOL)lg_isNativeGlassAvailable {
     if (@available(iOS 26.0, *)) {
         return NSClassFromString(@"UIGlassEffect") != nil;
     }
     return NO;
 }
 
++ (BOOL)lg_isAvailable {
+    if ([self lg_isNativeGlassAvailable]) return YES;
+    return NSClassFromString(@"LGKLiquidGlassView") != nil;
+}
+
 + (BOOL)lg_isEnabled {
     if (![self lg_isAvailable]) return NO;
     LGEnsureCenter();
     return getPrefBool(@"general.liquid_glass");
+}
+
++ (BOOL)lg_isFallbackGlassActive {
+    return [self lg_isEnabled] && ![self lg_isNativeGlassAvailable];
 }
 
 + (UIVisualEffect *)lg_makeEffectWithTint:(UIColor *)tintColor {
@@ -120,15 +136,26 @@ static void LGEnsureCenter(void) {
     }
 }
 
-- (UIVisualEffectView *)lg_addGlassEffect {
+- (UIView *)lg_addGlassEffect {
     return [self lg_addGlassEffectWithTint:nil cornerRadius:14.0];
 }
 
-- (UIVisualEffectView *)lg_addGlassEffectWithTint:(UIColor *)tintColor cornerRadius:(CGFloat)radius {
+- (UIView *)lg_addGlassEffectWithTint:(UIColor *)tintColor cornerRadius:(CGFloat)radius {
     return [self lg_addGlassEffectWithTint:tintColor cornerRadius:radius maskedCorners:kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner];
 }
 
-- (UIVisualEffectView *)lg_addGlassEffectWithTint:(UIColor *)tintColor cornerRadius:(CGFloat)radius maskedCorners:(CACornerMask)maskedCorners {
+- (UIView *)lg_addGlassEffectWithTint:(UIColor *)tintColor cornerRadius:(CGFloat)radius maskedCorners:(CACornerMask)maskedCorners {
+    return [self lg_addGlassEffectWithTint:tintColor cornerRadius:radius maskedCorners:maskedCorners requiresUIToggle:YES];
+}
+
+- (UIView *)lg_addControlGlassEffectWithTint:(UIColor *)tintColor cornerRadius:(CGFloat)radius maskedCorners:(CACornerMask)maskedCorners {
+    return [self lg_addGlassEffectWithTint:tintColor cornerRadius:radius maskedCorners:maskedCorners requiresUIToggle:NO];
+}
+
+- (UIView *)lg_addGlassEffectWithTint:(UIColor *)tintColor
+                         cornerRadius:(CGFloat)radius
+                        maskedCorners:(CACornerMask)maskedCorners
+                      requiresUIToggle:(BOOL)requiresUIToggle {
     if (![UIView lg_isAvailable]) return nil;
     LGEnsureCenter();
     AmethystLiquidGlassConfig *config = objc_getAssociatedObject(self, kLiquidGlassConfigKey);
@@ -138,6 +165,7 @@ static void LGEnsureCenter(void) {
         config.baseColorCaptured = YES;
         objc_setAssociatedObject(self, kLiquidGlassConfigKey, config, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    config.requiresUIToggle = requiresUIToggle;
     config.tintColor = tintColor;
     config.cornerRadius = MAX(0.0, radius);
     config.maskedCorners = maskedCorners;
@@ -153,14 +181,35 @@ static void LGEnsureCenter(void) {
     AmethystLiquidGlassConfig *config = objc_getAssociatedObject(self, kLiquidGlassConfigKey);
     if (!config) return;
 
-    if (![UIView lg_isEnabled]) {
+    if (config.requiresUIToggle && ![UIView lg_isEnabled]) {
         [self lg_removeGlassEffect];
         return;
     }
 
-    if (!config.effectView || config.effectView.superview != self) {
+    BOOL nativeGlass = NO;
+    if (@available(iOS 26.0, *)) {
+        nativeGlass = NSClassFromString(@"UIGlassEffect") != nil;
+    }
+    BOOL needsNewView = !config.effectView || config.effectView.superview != self;
+    if (!needsNewView) {
+        BOOL isNativeView = [config.effectView isKindOfClass:[UIVisualEffectView class]];
+        needsNewView = (isNativeView != nativeGlass);
+    }
+    if (needsNewView) {
         [config.effectView removeFromSuperview];
-        UIVisualEffectView *effectView = [[UIVisualEffectView alloc] initWithEffect:nil];
+        UIView *effectView;
+        if (nativeGlass) {
+            effectView = [[UIVisualEffectView alloc] initWithEffect:nil];
+        } else {
+            LGKLiquidGlassView *glassView = [[LGKLiquidGlassView alloc] initWithTintColor:config.tintColor
+                                                                              cornerRadius:config.cornerRadius
+                                                                             maskedCorners:(NSUInteger)config.maskedCorners];
+            // A launcher can show several glass surfaces at once (sidebar,
+            // top bar, quick panel, sheets). 24 FPS keeps them responsive
+            // without saturating the GPU with capture + shader work.
+            glassView.preferredFramesPerSecond = 24;
+            effectView = glassView;
+        }
         effectView.translatesAutoresizingMaskIntoConstraints = NO;
         effectView.userInteractionEnabled = NO;
         effectView.clipsToBounds = YES;
@@ -195,13 +244,15 @@ static void LGEnsureCenter(void) {
         config.effectView = effectView;
     }
 
-    UIVisualEffectView *effectView = config.effectView;
-    effectView.effect = [UIView lg_makeEffectWithTint:config.tintColor];
-    if (@available(iOS 26.0, *)) {
-        [UIView lg_configureGlassEffectView:effectView cornerRadius:config.cornerRadius maskedCorners:config.maskedCorners];
+    if (nativeGlass) {
+        UIVisualEffectView *effectView = (UIVisualEffectView *)config.effectView;
+        effectView.effect = [UIView lg_makeEffectWithTint:config.tintColor];
+        if (@available(iOS 26.0, *)) {
+            [UIView lg_configureGlassEffectView:effectView cornerRadius:config.cornerRadius maskedCorners:config.maskedCorners];
+        }
     } else {
-        effectView.layer.cornerRadius = config.cornerRadius;
-        effectView.layer.maskedCorners = config.maskedCorners;
+        LGKLiquidGlassView *glassView = (LGKLiquidGlassView *)config.effectView;
+        [glassView updateWithTintColor:config.tintColor cornerRadius:config.cornerRadius maskedCorners:(NSUInteger)config.maskedCorners];
     }
     self.backgroundColor = [UIColor clearColor];
 }
@@ -226,6 +277,17 @@ static void LGEnsureCenter(void) {
     }
 }
 
+- (void)lg_discardLiquidGlass {
+    AmethystLiquidGlassConfig *config = objc_getAssociatedObject(self, kLiquidGlassConfigKey);
+    if (!config) return;
+    [config.effectView removeFromSuperview];
+    config.effectView = nil;
+    if (config.baseColorCaptured) {
+        self.backgroundColor = config.baseColor;
+    }
+    objc_setAssociatedObject(self, kLiquidGlassConfigKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 - (BOOL)lg_hasGlassEffect {
     AmethystLiquidGlassConfig *config = objc_getAssociatedObject(self, kLiquidGlassConfigKey);
     return config.effectView != nil && config.effectView.superview == self;
@@ -238,10 +300,6 @@ static void LGEnsureCenter(void) {
         });
         return;
     }
-    if (![UIView lg_isEnabled]) {
-        return;
-    }
-
     /* sharedApplication is nil before UIKit has started (a broadcast can fire
      * during app bootstrap), and connectedScenes / windows can evaluate to
      * nil mid-launch — e.g. before a scene has connected. The iOS 26/27 SDK
@@ -265,7 +323,9 @@ static void LGEnsureCenter(void) {
      * the strong references held by the snapshot also keep every target alive
      * for the whole pass. */
     NSMutableArray<UIView *> *targets = [NSMutableArray array];
-    __block void (^collect)(UIView *) = ^(UIView *view) {
+    __block __weak void (^weakCollect)(UIView *);
+    void (^collect)(UIView *);
+    weakCollect = collect = ^(UIView *view) {
         if (!view) {
             return;
         }
@@ -274,7 +334,7 @@ static void LGEnsureCenter(void) {
         }
         NSArray<UIView *> *children = [view.subviews copy] ?: @[];
         for (UIView *subview in children) {
-            collect(subview);
+            weakCollect(subview);
         }
     };
     for (UIScene *scene in connectedScenes) {
@@ -288,6 +348,7 @@ static void LGEnsureCenter(void) {
         collect(window);
     }
     collect = nil;
+    weakCollect = nil;
 
     for (UIView *target in targets) {
         [target lg_refreshLiquidGlass];

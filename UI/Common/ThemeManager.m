@@ -3,7 +3,9 @@
 #import <PhotosUI/PhotosUI.h>
 #import "utils.h"
 #import "AmethystBlurView.h"
+#import "UIView+LiquidGlass.h"
 #import "WitchPluginTheme.h"
+#import <objc/runtime.h>
 
 NSString * const ThemeDidChangeNotification = @"ThemeDidChangeNotification";
 NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotification";
@@ -12,9 +14,63 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
 @property (nonatomic) UITraitCollection *currentTraitCollection;
 @property (nonatomic) NSMutableDictionary *colorOverrides;
 @property (nonatomic) NSUInteger backgroundBlurGeneration;
+- (void)applyNavigationBarAppearanceToBar:(UINavigationBar *)bar;
 @end
 
+static const void * const kAmethystNavBarGlassKey = &kAmethystNavBarGlassKey;
+
+static UIView *AmethystNavBarBackgroundHost(UINavigationBar *bar) {
+    for (UIView *sub in bar.subviews) {
+        if ([NSStringFromClass(sub.class) isEqualToString:@"_UIBarBackground"]) return sub;
+    }
+    return bar;
+}
+
+static void AmethystUpdateNavBarGlass(UINavigationBar *bar) {
+    if (!bar) return;
+    AmethystBlurView *glass = objc_getAssociatedObject(bar, kAmethystNavBarGlassKey);
+    if (![UIView lg_isEnabled]) {
+        if (glass) {
+            [glass removeFromSuperview];
+            objc_setAssociatedObject(bar, kAmethystNavBarGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    UIView *host = AmethystNavBarBackgroundHost(bar);
+    if (glass && glass.superview == host && !glass.hidden) return;
+    if (!glass) {
+        glass = [[AmethystBlurView alloc] initWithPrefKey:@"amethyst_settings_blur" glassEligible:YES];
+        glass.userInteractionEnabled = NO;
+        objc_setAssociatedObject(bar, kAmethystNavBarGlassKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (glass.superview != host) {
+        [glass removeFromSuperview];
+        glass.translatesAutoresizingMaskIntoConstraints = NO;
+        [host insertSubview:glass atIndex:0];
+        [NSLayoutConstraint activateConstraints:@[
+            [glass.topAnchor constraintEqualToAnchor:host.topAnchor],
+            [glass.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
+            [glass.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
+            [glass.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
+        ]];
+    }
+    glass.hidden = NO;
+    [host sendSubviewToBack:glass];
+}
+
 @implementation ThemeManager
+
++ (void)load {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        Method original = class_getInstanceMethod([UINavigationBar class], @selector(didMoveToWindow));
+        Method replacement = class_getInstanceMethod([UINavigationBar class], @selector(am_navDidMoveToWindow));
+        if (original && replacement) method_exchangeImplementations(original, replacement);
+        original = class_getInstanceMethod([UINavigationBar class], @selector(layoutSubviews));
+        replacement = class_getInstanceMethod([UINavigationBar class], @selector(am_navLayoutSubviews));
+        if (original && replacement) method_exchangeImplementations(original, replacement);
+    });
+}
 
 + (ThemeManager *)shared {
     static ThemeManager *instance = nil;
@@ -44,6 +100,7 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
         // The "UI panels blur" slider posts this dedicated notification while
         // it is dragged; nav bars should follow the frost change live too.
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyNavigationBarTheme) name:AmethystBlurIntensityDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyNavigationBarTheme) name:LiquidGlassDidChangeNotification object:nil];
         [[NSUserDefaults standardUserDefaults] registerDefaults:@{
             @"amethyst_ui_opacity": @1.0,
             @"amethyst_card_opacity": @1.0,
@@ -163,7 +220,12 @@ NSString * const ShellBorderDidChangeNotification = @"ShellBorderDidChangeNotifi
 }
 
 - (UIColor *)contentBackgroundColor {
-    return self.hasCustomBackground ? [UIColor clearColor] : self.backgroundColor;
+    // With Liquid Glass on, content screens must stay transparent so their
+    // glass surface can sample the root background/wallpaper behind them.
+    if (self.hasCustomBackground || [UIView lg_isEnabled]) {
+        return [UIColor clearColor];
+    }
+    return self.backgroundColor;
 }
 
 - (void)setBackgroundBlurIntensity:(CGFloat)backgroundBlurIntensity {
@@ -353,21 +415,38 @@ static void WalkPresentedForScale(UIViewController *from, CGFloat scale, ThemeMa
 
 - (UINavigationBarAppearance *)navigationBarAppearance {
     UINavigationBarAppearance *appearance = [[UINavigationBarAppearance alloc] init];
-    // Frost follows the user's "UI panels blur" slider: > 0 keeps the system
-    // translucent material (content scrolls under and blurs through it),
-    // 0 makes the bar fully opaque. Both are tinted with the top-bar color.
-    BOOL frost = [AmethystBlurView blurEnabledForKey:@"amethyst_settings_blur"];
-    if (frost) {
-        [appearance configureWithDefaultBackground];
+    if ([UIView lg_isEnabled]) {
+        [appearance configureWithTransparentBackground];
+        appearance.backgroundColor = [UIColor clearColor];
     } else {
-        [appearance configureWithOpaqueBackground];
+        // Frost follows the user's "UI panels blur" slider: > 0 keeps the system
+        // translucent material (content scrolls under and blurs through it),
+        // 0 makes the bar fully opaque. Both are tinted with the top-bar color.
+        BOOL frost = [AmethystBlurView blurEnabledForKey:@"amethyst_settings_blur"];
+        if (frost) {
+            [appearance configureWithDefaultBackground];
+        } else {
+            [appearance configureWithOpaqueBackground];
+        }
+        appearance.backgroundColor = self.topBarBackgroundColor;
     }
-    appearance.backgroundColor = self.topBarBackgroundColor;
     appearance.titleTextAttributes = @{NSForegroundColorAttributeName: self.primaryTextColor};
     appearance.largeTitleTextAttributes = @{NSForegroundColorAttributeName: self.primaryTextColor};
-    appearance.shadowColor = [self.separatorColor colorWithAlphaComponent:0.6];
+    appearance.shadowColor = [UIView lg_isEnabled] ? [UIColor clearColor] : [self.separatorColor colorWithAlphaComponent:0.6];
     appearance.shadowImage = [UIImage new];
     return appearance;
+}
+
+- (void)applyNavigationBarAppearanceToBar:(UINavigationBar *)bar {
+    if (!bar) return;
+    if (@available(iOS 13.0, *)) {
+        UINavigationBarAppearance *appearance = [self navigationBarAppearance];
+        bar.standardAppearance = appearance;
+        bar.scrollEdgeAppearance = appearance;
+        bar.compactAppearance = appearance;
+    }
+    bar.tintColor = self.accentColor;
+    AmethystUpdateNavBarGlass(bar);
 }
 
 static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appearance, UIColor *tint) {
@@ -378,6 +457,7 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
             bar.scrollEdgeAppearance = appearance;
             bar.compactAppearance = appearance;
             bar.tintColor = tint;
+            AmethystUpdateNavBarGlass(bar);
         } else {
             WalkNavBarsForTheme(sub, appearance, tint);
         }
@@ -518,7 +598,13 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
     UIColor *override = [self colorOverrideForKey:@"amethyst_card_bg_color"];
     UIColor *color = override;
     if (!color) color = [self isDarkMode] ? [UIColor colorWithRed:0.086 green:0.086 blue:0.094 alpha:1.0] : [UIColor whiteColor];
-    return [color colorWithAlphaComponent:_uiOpacity * _cardOpacity];
+    CGFloat alpha = _uiOpacity * _cardOpacity;
+    // When Liquid Glass is on, let the glass surface under tables/cards show
+    // through instead of covering it with an opaque card fill.
+    if ([UIView lg_isEnabled]) {
+        alpha *= 0.45;
+    }
+    return [color colorWithAlphaComponent:alpha];
 }
 
 - (UIColor *)sidebarBackgroundColor {
@@ -778,6 +864,26 @@ static void WalkNavBarsForTheme(UIView *view, UINavigationBarAppearance *appeara
 
     [self applyUIScaleToAllWindows];
     [self broadcastThemeChange];
+}
+
+@end
+
+@implementation UINavigationBar (AmethystLiquidGlass)
+
+- (void)am_navDidMoveToWindow {
+    [self am_navDidMoveToWindow];
+    if (self.window) {
+        __weak UINavigationBar *weakBar = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UINavigationBar *bar = weakBar;
+            if (bar) [[ThemeManager shared] applyNavigationBarAppearanceToBar:bar];
+        });
+    }
+}
+
+- (void)am_navLayoutSubviews {
+    [self am_navLayoutSubviews];
+    if (self.window) AmethystUpdateNavBarGlass(self);
 }
 
 @end

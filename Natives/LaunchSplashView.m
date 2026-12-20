@@ -137,7 +137,9 @@ static const CFTimeInterval kWordmarkRevealDuration = 0.5;
 // ink (text + logo + border), and accent (progress fill). The custom splash
 // media, when present, still draws above the base color.
 - (void)applyThemeColorsToBackground {
-    UIColor *bg = ThemeManager.shared.contentBackgroundColor ?: UIColor.blackColor;
+    // Keep the splash opaque even when Liquid Glass makes content screens
+    // transparent; custom splash media is drawn above this base color.
+    UIColor *bg = ThemeManager.shared.backgroundColor ?: UIColor.blackColor;
     self.backgroundColor = bg;
 }
 

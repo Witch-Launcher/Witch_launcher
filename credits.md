@@ -38,6 +38,7 @@ DuyAnh662 (Za_d626)
 - [Husk](https://github.com/Leviidev/Husk): [GPL-2.0-or-later](https://github.com/Leviidev/Husk/blob/main/LICENSE) — reference implementation of the app-extension JIT helper.
 - [Huffdee RTSS Overlays and Rainmeter Skins](https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins) by Faisal: [MIT License](https://github.com/realHfde/Huffdee-RTSS-Overlays-and-Rainmeter-Skins/blob/main/LICENSE) — layout and design reference for the in-game widget.
 - [skinview3d](https://github.com/bs-community/skinview3d): [MIT License](https://github.com/bs-community/skinview3d/blob/master/LICENSE) — Three.js powered Minecraft skin renderer (© 2014-2018 Kent Rasmussen; © 2017-2022 Haowei Wen, Sean Boult and contributors). Full license text in [`third_party/skinview3d/LICENSE`](third_party/skinview3d/LICENSE).
+- [LiquidGlassKit](https://github.com/DnV1eX/LiquidGlassKit) by DnV1eX: Liquid Glass renderer fallback for iOS 14–18.
 
 ### Upstream and community
 

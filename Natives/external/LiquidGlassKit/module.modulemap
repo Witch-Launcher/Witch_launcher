@@ -1,0 +1,4 @@
+framework module LiquidGlassKit {
+  header "LiquidGlassKit-Swift.h"
+  requires objc
+}

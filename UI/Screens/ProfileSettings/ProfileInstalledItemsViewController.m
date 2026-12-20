@@ -1,4 +1,5 @@
 #import "ProfileInstalledItemsViewController.h"
+#import "AmethystGlassControl.h"
 #import "ThemeManager.h"
 #import "InstalledModsManager.h"
 #import "VersionDirectoryManager.h"
@@ -72,7 +73,7 @@ static NSString * const kItemCell = @"InstalledItemCell";
         _sourceLabel.clipsToBounds = YES;
         [self.contentView addSubview:_sourceLabel];
 
-        _enabledSwitch = [[UISwitch alloc] init];
+        _enabledSwitch = [[AmethystSwitch alloc] init];
         _enabledSwitch.translatesAutoresizingMaskIntoConstraints = NO;
         _enabledSwitch.onTintColor = ThemeManager.shared.successColor;
         [_enabledSwitch addTarget:self action:@selector(switchChanged) forControlEvents:UIControlEventValueChanged];

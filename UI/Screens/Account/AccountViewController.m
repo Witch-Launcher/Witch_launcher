@@ -1,4 +1,5 @@
 #import "AccountViewController.h"
+#import "AmethystGlassControl.h"
 #import "ThemeManager.h"
 #import "authenticator/BaseAuthenticator.h"
 #import "LauncherPreferences.h"
@@ -1831,7 +1832,7 @@ static __weak AccountPopupMenu *gActiveAccountPopupMenu;
     _sizeTitleLabel.numberOfLines = 1;
     [_sizeTitleLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-    _sizeSlider = [[UISlider alloc] init];
+    _sizeSlider = [[AmethystSlider alloc] init];
     _sizeSlider.translatesAutoresizingMaskIntoConstraints = NO;
     _sizeSlider.minimumValue = 64.0;
     _sizeSlider.maximumValue = 200.0;
