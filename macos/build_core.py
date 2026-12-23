@@ -217,8 +217,8 @@ def copy_resources(app, build_dir, fw):
     shutil.copy2(src / "Assets.car", res / "Assets.car")
     for path in src.glob("*.lproj"):
         shutil.copytree(path, res / path.name, dirs_exist_ok=True)
-    for name in ("logo-dark.png", "logo-light.png", "logo-dev.png", "logo-main-dark.png",
-                 "logo-main-light.png", "brand-mark.png", "brand-wordmark.png",
+    for name in ("logo-dark.png", "logo-light.png", "logo-dev.png", "logo-minimal.png",
+                 "logo-main-dark.png", "logo-main-light.png", "brand-mark.png", "brand-wordmark.png",
                  "news.md"):
         p = src / name
         if p.exists():

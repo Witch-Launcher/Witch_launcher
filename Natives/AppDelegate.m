@@ -11,6 +11,7 @@
 #import "WitchJITCoordinator.h"
 #import "BackupScheduler.h"
 #import "WitchLegalService.h"
+#import "LauncherLogoManager.h"
 
 // SurfaceViewController
 extern dispatch_group_t fatalExitGroup;
@@ -31,18 +32,8 @@ extern dispatch_group_t fatalExitGroup;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [WitchPluginManager.shared verifyInstalledPlugins];
     });
-    // Home-screen icon is fixed at build time (APP_ICON / asset catalog).
-    // No runtime icon switching anymore: an alternate icon chosen by an older
-    // build stays memoized by SpringBoard across updates, so devices that used
-    // it (e.g. the purple Amethyst-looking one) must be reset to the primary
-    // icon declared in the current build.
-    if (@available(iOS 10.3, *)) {
-        if (UIApplication.sharedApplication.alternateIconName != nil) {
-            [UIApplication.sharedApplication setAlternateIconName:nil completionHandler:^(NSError *error) {
-                if (error) NSLog(@"[Icon] reset to primary failed: %@", error);
-            }];
-        }
-    }
+    // Keep the home-screen icon in sync with the selected launcher logo.
+    [LauncherLogoManager applyAppIconForCurrentStyle];
     // A pairing file copied into Documents/Inbox never reaches openURL on a
     // scene-based app; pick it up before the JIT settings are first read.
     [[WitchJITCoordinator shared] importInboxPairingFileIfNeeded];

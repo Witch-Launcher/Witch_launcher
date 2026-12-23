@@ -13,6 +13,7 @@
 #import "WitchRootHost.h"
 #import "WitchIntroViewController.h"
 #import "WitchLegalViewController.h"
+#import "WitchLaunchGateViewController.h"
 #import "MemSampler.h"
 
 #include <objc/runtime.h>
@@ -217,21 +218,19 @@ static UIViewController<WitchRootHost> *WitchRootHostForLaunch(void) {
 
 static BOOL WitchIntroShownThisProcess = NO;
 
-static void WitchPresentPostLaunchGates(UIViewController *rootVC) {
-    [WitchLegalViewController presentIfNeededFromViewController:rootVC];
-}
-
 void launchInitialViewController(UIWindow *window) {
     UIViewController<WitchRootHost> *rootVC = WitchRootHostForLaunch();
     MainCoordinator *coordinator = [[MainCoordinator alloc] initWithRootVC:rootVC];
     rootVC.coordinator = coordinator;
 
-    if (!WitchIntroShownThisProcess && [WitchIntroViewController shouldShowIntro]) {
-        WitchIntroShownThisProcess = YES;
-        WitchIntroViewController *introVC = [[WitchIntroViewController alloc] init];
+    BOOL showIntro = !WitchIntroShownThisProcess && [WitchIntroViewController shouldShowIntro];
+    BOOL needsLegal = [WitchLegalViewController shouldPresent];
+    if (showIntro || needsLegal) {
+        if (showIntro) WitchIntroShownThisProcess = YES;
+        WitchLaunchGateViewController *gateVC = [[WitchLaunchGateViewController alloc] initWithContentViewController:rootVC];
+        gateVC.showIntro = showIntro;
         __weak UIWindow *weakWindow = window;
-        introVC.completion = ^{
-            [WitchIntroViewController markIntroShown];
+        gateVC.onFinished = ^{
             UIWindow *strongWindow = weakWindow;
             if (!strongWindow) return;
             [UIView transitionWithView:strongWindow duration:0.35
@@ -240,10 +239,9 @@ void launchInitialViewController(UIWindow *window) {
                 strongWindow.rootViewController = rootVC;
             } completion:^(BOOL finished) {
                 [strongWindow makeKeyAndVisible];
-                WitchPresentPostLaunchGates(rootVC);
             }];
         };
-        window.rootViewController = introVC;
+        window.rootViewController = gateVC;
         [window makeKeyAndVisible];
         [ThemeManager.shared applyThemeToAllWindows];
         return;
@@ -252,5 +250,4 @@ void launchInitialViewController(UIWindow *window) {
     window.rootViewController = rootVC;
     [window makeKeyAndVisible];
     [ThemeManager.shared applyThemeToAllWindows];
-    WitchPresentPostLaunchGates(rootVC);
 }

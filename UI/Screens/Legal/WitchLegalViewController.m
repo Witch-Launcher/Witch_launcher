@@ -2,6 +2,7 @@
 #import "WitchLegalService.h"
 #import "WitchChangelogService.h"
 #import "ThemeManager.h"
+#import "LauncherLogoManager.h"
 #import "MarkdownRenderer.h"
 #import "HapticManager.h"
 #import "utils.h"
@@ -37,7 +38,6 @@ typedef NS_ENUM(NSInteger, WitchDocumentTab) {
 @property (nonatomic) BOOL accepted;
 @property (nonatomic) BOOL checkboxOn;
 @property (nonatomic) BOOL documentsLoaded;
-@property (nonatomic) BOOL startOnChangelog;
 @property (nonatomic) BOOL changelogLoaded;
 @property (nonatomic) BOOL changelogViewed;
 @property (nonatomic, copy) NSString *changelogMarkdown;
@@ -89,6 +89,10 @@ typedef NS_ENUM(NSInteger, WitchDocumentTab) {
                                              selector:@selector(themeDidChange)
                                                  name:ThemeDidChangeNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(logoDidChange)
+                                                 name:LauncherLogoDidChangeNotification
+                                               object:nil];
 }
 
 - (void)dealloc {
@@ -105,6 +109,10 @@ typedef NS_ENUM(NSInteger, WitchDocumentTab) {
 - (void)themeDidChange {
     [self applyTheme];
     [self renderSelectedDocument];
+}
+
+- (void)logoDidChange {
+    self.logoView.image = [LauncherLogoManager currentLogoImage];
 }
 
 #pragma mark - Layout
@@ -127,7 +135,7 @@ typedef NS_ENUM(NSInteger, WitchDocumentTab) {
     width.priority = UILayoutPriorityDefaultHigh;
     width.active = YES;
 
-    self.logoView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"logo-dark"]];
+    self.logoView = [[UIImageView alloc] initWithImage:[LauncherLogoManager currentLogoImage]];
     self.logoView.translatesAutoresizingMaskIntoConstraints = NO;
     self.logoView.contentMode = UIViewContentModeScaleAspectFit;
     self.logoView.layer.cornerRadius = 10;
@@ -363,6 +371,10 @@ typedef NS_ENUM(NSInteger, WitchDocumentTab) {
 
 - (void)closeTapped {
     [HapticManager.shared play:HapticTypeLight];
+    if (self.onClose) {
+        self.onClose();
+        return;
+    }
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 

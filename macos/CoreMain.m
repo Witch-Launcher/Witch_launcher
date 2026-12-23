@@ -12,6 +12,7 @@
 #import "WitchIntroViewController.h"
 #import "WitchLegalViewController.h"
 #import "WitchLegalService.h"
+#import "WitchLaunchGateViewController.h"
 #import "RuntimeDownloadViewController.h"
 #import "StorageManagerViewController.h"
 #import "LauncherUpdateViewController.h"
@@ -292,11 +293,6 @@ static void WitchMacConfigureDirectories(void) {
     });
 }
 
-- (void)presentPostLaunchGates {
-    if (WitchMacEnvFlag("WITCH_MAC_SKIP_GATES")) return;
-    [WitchLegalViewController presentIfNeededFromViewController:self.rootVC];
-}
-
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
     if (![scene isKindOfClass:[UIWindowScene class]]) return;
     UIWindowScene *windowScene = (UIWindowScene *)scene;
@@ -309,17 +305,20 @@ static void WitchMacConfigureDirectories(void) {
     self.coordinator = [[MainCoordinator alloc] initWithRootVC:self.rootVC];
     self.rootVC.coordinator = self.coordinator;
 
-    if (!WitchMacEnvFlag("WITCH_MAC_SKIP_GATES") && [WitchIntroViewController shouldShowIntro]) {
-        WitchIntroViewController *introVC = [[WitchIntroViewController alloc] init];
+    BOOL gatesDisabled = WitchMacEnvFlag("WITCH_MAC_SKIP_GATES");
+    BOOL showIntro = !gatesDisabled && [WitchIntroViewController shouldShowIntro];
+    BOOL needsLegal = !gatesDisabled && [WitchLegalViewController shouldPresent];
+    if (showIntro || needsLegal) {
+        WitchLaunchGateViewController *gateVC = [[WitchLaunchGateViewController alloc] initWithContentViewController:self.rootVC];
+        gateVC.showIntro = showIntro;
         __weak typeof(self) weakSelf = self;
-        introVC.completion = ^{
-            [WitchIntroViewController markIntroShown];
+        gateVC.onFinished = ^{
             WitchMacSceneDelegate *strongSelf = weakSelf;
             if (!strongSelf) return;
             [strongSelf presentRootViewController:strongSelf.rootVC animated:YES];
-            [strongSelf presentPostLaunchGates];
+            [strongSelf schedulePreviewInitialActions];
         };
-        self.window.rootViewController = introVC;
+        self.window.rootViewController = gateVC;
         [self.window makeKeyAndVisible];
         [ThemeManager.shared applyThemeToAllWindows];
         [self schedulePreviewCapture];
@@ -327,7 +326,6 @@ static void WitchMacConfigureDirectories(void) {
     }
 
     [self presentRootViewController:self.rootVC animated:NO];
-    [self presentPostLaunchGates];
     [self schedulePreviewInitialActions];
     [self schedulePreviewCapture];
 }

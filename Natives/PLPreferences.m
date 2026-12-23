@@ -395,7 +395,7 @@
         defaults[@"launcher"] = @{
             @"language": @"auto",
             @"theme": @"System",
-            @"logo_style": (CONFIG_RELEASE ? @"purple" : @"dev"),
+            @"logo_style": @"minimal",
             @"update_channel": @(0)
         }.mutableCopy;
         defaults[@"witch"][@"update_last_prompt"] = @(0);

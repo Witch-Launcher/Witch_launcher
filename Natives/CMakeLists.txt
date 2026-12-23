@@ -374,6 +374,7 @@ egl_bridge.m
    ../UI/Common/MMMarkdown/MMScanner.m
    ../UI/Common/MMMarkdown/MMSpanParser.m
    ../UI/Common/HapticManager.m
+   ../UI/Common/LauncherLogoManager.m
    ../UI/Common/ElySkinHead.m
    ../UI/Common/CustomButton.m
    ../UI/Common/CustomSlider.m
@@ -424,6 +425,7 @@ egl_bridge.m
    ../UI/Screens/Legal/WitchLegalViewController.m
    ../UI/Screens/Changelog/WitchChangelogService.m
    ../UI/Screens/Intro/WitchIntroViewController.m
+   ../UI/Screens/Intro/WitchLaunchGateViewController.m
     ../UI/Screens/MainMenu/MainMenuViewController.m
      WitchAIService.m
      WitchLogReporter.m

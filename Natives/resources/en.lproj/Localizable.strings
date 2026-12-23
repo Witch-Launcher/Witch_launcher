@@ -869,6 +869,8 @@
 "logo.purple" = "Purple";
 "logo.blue" = "Blue";
 "logo.dev" = "Dev";
+"logo.minimal" = "Minimal";
+"logo.classic" = "Classic";
 "orientation.off" = "Off";
 "orientation.portrait" = "Portrait";
 "orientation.landscape" = "Landscape";

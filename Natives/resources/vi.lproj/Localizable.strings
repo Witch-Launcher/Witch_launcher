@@ -677,6 +677,8 @@
 "logo.purple" = "Tím";
 "logo.blue" = "Xanh";
 "logo.dev" = "Dev";
+"logo.minimal" = "Tối giản";
+"logo.classic" = "Cổ điển";
 "orientation.off" = "Tắt";
 "orientation.portrait" = "Dọc";
 "orientation.landscape" = "Ngang";

@@ -3,7 +3,7 @@
 #import "MarkdownRenderer.h"
 #import "CreditsService.h"
 #import "LauncherPreferences.h"
-#import "config.h"
+#import "LauncherLogoManager.h"
 #import "AmethystBlurView.h"
 #import "AppSheet.h"
 #import "utils.h"
@@ -46,6 +46,7 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
     [self setup];
     [CreditsService.shared refreshIfNeeded];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:ThemeDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(logoDidChange) name:LauncherLogoDidChangeNotification object:nil];
     [self updateColors];
     [self loadNews];
     [self startNewsRefreshTimer];
@@ -101,7 +102,7 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self loadNews];
-    _logoImageView.image = [UIImage imageNamed:[self logoImageName]];
+    _logoImageView.image = [LauncherLogoManager currentLogoImage];
 }
 
 - (void)dealloc {
@@ -119,7 +120,7 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 }
 
 - (void)setup {
-    _logoImageView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:[self logoImageName]]];
+    _logoImageView = [[UIImageView alloc] initWithImage:[LauncherLogoManager currentLogoImage]];
     _logoImageView.translatesAutoresizingMaskIntoConstraints = NO;
     _logoImageView.contentMode = UIViewContentModeScaleAspectFit;
     _logoImageView.layer.cornerRadius = 10;
@@ -278,20 +279,8 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
     return [NSString stringWithFormat:@"#%02X%02X%02X", (int)(r * 255), (int)(g * 255), (int)(b * 255)];
 }
 
-// The menu logo is fixed at build time (matches the APP_ICON asset baked
-// into the bundle): release builds use the purple pair, dev builds the dev
-// logo. No runtime switching — the old pref-driven switch referenced icon
-// names missing from Info.plist and fell back to the wrong default.
-- (NSString *)logoImageName {
-#if CONFIG_RELEASE
-    return ThemeManager.shared.isDarkMode ? @"logo-dark" : @"logo-light";
-#else
-    return @"logo-dev";
-#endif
-}
-
 - (void)logoDidChange {
-    _logoImageView.image = [UIImage imageNamed:[self logoImageName]];
+    _logoImageView.image = [LauncherLogoManager currentLogoImage];
 }
 
 - (void)updateColors {
@@ -300,7 +289,7 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
     _menuCard.layer.borderColor = [theme.accentColor colorWithAlphaComponent:0.45].CGColor;
     _titleLabel.textColor = theme.primaryTextColor;
     _versionLabel.textColor = theme.secondaryTextColor;
-    _logoImageView.image = [UIImage imageNamed:[self logoImageName]];
+    _logoImageView.image = [LauncherLogoManager currentLogoImage];
     _webView.scrollView.indicatorStyle = theme.isDarkMode ? UIScrollViewIndicatorStyleWhite : UIScrollViewIndicatorStyleBlack;
     [self renderNews];
 }

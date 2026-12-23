@@ -3,6 +3,7 @@
 #import "AmethystFloatingKeyboard.h"
 #import "ThemeManager.h"
 #import "LauncherPreferences.h"
+#import "LauncherLogoManager.h"
 #import "utils.h"
 #import "HapticManager.h"
 #import "ios_uikit_bridge.h"
@@ -110,6 +111,7 @@ static BOOL isPercentPrefKey(NSString *key) {
     [self setup];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:ThemeDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(creditsDidUpdate) name:CreditsDidUpdateNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadTables) name:LauncherLogoDidChangeNotification object:nil];
     [self updateColors];
 }
 
@@ -242,6 +244,10 @@ static BOOL isPercentPrefKey(NSString *key) {
                 @{@"key": @"Dark", @"name": localize(@"theme.dark", nil)},
                 @{@"key": @"Light", @"name": localize(@"theme.light", nil)},
             ], @"default": @"System"},
+            @{@"type": @"picker", @"label": localize(@"preference.title.launcher_logo", nil), @"key": @"launcher.logo_style", @"options": @[
+                @{@"key": LauncherLogoStyleMinimal, @"name": localize(@"logo.minimal", nil)},
+                @{@"key": LauncherLogoStyleClassic, @"name": localize(@"logo.classic", nil)},
+            ], @"default": LauncherLogoStyleMinimal, @"preview": @YES},
             @{@"type": @"switch", @"label": localize(@"preference.title.auto_hide_launching", nil), @"key": @"general.auto_hide_launching"},
             @{@"type": @"picker", @"label": localize(@"preference.title.screen_orientation", nil), @"key": @"general.orientation_lock", @"options": @[
                 @{@"key": @"off", @"name": localize(@"orientation.off", nil)},
@@ -1475,6 +1481,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         cell.accessoryView = nil;
     } else if ([type isEqualToString:@"picker"]) {
         id value = getPrefObject(item[@"key"]) ?: item[@"default"];
+        if ([item[@"key"] isEqualToString:@"launcher.logo_style"]) {
+            value = [LauncherLogoManager normalizedStyle:value];
+        }
         NSString *display = [value isKindOfClass:[NSString class]] ? value : [value description];
         NSArray *options = item[@"options"];
         if ([options.firstObject isKindOfClass:[NSDictionary class]]) {
@@ -1487,6 +1496,16 @@ static BOOL isPercentPrefKey(NSString *key) {
         }
         cell.detailTextLabel.text = display;
         cell.accessoryView = nil;
+        if ([item[@"preview"] boolValue]) {
+            UIImageView *preview = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
+            preview.image = [LauncherLogoManager imageForStyle:value];
+            preview.contentMode = UIViewContentModeScaleAspectFit;
+            preview.layer.cornerRadius = 10;
+            preview.layer.masksToBounds = YES;
+            preview.layer.borderWidth = 1;
+            preview.layer.borderColor = ThemeManager.shared.separatorColor.CGColor;
+            cell.accessoryView = preview;
+        }
         // Dependent pickers stay visible but disabled until their parent
         // switch is on (e.g. the temperature unit without a temperature).
         cell.userInteractionEnabled = YES;
@@ -2098,6 +2117,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         return;
     }
     id currentValueObj = getPrefObject(item[@"key"]) ?: item[@"default"];
+    if ([item[@"key"] isEqualToString:@"launcher.logo_style"]) {
+        currentValueObj = [LauncherLogoManager normalizedStyle:currentValueObj];
+    }
     NSString *currentValue = [currentValueObj isKindOfClass:[NSString class]] ? currentValueObj : [currentValueObj description];
 
     NSMutableArray *opts = [NSMutableArray array];
@@ -2131,6 +2153,8 @@ static BOOL isPercentPrefKey(NSString *key) {
         } else if ([item[@"key"] isEqualToString:@"launcher.language"]) {
             [self applyLanguageChange];
             return;
+        } else if ([item[@"key"] isEqualToString:@"launcher.logo_style"]) {
+            [LauncherLogoManager handleSelectedStyle:key];
         } else if ([item[@"key"] isEqualToString:@"general.mainsidebar_portrait"] ||
                    [item[@"key"] isEqualToString:@"general.mainsidebar_landscape"]) {
             // Main sidebar dock change: re-layout the root shell.

@@ -127,14 +127,9 @@ WITCH_JIT_HELPER_DIR := $(SOURCEDIR)/tools/WitchJITHelper
 WITCH_JIT_HELPER_BUILD := $(WORKINGDIR)/jit-helper-build
 WITCH_RAM_DONOR_DIR := $(SOURCEDIR)/tools/WitchRamDonor
 WITCH_RAM_DONOR_BUILD := $(WORKINGDIR)/ram-donor-build
-# App icon set to use: AppIcon-Light (official) or AppIcon-Development (dev builds).
-# Non-release builds carry the dev logo (local `make` + the GitHub beta
-# workflow); only RELEASE=1 builds keep the official blue one.
-ifeq (1,$(RELEASE))
-APP_ICON              ?= AppIcon-Light
-else
-APP_ICON              ?= AppIcon-Development
-endif
+# App icon artwork is baked from the two master logos in Natives/logo/:
+# the Minimal diamond is the primary icon and the Classic WL mark is
+# registered as an alternate icon (switchable from Settings).
 
 # Function to use later for checking dependencies
 METHOD_DEPCHECK   = $(shell $(1) >/dev/null 2>&1 && echo 1)
@@ -968,23 +963,22 @@ assets:
 	fi
 	echo '[Witch v$(VERSION)] assets - end'
 
-# Generate the legacy CFBundleIconFiles PNGs (AppIcon-Witch60x60@2x.png, ...)
-# from the master logos in Natives/logo/. The file names change when the
-# artwork changes so SpringBoard drops its stale icon cache after updates
-# (TrollStore installs reuse the same bundle id + icon paths otherwise).
-# APP_ICON=AppIcon-Development is set for development builds (GitHub
-# development workflow); it substitutes the dev logo in place of the official
-# blue one so non-release builds carry the dev branding.
+# Generate the legacy CFBundleIconFiles PNGs (including alternate icon) and
+# the in-app Minimal logo from the master logos in Natives/logo/. The file
+# names change when the artwork changes so SpringBoard drops its stale icon
+# cache after updates (TrollStore installs reuse the same bundle id + icon
+# paths otherwise).
 logos:
 	echo '[Witch v$(VERSION)] logos - start'
-	@if [ '$(APP_ICON)' = 'AppIcon-Development' ]; then \
-		PRIMARY="$(SOURCEDIR)/Natives/logo/logo-dev.png"; \
-	else \
-		PRIMARY="$(SOURCEDIR)/Natives/logo/logo-main-light.png"; \
-	fi; \
-	sips -z 120 120 "$$PRIMARY" --out $(SOURCEDIR)/Natives/resources/AppIcon-Witch60x60@2x.png >/dev/null; \
-	sips -z 152 152 "$$PRIMARY" --out $(SOURCEDIR)/Natives/resources/AppIcon-Witch76x76@2x~ipad.png >/dev/null; \
-	echo "[Witch v$(VERSION)] logos - done (primary=$$PRIMARY)"
+	@set -e; \
+	MINIMAL="$(SOURCEDIR)/Natives/logo/logo-minial.png"; \
+	CLASSIC="$(SOURCEDIR)/Natives/logo/logo-large.png"; \
+	sips -z 120 120 "$$MINIMAL" --out $(SOURCEDIR)/Natives/resources/AppIcon-WitchMinimal60x60@2x.png >/dev/null; \
+	sips -z 152 152 "$$MINIMAL" --out $(SOURCEDIR)/Natives/resources/AppIcon-WitchMinimal76x76@2x~ipad.png >/dev/null; \
+	sips -z 120 120 "$$CLASSIC" --out $(SOURCEDIR)/Natives/resources/AppIcon-WitchClassic60x60@2x.png >/dev/null; \
+	sips -z 152 152 "$$CLASSIC" --out $(SOURCEDIR)/Natives/resources/AppIcon-WitchClassic76x76@2x~ipad.png >/dev/null; \
+	sips -z 256 256 "$$MINIMAL" --out $(SOURCEDIR)/Natives/resources/logo-minimal.png >/dev/null; \
+	echo "[Witch v$(VERSION)] logos - done (primary=$$MINIMAL classic=$$CLASSIC)"
 	echo '[Witch v$(VERSION)] logos - end'
 
 lwgjl:

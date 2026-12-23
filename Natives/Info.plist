@@ -20,27 +20,48 @@
 	<string>Witch</string>
 	<key>CFBundleIcons</key>
 	<dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>AppIcon-WitchClassic</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIcon-WitchClassic60x60</string>
+				</array>
+			</dict>
+		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
 			<key>CFBundleIconFiles</key>
 			<array>
-				<string>AppIcon-Witch60x60</string>
+				<string>AppIcon-WitchMinimal60x60</string>
 			</array>
 			<key>CFBundleIconName</key>
-			<string>AppIcon-Witch</string>
+			<string>AppIcon-WitchMinimal</string>
 		</dict>
 	</dict>
 	<key>CFBundleIcons~ipad</key>
 	<dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>AppIcon-WitchClassic</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIcon-WitchClassic60x60</string>
+					<string>AppIcon-WitchClassic76x76</string>
+				</array>
+			</dict>
+		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
 			<key>CFBundleIconFiles</key>
 			<array>
-				<string>AppIcon-Witch60x60</string>
-				<string>AppIcon-Witch76x76</string>
+				<string>AppIcon-WitchMinimal60x60</string>
+				<string>AppIcon-WitchMinimal76x76</string>
 			</array>
 			<key>CFBundleIconName</key>
-			<string>AppIcon-Witch</string>
+			<string>AppIcon-WitchMinimal</string>
 		</dict>
 	</dict>
 	<key>CFBundleIdentifier</key>
