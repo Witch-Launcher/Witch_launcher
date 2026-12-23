@@ -23,3 +23,7 @@
 [submodule "Natives/external/SimpleFPEWrapper"]
 	path = Natives/external/SimpleFPEWrapper
 	url = https://github.com/MobileGL-Dev/SimpleFPEWrapper.git
+[submodule "Natives/external/gl4metal"]
+	path = Natives/external/gl4metal
+	url = https://github.com/congcq/gl4metal.git
+	branch = dev

@@ -71,7 +71,7 @@ static WitchLogFileInfo *InfoForPath(NSString * _Nullable path) {
     NSArray<NSString *> *tailBlock = latestReader ? [latestReader syncReadTail:5000 startLine:nil] : @[];
     NSArray<NSString *> *tail100 = tailBlock.count > 100
         ? [tailBlock subarrayWithRange:NSMakeRange(tailBlock.count - 100, 100)] : tailBlock;
-    result.excerpt = [tail100 componentsJoinedByString:@"\n"];
+    result.excerpt = WitchRedactSensitiveLogText([tail100 componentsJoinedByString:@"\n"]);
 
     // ---- 2+3. Single pass over tail block (+ small head scan if undecided). ----
     NSString *modloaderMessage = nil;
@@ -123,7 +123,7 @@ static WitchLogFileInfo *InfoForPath(NSString * _Nullable path) {
         }
     }
     if (!foundMod && modloaderMessage.length > 0) foundMod = YES;
-    result.modloaderMessage = modloaderMessage;
+    result.modloaderMessage = WitchRedactSensitiveLogText(modloaderMessage);
     // hs_err quick check (small files, direct capped read).
     if (!foundMod && !foundError && hsErrPath) {
         NSString *hs = [self cappedHeadOfFile:hsErrPath maxBytes:64 * 1024];
@@ -177,6 +177,7 @@ static WitchLogFileInfo *InfoForPath(NSString * _Nullable path) {
     [snap appendString:@"\n----- last log lines -----\n"];
     [snap appendString:[cappedTail componentsJoinedByString:@"\n"]];
     [snap appendString:@"\n===== END SNAPSHOT =====\n"];
+    snap = [WitchRedactSensitiveLogText(snap) mutableCopy];
 
     // Hard cap by bytes (cut at a line boundary).
     NSData *data = [snap dataUsingEncoding:NSUTF8StringEncoding];
@@ -390,7 +391,7 @@ static WitchLogFileInfo *InfoForPath(NSString * _Nullable path) {
     if (!data) return @"";
     NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (!s) s = [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
-    return s ?: @"";
+    return s ? WitchRedactSensitiveLogText(s) : @"";
 }
 
 + (NSArray<NSString *> *)tailLinesOfFile:(NSString *)path maxLines:(NSUInteger)maxLines {

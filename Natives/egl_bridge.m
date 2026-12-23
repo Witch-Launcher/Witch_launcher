@@ -22,10 +22,12 @@
 #include "ctxbridges/osmesa_internal.h"
 #include "ctxbridges/mesa_egl_bridge.h"
 #include "ctxbridges/tglmt_bridge.h"
+#include "ctxbridges/gl4metal_bridge.h"
 #include "utils.h"
 #include "ZinkConfig.h"
 #include "MobileGLConfig.h"
 #include "TGLMTConfig.h"
+#include "GL4MetalConfig.h"
 #include "PLProfiles.h"
 #include "frame_timing.h"
 
@@ -658,6 +660,15 @@ int pojavInitOpenGL() {
             NSLog(@"[EGLBridge] TGLMT WARNING: %@", [TGLMTConfig deviceSupportNote]);
         }
         set_tglmt_bridge_tbl();
+    } else if ([renderer isEqualToString:@ RENDERER_NAME_GL4METAL]) {
+        [GL4MetalConfig applyEnvironmentFromPreferences];
+        NSString *frameworks = NSBundle.mainBundle.privateFrameworksPath;
+        NSString *gl4metalPath = [frameworks stringByAppendingPathComponent:@ RENDERER_NAME_GL4METAL];
+        if (!egl_checked_dlopen(gl4metalPath, "GL4Metal (libgl4metal.dylib)")) {
+            NSLog(@"[EGLBridge] FATAL libgl4metal.dylib missing in Frameworks — "
+                  @"rebuild payload (make dep_gl4metal) or pick another renderer");
+        }
+        set_gl4metal_bridge_tbl();
     } else if ([renderer isEqualToString:@ RENDERER_NAME_MOBILEGL]) {
         [MobileGLConfig applyEnvironmentFromPreferences];
         MobileGLBackendType backendType = [MobileGLConfig selectedBackendType];

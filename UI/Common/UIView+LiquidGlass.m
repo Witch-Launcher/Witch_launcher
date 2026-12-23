@@ -116,6 +116,22 @@ static void LGEnsureCenter(void) {
     return [self lg_isEnabled] && ![self lg_isNativeGlassAvailable];
 }
 
++ (BOOL)lg_usesCPURenderer {
+    Class glassClass = NSClassFromString(@"LGKLiquidGlassView");
+    SEL selector = NSSelectorFromString(@"usesCPURenderer");
+    if (!glassClass || ![glassClass respondsToSelector:selector]) return NO;
+    BOOL (*fn)(id, SEL) = (BOOL (*)(id, SEL))[glassClass methodForSelector:selector];
+    return fn ? fn(glassClass, selector) : NO;
+}
+
++ (void)lg_setUsesCPURenderer:(BOOL)useCPU {
+    Class glassClass = NSClassFromString(@"LGKLiquidGlassView");
+    SEL selector = NSSelectorFromString(@"setUsesCPURenderer:");
+    if (!glassClass || ![glassClass respondsToSelector:selector]) return;
+    void (*fn)(id, SEL, BOOL) = (void (*)(id, SEL, BOOL))[glassClass methodForSelector:selector];
+    if (fn) fn(glassClass, selector, useCPU);
+}
+
 + (UIVisualEffect *)lg_makeEffectWithTint:(UIColor *)tintColor {
     if (@available(iOS 26.0, *)) {
         UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];

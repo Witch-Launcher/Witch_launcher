@@ -36,6 +36,8 @@ SLIMMED_ONLY ?= 0
 # `make jre-download` forces download mode for that invocation.
 JRE_BUILD_MODE ?= build
 JRE_VERSIONS   ?= 8 17 21 25
+# CPU architecture for the Mac Catalyst core build (x86_64, arm64 or universal).
+MACOS_CORE_ARCH ?= $(DETECTARCH)
 
 # If not in a GitHub repository, default to these
 # so that compiling doesn't fail
@@ -267,7 +269,7 @@ PYTHON          ?= python3
 JAVA_JOBS       ?= 2
 MAKE_CMD        := $(MAKE)
 
-PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge lwgjl java jre assets jit-helper ram-donor
+PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge lwgjl java jre assets jit-helper ram-donor
 DASH_PAYLOAD_DEPS := $(PAYLOAD_DEPS) dep_moltenvk dep_mesa_zink dep_angle
 
 ifeq ($(DASHBOARD_SKIP_DEPS),1)
@@ -306,6 +308,7 @@ graph:
 		'dep_simplefpe:' \
 		'dep_tgles:' \
 		'dep_tglmt:' \
+		'dep_gl4metal:' \
 		'dep_metalbridge:' \
 		'$(if $(filter 1,$(DASH_HEAVY)),dep_mobilegl: dep_moltenvk,dep_mobilegl:)' \
 		'native: dep_mg' \
@@ -349,6 +352,8 @@ help:
 	echo '    make java                           Builds the Java app'
 	echo '    make lwgjl                          Builds LWGJL 3.3.3 and 3.4.1 from source'
 	echo '    make jre                            Builds/copies the iOS JREs into the app'
+	echo '    make macos-core                     Builds the Mac Catalyst launcher core'
+	echo '    make macos-core-universal           Builds the universal (x86_64 + arm64) Mac core'
 	echo '    make jre-fetch                      Builds/downloads and patches the iOS JREs'
 	echo '    make jre-download                   Same as jre-fetch with JRE_BUILD_MODE=download'
 	echo '    make verify-jres                    Validates the bundled JREs'
@@ -676,6 +681,7 @@ dep_simplefpe:
 
 TGLES_SRC ?= /Volumes/project/TGLES
 TGLMT_SRC ?= /Volumes/project/TGLMT
+GL4METAL_SRC ?= $(SOURCEDIR)/Natives/external/gl4metal
 dep_tglmt:
 	echo '[Witch v$(VERSION)] dep_tglmt - start'
 	mkdir -p "$(WORKINGDIR)"
@@ -702,6 +708,30 @@ dep_tglmt:
 	test -f "$(SOURCEDIR)/Natives/resources/Frameworks/libtglmt.dylib" || \
 		{ echo 'ERROR: libtglmt.dylib missing (set TGLMT_SRC or vendor the dylib)'; exit 1; }
 	echo '[Witch v$(VERSION)] dep_tglmt - end'
+
+dep_gl4metal:
+	echo '[Witch v$(VERSION)] dep_gl4metal - start'
+	mkdir -p "$(WORKINGDIR)"
+	if [ -f "$(GL4METAL_SRC)/CMakeLists.txt" ]; then \
+		cmake --fresh -S "$(GL4METAL_SRC)" -B "$(WORKINGDIR)/gl4metal-build" \
+			-DCMAKE_SYSTEM_NAME=iOS \
+			-DCMAKE_OSX_SYSROOT="$(SDKPATH)" \
+			-DCMAKE_OSX_ARCHITECTURES=arm64 \
+			-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+			-DCMAKE_BUILD_TYPE=Release && \
+		cmake --build "$(WORKINGDIR)/gl4metal-build" --config Release && \
+		cp "$(WORKINGDIR)/gl4metal-build/libgl4metal.dylib" \
+			"$(SOURCEDIR)/Natives/resources/Frameworks/libgl4metal.dylib" && \
+		cp "$(WORKINGDIR)/gl4metal-build/libgl4metal.dylib" \
+			"$(WORKINGDIR)/libgl4metal.dylib"; \
+	else \
+		echo '[Witch] GL4Metal source missing at $(GL4METAL_SRC), keeping vendored libgl4metal.dylib'; \
+		cp "$(SOURCEDIR)/Natives/resources/Frameworks/libgl4metal.dylib" \
+			"$(WORKINGDIR)/libgl4metal.dylib"; \
+	fi
+	test -f "$(SOURCEDIR)/Natives/resources/Frameworks/libgl4metal.dylib" || \
+		{ echo 'ERROR: libgl4metal.dylib missing (set GL4METAL_SRC or vendor the dylib)'; exit 1; }
+	echo '[Witch v$(VERSION)] dep_gl4metal - end'
 
 # MetalBridgeKit: macOS Metal API facade + A9 emulation services (BC decode,
 # tessellation, fences, sparse, argument replay) for Metal mods ported from
@@ -1293,6 +1323,12 @@ codesign:
 	$(call METHOD_MACHO_JRE,$(OUTPUTDIR)/java_runtimes,$(call METHOD_CODESIGN,$(SIGNING_TEAMID),$$file))
 	echo '[Witch v$(VERSION)] codesign - end'
 
+macos-core:
+	python3 $(SOURCEDIR)/macos/build_core.py --arch $(MACOS_CORE_ARCH)
+
+macos-core-universal:
+	python3 $(SOURCEDIR)/macos/build_core.py --arch universal
+
 clean:
 	echo '[Witch v$(VERSION)] clean - start'
 	-xattr -rc $(WORKINGDIR) 2>/dev/null; rm -rf $(WORKINGDIR)
@@ -1302,4 +1338,4 @@ clean:
 
 		
 
-.PHONY: all dash dev rebuild graph clean check native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign jit-helper ram-donor
+.PHONY: all dash dev rebuild graph clean check macos-core macos-core-universal native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign jit-helper ram-donor

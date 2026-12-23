@@ -418,6 +418,7 @@
 "preference.title.renderer.debug.ltw" = "LTW (1.17+) - OpenGL 3.3 via OpenGL ES/Metal, EXPERIMENTAL";
 "preference.title.renderer.debug.mobilegl" = "MobileGL (Vulkan) - exports OpenGL 4.2 via MoltenVK";
 "preference.title.renderer.debug.tglmt" = "TGLMT (Metal) - exports OpenGL 4.6 Core via Metal, A11+";
+"preference.title.renderer.debug.gl4metal" = "GL4Metal (Metal) - OpenGL 3.3 Core via Metal (experimental)";
 "preference.title.renderer.debug.metal" = "Metal - direct Metal rendering on the single iOS CAMetalLayer (requires a Metal mod)";
 "preference.title.renderer.debug.metal_macos" = "Metal (macOS port) - Metal mods ported from macOS to iOS";
 
@@ -817,6 +818,12 @@
 "preference.title.optimization_level" = "Optimization Level";
 "preference.title.debug_server_port" = "Debug Server Port";
 "preference.title.debug_server_token" = "Debug Server Token";
+"debug_server.token_unset" = "Not set";
+"debug_server.token_warning" = "Anyone with this token can view logs, browse and edit files, and control the game. Keep it private.";
+"debug_server.action_copy" = "Copy Token";
+"debug_server.action_regenerate" = "Regenerate Token";
+"debug_server.regenerate_confirm_title" = "Regenerate token?";
+"debug_server.regenerate_confirm_message" = "The current token will stop working immediately. You will need to enter the new token on any debug client you are using.";
 
 "appearance.accent_color" = "Accent Color";
 "appearance.text_color" = "Text Color";
@@ -829,6 +836,8 @@
 "appearance.background" = "Background";
 "appearance.ui_scale" = "UI Scale";
 "appearance.ui_scale_hint" = "Two-finger double-tap the launcher to reset to 100%.";
+"appearance.liquid_glass_use_cpu" = "Use CPU for LiquidGlass";
+"appearance.liquid_glass_use_cpu_note" = "Applies to iOS 14–18 only (iOS 26+ uses native UIGlassEffect).";
 "appearance.ui_opacity" = "UI Opacity";
 "appearance.card_opacity" = "Table Background Opacity";
 "appearance.background_blur" = "Background Blur";
@@ -1364,6 +1373,27 @@
 "preference.title.tglmt_frames_in_flight" = "TGLMT Frames in Flight";
 "preference.title.tglmt_buf_pool_slots" = "TGLMT Buffer Pool Slots";
 "preference.title.tglmt_pool_mb" = "TGLMT Pool Budget";
+
+"settings.group.gl4metal" = "GL4Metal (Metal)";
+"preference.title.gl4metal_classic_metal" = "GL4Metal - Force Classic Metal";
+"preference.title.gl4metal_diagnostics" = "GL4Metal - Diagnostics";
+"preference.title.gl4metal_dump_shaders" = "GL4Metal - Dump Shaders";
+"preference.title.gl4metal_trace_metal4" = "GL4Metal - Trace Metal 4";
+"preference.title.gl4metal_trace_memory" = "GL4Metal - Trace Memory";
+"preference.title.gl4metal_trace_buffer_uploads" = "GL4Metal - Trace Buffer Uploads";
+"preference.title.gl4metal_trace_render_passes" = "GL4Metal - Trace Render Passes";
+"preference.title.gl4metal_trace_render_pass_details" = "GL4Metal - Trace Render Pass Details";
+"preference.title.gl4metal_trace_render_pass_transitions" = "GL4Metal - Trace Render Pass Transitions";
+"preference.title.gl4metal_trace_draw_buffers" = "GL4Metal - Trace Draw Buffers";
+"preference.title.gl4metal_trace_draw_labels" = "GL4Metal - Trace Draw Labels";
+"preference.title.gl4metal_trace_texture_copies" = "GL4Metal - Trace Texture Copies";
+"preference.title.gl4metal_trace_texture_swizzle" = "GL4Metal - Trace Texture Swizzle";
+"preference.title.gl4metal_trace_fbo_map" = "GL4Metal - Trace FBO Map";
+"preference.title.gl4metal_validate_vertex_fetch" = "GL4Metal - Validate Vertex Fetch";
+"preference.title.gl4metal_trace_vertex_bindings" = "GL4Metal - Trace Vertex Bindings";
+"preference.title.gl4metal_trace_vertex_fetch" = "GL4Metal - Trace Vertex Fetch";
+"preference.title.gl4metal_trace_vertex_samplers" = "GL4Metal - Trace Vertex Samplers";
+"preference.title.gl4metal_trace_fragment_samplers" = "GL4Metal - Trace Fragment Samplers";
 
 /* Profile floating tabs + shell settings (Witch custom UI) */
 "profiles.tab_overview" = "Overview";

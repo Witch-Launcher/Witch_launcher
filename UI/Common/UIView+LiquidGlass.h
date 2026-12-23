@@ -10,6 +10,12 @@ extern NSString * const kLiquidGlassTag;
 + (BOOL)lg_isNativeGlassAvailable;
 + (BOOL)lg_isEnabled;
 + (BOOL)lg_isFallbackGlassActive;
+// YES when the iOS 14-18 custom renderer is configured to use the original
+// CPU/Metal implementation instead of the GPU render-server path.
++ (BOOL)lg_usesCPURenderer;
+// Pushes the launcher-owned preference into the renderer. Call after loading
+// preferences and whenever general.liquid_glass_use_cpu changes.
++ (void)lg_setUsesCPURenderer:(BOOL)useCPU;
 // Native iOS 26 helpers. Prefer lg_enableLiquidGlass... for cross-version use.
 + (UIVisualEffect *)lg_makeEffectWithTint:(UIColor *)tintColor;
 + (void)lg_configureGlassEffectView:(UIVisualEffectView *)effectView

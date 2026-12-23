@@ -55,6 +55,10 @@
 // no ANGLE). Vanilla boot path, A11+. Selected from the renderer picker;
 // LWJGL resolves plain gl* symbols straight from this dylib.
 #define RENDERER_NAME_TGLMT "libtglmt.dylib"
+// GL4Metal: OpenGL 3.3 Core -> Metal directly (libgl4metal.dylib, no
+// MoltenVK/ANGLE/EGL). LWJGL resolves plain gl* symbols from this dylib and
+// the launcher bridge drives gl4metalInit/glMakeCurrent/glSwapBuffers.
+#define RENDERER_NAME_GL4METAL "libgl4metal.dylib"
 // Metal: direct Metal rendering. The launcher exposes the single host
 // CAMetalLayer through SDL_Metal_CreateView; a user-installed Metal mod
 // replaces the GPU backend and renders/presents on that layer.

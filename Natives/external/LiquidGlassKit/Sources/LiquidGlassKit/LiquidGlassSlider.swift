@@ -6,7 +6,6 @@
 //
 
 import UIKit
-internal import MetalKit
 
 /// A custom slider control that replicates the iOS 26 Liquid Glass sliding style.
 /// Fully compatible with UISlider interface for drop-in replacement.
@@ -109,7 +108,7 @@ open class LiquidGlassSlider: UIControl {
     private let contractedThumbView = UIView()
     
     /// The expanded thumb - transparent pill with liquid glass effect shown during interaction.
-    private let expandedThumbView = LiquidGlassView(.thumb())
+    private let expandedThumbView: LiquidGlassRenderView = LiquidGlassViewFactory.make(.thumb())
 
     // MARK: - Haptic Feedback
     

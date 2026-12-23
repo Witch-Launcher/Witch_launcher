@@ -54,3 +54,4 @@ Witch Launcher and its upstream projects are built on the work of many contribut
 - **@Diatrus**
 - **@Catsruledogs**
 - **@T1k-T1k**
+- **@Congcq**

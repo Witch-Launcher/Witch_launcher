@@ -79,4 +79,9 @@
     return [self avatarImageForKey:avatarKey];
 }
 
+- (void)updateAppIconForCurrentProfile {
+    // Home-screen icon switching is an iOS-only feature. Keep the selector
+    // available on Mac Catalyst so shared profile code links and runs there.
+}
+
 @end

@@ -66,5 +66,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// Decode one raw log line (split on 0x0A beforehand, so UTF-8 boundaries are safe).
 /// Falls back to CP1252 when bytes are not valid UTF-8; truncates overlong lines.
 FOUNDATION_EXPORT NSString *WitchDecodeLogLine(const uint8_t *bytes, NSUInteger len);
+FOUNDATION_EXPORT NSString *WitchRedactSensitiveLogText(NSString *text);
+FOUNDATION_EXPORT BOOL WitchWriteSanitizedLogFile(NSString *srcPath, NSString *dstPath);
 
 NS_ASSUME_NONNULL_END

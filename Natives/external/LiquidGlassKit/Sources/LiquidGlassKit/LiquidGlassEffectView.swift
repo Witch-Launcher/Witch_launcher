@@ -12,15 +12,15 @@ public class LiquidGlassEffectView: UIView, AnyVisualEffectView {
     public let contentView = UIView()
     public var effect: UIVisualEffect?
 
-    /// Render cadence of the glass shader. Large launcher surfaces can use a
-    /// lower cadence to keep several simultaneous glass layers responsive.
+    /// Kept for source compatibility. The render-server glass path composites
+    /// at the display refresh rate, so this value is intentionally ignored.
     public var preferredFramesPerSecond: Int = 60 {
         didSet {
             liquidGlassView?.preferredFramesPerSecond = max(1, preferredFramesPerSecond)
         }
     }
 
-    var liquidGlassView: LiquidGlassView? {
+    var liquidGlassView: LiquidGlassRenderView? {
         didSet {
             oldValue?.removeFromSuperview()
             if let liquidGlassView {
@@ -35,11 +35,12 @@ public class LiquidGlassEffectView: UIView, AnyVisualEffectView {
 
         super.init(frame: .zero)
 
-        var glass = effect.style.liquidGlass
-        if let tintColor = effect.tintColor {
-            glass.tintColor = tintColor
-        }
-        let liquidGlassView = LiquidGlassView(glass)
+        let glass = effect.style.liquidGlass
+        let liquidGlassView = LiquidGlassViewFactory.make(
+            glass,
+            tintColor: effect.tintColor,
+            isInteractive: effect.isInteractive
+        )
         addSubview(liquidGlassView)
         self.liquidGlassView = liquidGlassView
         
@@ -72,11 +73,14 @@ public class LiquidGlassEffectView: UIView, AnyVisualEffectView {
     public override func layoutSubviews() {
         super.layoutSubviews()
 
+        if let effect = effect as? LiquidGlassEffect {
+            liquidGlassView?.glassTintColor = effect.tintColor
+            liquidGlassView?.isInteractive = effect.isInteractive
+        }
         liquidGlassView?.frame = contentView.frame
         liquidGlassView?.layer.cornerRadius = layer.cornerRadius
         liquidGlassView?.layer.cornerCurve = layer.cornerCurve
         liquidGlassView?.layer.maskedCorners = layer.maskedCorners
-        liquidGlassView?.layer.masksToBounds = true
     }
 }
 

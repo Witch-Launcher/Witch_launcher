@@ -6,7 +6,6 @@
 //
 
 import UIKit
-internal import MetalKit
 
 /// A custom switch control that replicates the iOS 26 Liquid Glass sliding style.
 /// Fully compatible with UISwitch interface for drop-in replacement.
@@ -68,7 +67,7 @@ open class LiquidGlassSwitch: UIControl {
     private let contractedThumbView = UIView()
     
     /// The expanded thumb - transparent pill with border shown during interaction.
-    private let expandedThumbView = LiquidGlassView(.thumb(magnification: 0.75))
+    private let expandedThumbView: LiquidGlassRenderView = LiquidGlassViewFactory.make(.thumb(magnification: 0.75), magnification: 0.75)
 
     // MARK: - Haptic Feedback
     

@@ -14,6 +14,7 @@
 #import "UIView+LiquidGlass.h"
 #import "UIButton+AmethystGlass.h"
 #import "AppSheet.h"
+#import "DebugServer.h"
 #import "FontManager.h"
 #import "UILabel+AmethystMarquee.h"
 #import "system_monitor.h"
@@ -444,6 +445,26 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"slider", @"label": localize(@"preference.title.tglmt_frames_in_flight", nil), @"key": @"tglmt.frames_in_flight", @"min": @1, @"max": @8, @"suffix": @""},
             @{@"type": @"slider", @"label": localize(@"preference.title.tglmt_buf_pool_slots", nil), @"key": @"tglmt.buf_pool_slots", @"min": @1, @"max": @8, @"suffix": @""},
             @{@"type": @"slider", @"label": localize(@"preference.title.tglmt_pool_mb", nil), @"key": @"tglmt.pool_mb", @"min": @32, @"max": @512, @"suffix": @"MB"},
+            header(@"settings.group.gl4metal"),
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_classic_metal", nil), @"key": @"gl4metal.disable_metal4"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_diagnostics", nil), @"key": @"gl4metal.diagnostics"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_dump_shaders", nil), @"key": @"gl4metal.dump_shaders"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_metal4", nil), @"key": @"gl4metal.trace_metal4"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_memory", nil), @"key": @"gl4metal.trace_memory"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_buffer_uploads", nil), @"key": @"gl4metal.trace_buffer_uploads"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_render_passes", nil), @"key": @"gl4metal.trace_render_passes"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_render_pass_details", nil), @"key": @"gl4metal.trace_render_pass_details"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_render_pass_transitions", nil), @"key": @"gl4metal.trace_render_pass_transitions"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_draw_buffers", nil), @"key": @"gl4metal.trace_draw_buffers"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_draw_labels", nil), @"key": @"gl4metal.trace_draw_labels"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_texture_copies", nil), @"key": @"gl4metal.trace_texture_copies"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_texture_swizzle", nil), @"key": @"gl4metal.trace_texture_swizzle"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_fbo_map", nil), @"key": @"gl4metal.trace_fbo_map"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_validate_vertex_fetch", nil), @"key": @"gl4metal.validate_vertex_fetch"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_vertex_bindings", nil), @"key": @"gl4metal.trace_vertex_bindings"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_vertex_fetch", nil), @"key": @"gl4metal.trace_vertex_fetch"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_vertex_samplers", nil), @"key": @"gl4metal.trace_vertex_samplers"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.gl4metal_trace_fragment_samplers", nil), @"key": @"gl4metal.trace_fragment_samplers"},
         ]},
         @{@"title": @"SimpleFPE", @"items": @[
             @{@"type": @"switch", @"label": @"SimpleFPEWrapper (fixed-function GL)", @"key": @"simplefpe.enabled"},
@@ -534,7 +555,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             header(@"settings.group.dev_server"),
             @{@"type": @"switch", @"label": localize(@"preference.title.debug_server_enabled", nil), @"key": @"debug.debug_server_enabled"},
             @{@"type": @"text", @"label": localize(@"preference.title.debug_server_port", nil), @"key": @"debug.debug_server_port", @"placeholder": @"9090"},
-            @{@"type": @"text", @"label": localize(@"preference.title.debug_server_token", nil), @"key": @"debug.debug_server_token", @"placeholder": @""},
+            @{@"type": @"debug_token", @"label": localize(@"preference.title.debug_server_token", nil), @"key": @"debug.debug_server_token"},
             @{@"type": @"switch", @"label": localize(@"preference.title.debug_server_localhost_only", nil), @"key": @"debug.debug_server_localhost_only"},
         ]},
         @{@"title": localize(@"credits.title", nil), @"items": [self creditsItems]},
@@ -552,6 +573,8 @@ static BOOL isPercentPrefKey(NSString *key) {
     if ([UIView lg_isAvailable]) {
         [appearanceItems insertObject:@{@"type": @"switch", @"label": @"Liquid Glass (UI)", @"key": @"general.liquid_glass"} atIndex:0];
         [appearanceItems insertObject:@{@"type": @"switch", @"label": @"Liquid Glass (Buttons)", @"key": @"general.liquid_glass_buttons"} atIndex:1];
+        [appearanceItems insertObject:@{@"type": @"switch", @"label": localize(@"appearance.liquid_glass_use_cpu", nil), @"key": @"general.liquid_glass_use_cpu"} atIndex:2];
+        [appearanceItems insertObject:@{@"type": @"label", @"label": localize(@"appearance.liquid_glass_use_cpu_note", nil)} atIndex:3];
     }
     NSMutableDictionary *appearanceSection = [_sections[appearanceIndex] mutableCopy];
     appearanceSection[@"items"] = appearanceItems;
@@ -1406,6 +1429,14 @@ static BOOL isPercentPrefKey(NSString *key) {
             cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
             cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        } else if ([type isEqualToString:@"debug_token"]) {
+            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:cellId];
+            cell.textLabel.font = [UIFont systemFontOfSize:15];
+            cell.detailTextLabel.font = [UIFont monospacedSystemFontOfSize:13 weight:UIFontWeightRegular];
+            cell.backgroundColor = ThemeManager.shared.cardBackgroundColor;
+            cell.textLabel.textColor = ThemeManager.shared.primaryTextColor;
+            cell.detailTextLabel.textColor = ThemeManager.shared.secondaryTextColor;
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         } else if ([type isEqualToString:@"author"]) {
             cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:cellId];
             cell.textLabel.font = [UIFont systemFontOfSize:15];
@@ -1432,12 +1463,15 @@ static BOOL isPercentPrefKey(NSString *key) {
 
     cell.textLabel.text = nil;
     cell.detailTextLabel.text = nil;
-    if ([type isEqualToString:@"switch"] || [type isEqualToString:@"picker"] || [type isEqualToString:@"navigate"] || [type isEqualToString:@"color"] || [type isEqualToString:@"image"] || [type isEqualToString:@"splash"] || [type isEqualToString:@"export"] || [type isEqualToString:@"import"] || [type isEqualToString:@"credit"] || [type isEqualToString:@"author"] || [type isEqualToString:@"link"] || [type isEqualToString:@"label"] || [type isEqualToString:@"font"]) {
+    if ([type isEqualToString:@"switch"] || [type isEqualToString:@"picker"] || [type isEqualToString:@"navigate"] || [type isEqualToString:@"color"] || [type isEqualToString:@"image"] || [type isEqualToString:@"splash"] || [type isEqualToString:@"export"] || [type isEqualToString:@"import"] || [type isEqualToString:@"credit"] || [type isEqualToString:@"author"] || [type isEqualToString:@"link"] || [type isEqualToString:@"label"] || [type isEqualToString:@"font"] || [type isEqualToString:@"debug_token"]) {
         cell.textLabel.text = item[@"label"];
     }
 
     if ([type isEqualToString:@"credit"] || [type isEqualToString:@"author"]) {
         cell.detailTextLabel.text = item[@"detail"];
+    } else if ([type isEqualToString:@"debug_token"]) {
+        cell.detailTextLabel.text = [self maskedDebugServerToken];
+        cell.accessoryView = nil;
     } else if ([type isEqualToString:@"picker"]) {
         id value = getPrefObject(item[@"key"]) ?: item[@"default"];
         NSString *display = [value isKindOfClass:[NSString class]] ? value : [value description];
@@ -1623,6 +1657,8 @@ static BOOL isPercentPrefKey(NSString *key) {
             }
         } else if ([type isEqualToString:@"credit"]) {
             [self showCreditForItem:item];
+        } else if ([type isEqualToString:@"debug_token"]) {
+            [self showDebugServerToken];
         } else if ([type isEqualToString:@"navigate"]) {
             [self navigateToVC:item[@"vc"] title:item[@"label"]];
         } else if ([type isEqualToString:@"switch"]) {
@@ -1647,6 +1683,8 @@ static BOOL isPercentPrefKey(NSString *key) {
         }
     } else if ([type isEqualToString:@"credit"]) {
         [self showCreditForItem:item];
+    } else if ([type isEqualToString:@"debug_token"]) {
+        [self showDebugServerToken];
     } else if ([type isEqualToString:@"navigate"]) {
         [self navigateToVC:item[@"vc"] title:item[@"label"]];
     } else if ([type isEqualToString:@"color"]) {
@@ -1669,6 +1707,59 @@ static BOOL isPercentPrefKey(NSString *key) {
 }
 
 #pragma mark - Actions
+
+- (NSString *)maskedDebugServerToken {
+    NSString *token = getPrefObject(@"debug.debug_server_token");
+    if (![token isKindOfClass:[NSString class]] || token.length < 8) {
+        return localize(@"debug_server.token_unset", nil);
+    }
+    return [NSString stringWithFormat:@"%@…%@", [token substringToIndex:4], [token substringFromIndex:token.length - 4]];
+}
+
+- (void)showDebugServerToken {
+    NSString *existing = getPrefObject(@"debug.debug_server_token");
+    NSString *token = [DebugServer ensureToken];
+    if (![existing isKindOfClass:[NSString class]] || existing.length < 8) [self reloadTables];
+    NSString *message = [NSString stringWithFormat:@"%@\n\n%@", token, localize(@"debug_server.token_warning", nil)];
+    __weak typeof(self) weakSelf = self;
+    [AppSheet showOptionsWithTitle:localize(@"preference.title.debug_server_token", nil)
+                           message:message
+                           options:@[
+        @{@"title": localize(@"debug_server.action_copy", nil), @"icon": @"doc.on.doc"},
+        @{@"title": localize(@"debug_server.action_regenerate", nil), @"icon": @"arrow.clockwise", @"destructive": @YES},
+        @{@"title": localize(@"Done", nil), @"icon": @"checkmark"},
+    ]
+                     selectedIndex:NSNotFound
+                         selection:^(NSInteger idx) {
+        if (idx == 0) {
+            [UIPasteboard generalPasteboard].string = token;
+            [HapticManager.shared play:HapticTypeLight];
+            showDialog(localize(@"Copied", nil), token);
+        } else if (idx == 1) {
+            [weakSelf confirmRegenerateDebugServerToken];
+        }
+    }];
+}
+
+- (void)confirmRegenerateDebugServerToken {
+    __weak typeof(self) weakSelf = self;
+    [AppSheet showConfirmWithTitle:localize(@"debug_server.regenerate_confirm_title", nil)
+                           message:localize(@"debug_server.regenerate_confirm_message", nil)
+                      confirmTitle:localize(@"debug_server.action_regenerate", nil)
+                       destructive:YES
+                         onConfirm:^{
+        [weakSelf regenerateDebugServerToken];
+    }];
+}
+
+- (void)regenerateDebugServerToken {
+    NSString *token = [DebugServer generateToken];
+    setPrefObject(@"debug.debug_server_token", token);
+    [DebugServer.shared updateToken:token];
+    [HapticManager.shared play:HapticTypeLight];
+    [self reloadTables];
+    showDialog(localize(@"preference.title.debug_server_token", nil), token);
+}
 
 - (void)showFontMenu {
     FontManager *fm = [FontManager shared];
@@ -1754,6 +1845,9 @@ static BOOL isPercentPrefKey(NSString *key) {
             [[NSNotificationCenter defaultCenter] postNotificationName:ThemeDidChangeNotification object:nil];
         } else if ([key isEqualToString:@"general.liquid_glass_buttons"]) {
             [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
+        } else if ([key isEqualToString:@"general.liquid_glass_use_cpu"]) {
+            [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
+            [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
         } else if ([key isEqualToString:@"general.marquee_enabled"]) {
             [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
         } else if ([key isEqualToString:@"control.floating_keyboard"]) {
@@ -1831,6 +1925,9 @@ static BOOL isPercentPrefKey(NSString *key) {
         [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
         [[NSNotificationCenter defaultCenter] postNotificationName:ThemeDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"general.liquid_glass_buttons"]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
+    } else if ([item[@"key"] isEqualToString:@"general.liquid_glass_use_cpu"]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
         [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
     } else if ([item[@"key"] isEqualToString:@"general.marquee_enabled"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:AmethystMarqueeSettingDidChangeNotification object:nil];
@@ -2103,6 +2200,7 @@ static BOOL isPercentPrefKey(NSString *key) {
     data[@"launcher.theme"] = getPrefObject(@"launcher.theme") ?: @"System";
     data[@"general.liquid_glass"] = @(getPrefBool(@"general.liquid_glass"));
     data[@"general.liquid_glass_buttons"] = @(getPrefBool(@"general.liquid_glass_buttons"));
+    data[@"general.liquid_glass_use_cpu"] = @(getPrefBool(@"general.liquid_glass_use_cpu"));
 
     UIImage *bg = ThemeManager.shared.backgroundImage;
     if (bg) {
@@ -2271,6 +2369,12 @@ static BOOL isPercentPrefKey(NSString *key) {
     id liquidGlassButtons = dict[@"general.liquid_glass_buttons"];
     if ([liquidGlassButtons isKindOfClass:[NSNumber class]]) {
         setPrefBool(@"general.liquid_glass_buttons", [liquidGlassButtons boolValue]);
+        [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
+    }
+    id liquidGlassUseCPU = dict[@"general.liquid_glass_use_cpu"];
+    if ([liquidGlassUseCPU isKindOfClass:[NSNumber class]]) {
+        setPrefBool(@"general.liquid_glass_use_cpu", [liquidGlassUseCPU boolValue]);
+        [[NSNotificationCenter defaultCenter] postNotificationName:LiquidGlassDidChangeNotification object:nil];
         [[NSNotificationCenter defaultCenter] postNotificationName:AmethystButtonGlassDidChangeNotification object:nil];
     }
 
@@ -2611,6 +2715,7 @@ static BOOL isPercentPrefKey(NSString *key) {
     // stores were skipped before, so a reset only reverted part of the tab.
     setPrefObject(@"general.liquid_glass", @NO);
     setPrefObject(@"general.liquid_glass_buttons", @NO);
+    setPrefObject(@"general.liquid_glass_use_cpu", @NO);
     setPrefObject(@"general.mainsidebar_portrait", @"bottom");
     setPrefObject(@"general.mainsidebar_landscape", @"left");
     setPrefObject(@"appearance.launch_splash", @NO);

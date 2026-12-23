@@ -8,6 +8,7 @@
 #import "AmethystBlurView.h"
 #import "LauncherPreferences.h"
 #import "utils.h"
+#import "ios_uikit_bridge.h"
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "AppSheet.h"

@@ -9,6 +9,10 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)shared;
 
 + (NSString *)generateToken;
++ (NSString *)ensureToken;
+
+- (BOOL)updateToken:(NSString *)token;
+- (BOOL)isValidToken:(NSString *)token;
 
 - (BOOL)startWithPort:(uint16_t)port
         localhostOnly:(BOOL)localhostOnly

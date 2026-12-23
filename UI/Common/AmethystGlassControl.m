@@ -5,6 +5,7 @@
 @implementation AmethystSwitch {
     LiquidGlassSwitch *_glass;
     BOOL _active;
+    BOOL _lastUseCPU;
     BOOL _updatingNativeOn;
 }
 
@@ -34,9 +35,18 @@
 
 - (void)lg_updateGlassMode {
     BOOL shouldUseGlass = [UIView lg_isFallbackGlassActive];
-    if (shouldUseGlass == _active && (!shouldUseGlass || _glass)) return;
+    BOOL useCPU = [UIView lg_usesCPURenderer];
+    if (_glass && useCPU != _lastUseCPU) {
+        [_glass removeFromSuperview];
+        _glass = nil;
+    }
+    if (shouldUseGlass == _active && (!shouldUseGlass || _glass)) {
+        _lastUseCPU = useCPU;
+        return;
+    }
 
     _active = shouldUseGlass;
+    _lastUseCPU = useCPU;
     if (shouldUseGlass) {
         if (!_glass) {
             _glass = [[LiquidGlassSwitch alloc] init];
@@ -130,6 +140,7 @@
 @implementation AmethystSlider {
     LiquidGlassSlider *_glass;
     BOOL _active;
+    BOOL _lastUseCPU;
     BOOL _syncingFromGlass;
     BOOL _syncingToGlass;
     BOOL _updatingNativeValue;
@@ -161,9 +172,18 @@
 
 - (void)lg_updateGlassMode {
     BOOL shouldUseGlass = [UIView lg_isFallbackGlassActive];
-    if (shouldUseGlass == _active && (!shouldUseGlass || _glass)) return;
+    BOOL useCPU = [UIView lg_usesCPURenderer];
+    if (_glass && useCPU != _lastUseCPU) {
+        [_glass removeFromSuperview];
+        _glass = nil;
+    }
+    if (shouldUseGlass == _active && (!shouldUseGlass || _glass)) {
+        _lastUseCPU = useCPU;
+        return;
+    }
 
     _active = shouldUseGlass;
+    _lastUseCPU = useCPU;
     if (shouldUseGlass) {
         if (!_glass) {
             _glass = [[LiquidGlassSlider alloc] initWithFrame:self.bounds];

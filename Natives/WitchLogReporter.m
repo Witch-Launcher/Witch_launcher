@@ -153,13 +153,13 @@ static NSString * _Nullable FullTextOfSmallFile(NSString * _Nullable path, unsig
         NSData *d = [NSData dataWithContentsOfFile:path];
         if (d) s = [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding];
     }
-    return s.length > 0 ? s : nil;
+    return s.length > 0 ? WitchRedactSensitiveLogText(s) : nil;
 }
 
 + (NSDictionary*)collectLogPayloadWithAnalysis:(CrashLogAnalyzerResult*)analysis {
     // Bounded by construction: snapshot (~tens of KB) instead of fullLog.
-    NSString *excerpt = analysis.excerpt ?: @"";
-    NSString *snapshot = analysis.snapshot ?: analysis.fullLog ?: @"";
+    NSString *excerpt = WitchRedactSensitiveLogText(analysis.excerpt ?: @"");
+    NSString *snapshot = WitchRedactSensitiveLogText(analysis.snapshot ?: analysis.fullLog ?: @"");
     NSMutableDictionary *payload = [NSMutableDictionary dictionary];
     if (excerpt.length > 0) {
         NSString *t = TruncateAtLine(excerpt, 20000);
@@ -248,7 +248,7 @@ static NSString * _Nullable FullTextOfSmallFile(NSString * _Nullable path, unsig
     }
     // Snapshot/excerpt travel as JSON + file attachments; the message itself
     // stays short so Discord never truncates it to "một khúc".
-    return [m copy];
+    return WitchRedactSensitiveLogText([m copy]);
 }
 
 + (NSString*)currentMcVersion {
@@ -340,7 +340,7 @@ static NSString * _Nullable FullTextOfSmallFile(NSString * _Nullable path, unsig
     // background queues inside.
     NSMutableDictionary *payload = [[self collectLogPayloadWithAnalysis:analysis] mutableCopy];
     payload[@"exitCode"] = @(code);
-    if (note.length > 0) payload[@"note"] = [note substringToIndex:MIN(note.length, 2000)];
+    if (note.length > 0) payload[@"note"] = WitchRedactSensitiveLogText([note substringToIndex:MIN(note.length, 2000)]);
     payload[@"mcVersion"] = [self currentMcVersion];
     // Explicit Discord message: guarantees the bot posts a real message with
     // file list (not just truncated previews).
@@ -382,7 +382,7 @@ static NSString * _Nullable FullTextOfSmallFile(NSString * _Nullable path, unsig
     NSMutableDictionary *payload = [[self collectLogPayloadWithAnalysis:analysis] mutableCopy];
     payload[@"exitCode"] = @(code);
     payload[@"mode"] = @"deep";
-    if (note.length > 0) payload[@"note"] = [note substringToIndex:MIN(note.length, 2000)];
+    if (note.length > 0) payload[@"note"] = WitchRedactSensitiveLogText([note substringToIndex:MIN(note.length, 2000)]);
     payload[@"mcVersion"] = [self currentMcVersion];
     payload[@"message"] = [self discordMessageForAnalysis:analysis exitCode:code note:note];
     // Chunked `complete` JSON already contains crash/hs_err FULL text when small

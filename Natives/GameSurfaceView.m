@@ -59,6 +59,8 @@ static BOOL amethystUncappedPresent(void) {
     // presentTarget từ chối (màn hình đen). Mọi backend khác giữ BGRA8 của ANGLE.
     BOOL isTGLMT = [[PLProfiles resolveKeyForCurrentProfile:@"renderer"]
                     isEqualToString:@ RENDERER_NAME_TGLMT];
+    BOOL isGL4Metal = [[PLProfiles resolveKeyForCurrentProfile:@"renderer"]
+                       isEqualToString:@ RENDERER_NAME_GL4METAL];
     MTLPixelFormat wantFormat = isTGLMT ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatBGRA8Unorm;
     if (ml.pixelFormat != wantFormat) {
         ml.pixelFormat = wantFormat;
@@ -67,13 +69,15 @@ static BOOL amethystUncappedPresent(void) {
     // the render thread to the display (the historic behaviour).
     ml.allowsNextDrawableTimeout = amethystUncappedPresent() ? NO : YES;
     // Allow shader-read / readback on the drawable (MobileGL diagnostics,
-    // ANGLE copy paths). Keeps Metal validation from rejecting the surface.
-    ml.framebufferOnly = NO;
+    // ANGLE copy paths). GL4Metal explicitly requires a framebuffer-only
+    // drawable (glMakeCurrent sets YES) and has no default-FB readback.
+    // Keeps Metal validation from rejecting the surface for EGL backends.
+    ml.framebufferOnly = isGL4Metal ? YES : NO;
     CGSize boundsSize = ml.bounds.size;
     CGFloat scale = ml.contentsScale > 0 ? ml.contentsScale : UIScreen.mainScreen.scale;
     CGSize want = CGSizeMake(MAX(2, boundsSize.width * scale),
                              MAX(2, boundsSize.height * scale));
-    if (isTGLMT) {
+    if (isTGLMT || isGL4Metal) {
         // TGLMT render đúng drawableSize lúc CreateWindow nhưng present copy
         // min(target, drawable): drawable kẹt ở bounds×1 (736x414, do set lúc
         // init khi contentsScale chưa có) là toàn màn hình bị crop+upscale 3x.

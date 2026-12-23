@@ -2096,15 +2096,22 @@ static const NSUInteger kMaxSearchHits = 2000;
     if (self.analysis) [CrashLogAnalyzer refreshPathsForResult:self.analysis];
     [self updateFileSegments];
     NSMutableArray *items = [NSMutableArray array];
-    if (self.analysis.latestLogPath && [NSFileManager.defaultManager fileExistsAtPath:self.analysis.latestLogPath]) {
-        [items addObject:[NSURL fileURLWithPath:self.analysis.latestLogPath]];
-    }
-    if (self.analysis.crashReportPath && [NSFileManager.defaultManager fileExistsAtPath:self.analysis.crashReportPath]) {
-        [items addObject:[NSURL fileURLWithPath:self.analysis.crashReportPath]];
-    }
-    if (self.analysis.hsErrPath && [NSFileManager.defaultManager fileExistsAtPath:self.analysis.hsErrPath]) {
-        [items addObject:[NSURL fileURLWithPath:self.analysis.hsErrPath]];
-    }
+    NSMutableArray<NSString *> *tempPaths = [NSMutableArray array];
+    void (^addSanitizedFile)(NSString *) = ^(NSString *path) {
+        if (path.length == 0 || ![NSFileManager.defaultManager fileExistsAtPath:path]) return;
+        NSString *name = path.lastPathComponent ?: @"log.txt";
+        NSString *dst = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                         [NSString stringWithFormat:@"witch-share-%@-%@", [NSUUID UUID].UUIDString, name]];
+        if (WitchWriteSanitizedLogFile(path, dst)) {
+            [items addObject:[NSURL fileURLWithPath:dst]];
+            [tempPaths addObject:dst];
+        } else {
+            [NSFileManager.defaultManager removeItemAtPath:dst error:nil];
+        }
+    };
+    addSanitizedFile(self.analysis.latestLogPath);
+    addSanitizedFile(self.analysis.crashReportPath);
+    addSanitizedFile(self.analysis.hsErrPath);
     if (items.count == 0) {
         // Fallback: share visible text (bounded).
         NSMutableString *s = [NSMutableString string];
@@ -2114,10 +2121,16 @@ static const NSUInteger kMaxSearchHits = 2000;
             [s appendString:l];
             [s appendString:@"\n"];
         }
-        [items addObject:s.length > 0 ? s : @""];
+        [items addObject:s.length > 0 ? WitchRedactSensitiveLogText(s) : @""];
     }
 
     UIActivityViewController *activityVC = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+    if (tempPaths.count > 0) {
+        activityVC.completionWithItemsHandler = ^(UIActivityType activityType, BOOL completed, NSArray *returnedItems, NSError *activityError) {
+            (void)activityType; (void)completed; (void)returnedItems; (void)activityError;
+            for (NSString *path in tempPaths) [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+        };
+    }
     activityVC.popoverPresentationController.sourceView = self.shareButton;
     activityVC.popoverPresentationController.sourceRect = self.shareButton.bounds;
     [self presentViewController:activityVC animated:YES completion:nil];

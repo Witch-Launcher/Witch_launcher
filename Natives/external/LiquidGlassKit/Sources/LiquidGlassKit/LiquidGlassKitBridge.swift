@@ -18,6 +18,17 @@ public final class LGKLiquidGlassView: UIView {
         | CACornerMask.layerMaxXMinYCorner.rawValue
         | CACornerMask.layerMinXMaxYCorner.rawValue
         | CACornerMask.layerMaxXMaxYCorner.rawValue)
+    private var lastUsesCPU: Bool = false
+
+    @objc public static var usesCPURenderer: Bool {
+        LiquidGlassRendererMode.useCPU
+    }
+
+    /// The launcher stores preferences in its own plist. This pushes the
+    /// current value into the renderer before surfaces are rebuilt.
+    @objc public static func setUsesCPURenderer(_ useCPU: Bool) {
+        LiquidGlassRendererMode.overrideUseCPU = useCPU
+    }
 
     @objc(initWithTintColor:cornerRadius:maskedCorners:)
     public init(tintColor: UIColor?, cornerRadius: CGFloat, maskedCorners: UInt) {
@@ -29,6 +40,7 @@ public final class LGKLiquidGlassView: UIView {
         lastTintColor = tintColor
         lastCornerRadius = cornerRadius
         lastMaskedCorners = maskedCorners
+        lastUsesCPU = LiquidGlassRendererMode.useCPU
         rebuildEffectView()
     }
 
@@ -44,10 +56,13 @@ public final class LGKLiquidGlassView: UIView {
 
     @objc public func update(tintColor: UIColor?, cornerRadius: CGFloat, maskedCorners: UInt) {
         let tintChanged = lastTintColor != tintColor
+        let usesCPU = LiquidGlassRendererMode.useCPU
+        let rendererChanged = usesCPU != lastUsesCPU
         lastTintColor = tintColor
         lastCornerRadius = cornerRadius
         lastMaskedCorners = maskedCorners
-        if tintChanged || effectView == nil {
+        lastUsesCPU = usesCPU
+        if tintChanged || effectView == nil || rendererChanged {
             rebuildEffectView()
         } else {
             applyGeometry()

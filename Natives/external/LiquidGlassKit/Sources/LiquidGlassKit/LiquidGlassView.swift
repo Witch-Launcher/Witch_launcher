@@ -6,146 +6,84 @@
 //
 
 import UIKit
-internal import simd
-internal import MetalKit
-internal import MetalPerformanceShaders
 
+/// GPU-only Liquid Glass renderer.
+///
+/// There is deliberately no CPU snapshot, no `drawHierarchy`, no
+/// `CVPixelBuffer` and no per-frame Metal pass in this file.  The actual
+/// backdrop capture, gaussian blur, colour matrix and edge refraction are
+/// performed by Core Animation's render server (the same machinery used by
+/// `UIVisualEffectView`), so the main thread only does layout.
+///
+/// * iOS 26+ regular glass uses Apple's real `UIGlassEffect` through the
+///   private `_setGlassEffect:` entry point.
+/// * iOS 14–18 (and custom thumb/lens styles on every version) use a private
+///   `CABackdropLayer` with `CAFilter` blur/colour matrix and a
+///   `CAMeshTransform` for the refractive rim.
+/// * Mac Catalyst has no working `CABackdropLayer`, so it falls back to a
+///   `UIVisualEffectView` material backdrop with the tint/sheen/rim layers on
+///   top.
 struct LiquidGlass {
 
-    /// Maximum number of rectangles supported in the shader.
-    static let maxRectangles = 16
-
-    /// Mirror the Metal 'ShaderUniforms' exactly for buffer binding.
-    struct ShaderUniforms {
-        var resolution: SIMD2<Float> = .zero        // Frame size in pixels.
-        var contentsScale: Float = .zero            // Scale factor. 2 for Retina; 3 for Super Retina.
-        var touchPoint: SIMD2<Float> = .zero        // Touch position in points (upper-left origin).
-        var shapeMergeSmoothness: Float = .zero     // Specifies the distance between elements at which they begin to merge (spacing).
-        var cornerRadius: Float = .zero             // Base rounding (e.g., 24 for subtle chamfer). Circle if half the side.
-        var cornerRoundnessExponent: Float = 2      // 1 = diamond; 2 = circle; 4 = squircle.
-        var materialTint: SIMD4<Float> = .zero      // RGBA; e.g., subtle cyan (0.2, 0.8, 1.0, 1.0)
-        var glassThickness: Float                   // Fake parallax depth (e.g., 8-16 px)
-        var refractiveIndex: Float                  // 1.45-1.52 for borosilicate glass feel
-        var dispersionStrength: Float               // 0.0-0.02; prismatic color split on edges
-        var fresnelDistanceRange: Float             // px falloff from silhouette (e.g., 32)
-        var fresnelIntensity: Float                 // 0.0-1.0; rim lighting boost
-        var fresnelEdgeSharpness: Float             // Power 1.0=linear, 8.0=crisp
-        var glareDistanceRange: Float               // Similar to fresnel, but for specular streaks
-        var glareAngleConvergence: Float            // 0.0-π; focuses rays toward light dir
-        var glareOppositeSideBias: Float            // >1.0 amplifies back-side highlights
-        var glareIntensity: Float                   // 1.0-4.0; bloom-like edge fire
-        var glareEdgeSharpness: Float               // Matches fresnel for consistency
-        var glareDirectionOffset: Float             // Radians; tilts streak asymmetry
-        var rectangleCount: Int32 = .zero           // Number of active rectangles
-        var rectangles: (                           // Array of rectangles (x, y, width, height) in points, upper-left origin.
-            SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
-            SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
-            SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
-            SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>
-        ) = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero,
-             .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
+    enum Kind {
+        case regular
+        case thumb
+        case lens
     }
 
-    let shaderUniforms: ShaderUniforms
-    let backgroundTextureSizeCoefficient: Double
-    let backgroundTextureScaleCoefficient: Double
-    let backgroundTextureBlurRadius: Double
+    var kind: Kind = .regular
+
+    /// Explicit tint applied by the glass effect view / ObjC bridge.
     var tintColor: UIColor?
+
+    /// Fallback tint used by the custom renderer (matches the old shader).
+    var materialTint: SIMD4<Float> = .zero
+
+    /// Simulated glass depth in points.  Also drives the mesh displacement.
+    var glassThickness: Float = 10
+
+    /// Refractive index of the simulated glass.
+    var refractiveIndex: Float = 1.5
+
+    /// Backdrop blur radius in points.
+    var blurRadius: CGFloat = 0.25
+
+    /// Adds the inner pill shadow used by the thumb and lens styles.
     var shadowOverlay: Bool = false
 
     static func thumb(magnification: Double = 1) -> Self {
         .init(
-            shaderUniforms: .init(
-                materialTint: .init(x: 0.9, y: 0.95, z: 1.0, w: 0.15), // Near-clear with cool bias.
-                glassThickness: 10,
-                refractiveIndex: 1.11,
-                dispersionStrength: 5,
-                fresnelDistanceRange: 70,
-                fresnelIntensity: 0,
-                fresnelEdgeSharpness: 0,
-                glareDistanceRange: 30,
-                glareAngleConvergence: 0,
-                glareOppositeSideBias: 0,
-                glareIntensity: 0.01,
-                glareEdgeSharpness: -0.2,
-                glareDirectionOffset: .pi * 0.9,
-            ),
-            backgroundTextureSizeCoefficient: 1 / magnification,
-            backgroundTextureScaleCoefficient: magnification,
-            backgroundTextureBlurRadius: 0,
-            shadowOverlay: true,
+            kind: .thumb,
+            materialTint: .init(x: 0.9, y: 0.95, z: 1.0, w: 0.15),
+            glassThickness: 10,
+            refractiveIndex: 1.11,
+            blurRadius: 0,
+            shadowOverlay: true
         )
     }
 
     static let lens = Self.init(
-        shaderUniforms: .init(
-            glassThickness: 6,
-            refractiveIndex: 1.1,
-            dispersionStrength: 15,
-            fresnelDistanceRange: 70,
-            fresnelIntensity: 0,
-            fresnelEdgeSharpness: 0,
-            glareDistanceRange: 30,
-            glareAngleConvergence: 0.1,
-            glareOppositeSideBias: 1,
-            glareIntensity: 0.1,
-            glareEdgeSharpness: -0.1,
-            glareDirectionOffset: -.pi / 4,
-        ),
-        backgroundTextureSizeCoefficient: 1.1,
-        backgroundTextureScaleCoefficient: 0.8,
-        backgroundTextureBlurRadius: 0,
-        shadowOverlay: true,
+        kind: .lens,
+        materialTint: .zero,
+        glassThickness: 6,
+        refractiveIndex: 1.1,
+        blurRadius: 0,
+        shadowOverlay: true
     )
 
     static let regular = Self.init(
-        shaderUniforms: .init(
-            glassThickness: 10,
-            refractiveIndex: 1.5,
-            dispersionStrength: 5,
-            fresnelDistanceRange: 70,
-            fresnelIntensity: 0,
-            fresnelEdgeSharpness: 0,
-            glareDistanceRange: 30,
-            glareAngleConvergence: 0.1,
-            glareOppositeSideBias: 1,
-            glareIntensity: 0.1,
-            glareEdgeSharpness: -0.15,
-            glareDirectionOffset: -.pi / 4,
-        ),
-        backgroundTextureSizeCoefficient: 1,
-        backgroundTextureScaleCoefficient: 0.2,
-        backgroundTextureBlurRadius: 0.3,
-        tintColor: UIColor { $0.userInterfaceStyle == .dark ? #colorLiteral(red: 0, green: 0.04958364581, blue: 0.09951775161, alpha: 0.7981493615) : #colorLiteral(red: 0.9023525731, green: 0.9509486998, blue: 1, alpha: 0.8002892298) }//.systemBackground.withAlphaComponent(0.8),
+        kind: .regular,
+        tintColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? #colorLiteral(red: 0, green: 0.04958364581, blue: 0.09951775161, alpha: 0.7981493615)
+                : #colorLiteral(red: 0.9023525731, green: 0.9509486998, blue: 1, alpha: 0.8002892298)
+        },
+        materialTint: .zero,
+        glassThickness: 10,
+        refractiveIndex: 1.5,
+        blurRadius: 0.25,
+        shadowOverlay: false
     )
-}
-
-final class BackdropView: UIView {
-
-    override class var layerClass: AnyClass {
-        // CABackdropLayer is a private API that captures content behind the layer
-        NSClassFromString("CABackdropLayer") ?? CALayer.self
-    }
-
-    init() {
-        super.init(frame: .zero)
-
-        // Configure backdrop view
-        isUserInteractionEnabled = false
-        layer.setValue(false, forKey: "layerUsesCoreImageFilters")
-
-        // Configure backdrop layer properties (private API)
-        layer.setValue(true, forKey: "windowServerAware")
-        layer.setValue(UUID().uuidString, forKey: "groupName")
-//        layer.setValue(1.0, forKey: "scale")  // Full resolution for capture
-//        layer.setValue(0.0, forKey: "bleedAmount")
-//        layer.setValue(false, forKey: "allowsHitTesting")
-//        layer.setValue(true, forKey: "captureOnly")
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
 }
 
 final class ShadowView: UIView {
@@ -157,7 +95,7 @@ final class ShadowView: UIView {
         backgroundColor = .clear
         layer.compositingFilter = "multiplyBlendMode"
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -176,347 +114,679 @@ final class ShadowView: UIView {
     }
 }
 
-final class LiquidGlassRenderer {
-    @MainActor static let shared = LiquidGlassRenderer()
+// MARK: - Render server primitives
 
-    let device: MTLDevice
-    let pipelineState: MTLRenderPipelineState
+private enum LiquidGlassRuntime {
 
-    private init() {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            fatalError("Metal not supported")
+    static func makeBackdropLayer() -> CALayer? {
+        guard let cls = NSClassFromString("CABackdropLayer") as? NSObject.Type else {
+            return nil
         }
-        self.device = device
+        return cls.init() as? CALayer
+    }
 
-#if SWIFT_PACKAGE
-        let library = try! device.makeDefaultLibrary(bundle: .module)
-#else
-        // The framework embeds default.metallib at its root. Prefer the
-        // framework bundle; fall back to a nested resource bundle or the
-        // main bundle so the same binary also works when statically linked.
-        var loadedLibrary: MTLLibrary?
-        let frameworkBundle = Bundle(for: LiquidGlassView.self)
-        for bundle in [frameworkBundle, Bundle.main] {
-            if let library = try? device.makeDefaultLibrary(bundle: bundle) {
-                loadedLibrary = library
-                break
-            }
+    static func makeFilter(_ name: String) -> NSObject? {
+        guard let cls = NSClassFromString("CAFilter") as AnyObject as? NSObject else {
+            return nil
         }
-        if loadedLibrary == nil,
-           let bundleURL = frameworkBundle.url(forResource: "LiquidGlassKitShaderResources", withExtension: "bundle"),
-           let resourceBundle = Bundle(url: bundleURL),
-           let library = try? device.makeDefaultLibrary(bundle: resourceBundle) {
-            loadedLibrary = library
+        let selector = NSSelectorFromString("filterWithName:")
+        guard cls.responds(to: selector),
+              let result = cls.perform(selector, with: name) else {
+            return nil
         }
-        if loadedLibrary == nil,
-           let url = frameworkBundle.url(forResource: "default", withExtension: "metallib") {
-            loadedLibrary = try? device.makeLibrary(URL: url)
-        }
-        if loadedLibrary == nil,
-           let url = Bundle.main.url(forResource: "default", withExtension: "metallib") {
-            loadedLibrary = try? device.makeLibrary(URL: url)
-        }
-        guard let library = loadedLibrary else {
-            fatalError("LiquidGlassKit: default.metallib is missing from the app bundle")
-        }
-#endif
+        return result.takeUnretainedValue() as? NSObject
+    }
 
-        guard let vertexFunction = library.makeFunction(name: "fullscreenQuad"),
-              let fragmentFunction = library.makeFunction(name: "liquidGlassEffect") else {
-            fatalError("LiquidGlassKit: shader functions are missing from default.metallib")
+    static func setValue(_ object: NSObject, _ key: String, _ value: Any) {
+        object.setValue(value, forKey: key)
+    }
+
+    static func setIfSupported(_ layer: CALayer, _ key: String, _ value: Any) {
+        let setter = "set" + key.prefix(1).uppercased() + key.dropFirst() + ":"
+        guard layer.responds(to: NSSelectorFromString(setter)) else {
+            return
         }
+        layer.setValue(value, forKey: key)
+    }
 
-        let pipelineDescriptor = MTLRenderPipelineDescriptor()
-        pipelineDescriptor.vertexFunction = vertexFunction
-        pipelineDescriptor.fragmentFunction = fragmentFunction
-        pipelineDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm  // Match MTKView
+    static func colorMatrixValue(saturation: Float, brightness: Float) -> NSValue {
+        let redLuma: Float = 0.2126
+        let greenLuma: Float = 0.7152
+        let blueLuma: Float = 0.0722
+        let inverse = 1 - saturation
+        let matrix: [Float] = [
+            redLuma * inverse + saturation, greenLuma * inverse, blueLuma * inverse, 0, brightness,
+            redLuma * inverse, greenLuma * inverse + saturation, blueLuma * inverse, 0, brightness,
+            redLuma * inverse, greenLuma * inverse, blueLuma * inverse + saturation, 0, brightness,
+            0, 0, 0, 1, 0
+        ]
+        return matrix.withUnsafeBytes { bytes in
+            NSValue(bytes: bytes.baseAddress!, objCType: "{CAColorMatrix=ffffffffffffffffffff}")
+        }
+    }
 
-        self.pipelineState = try! device.makeRenderPipelineState(descriptor: pipelineDescriptor)
+    @available(iOS 26.0, *)
+    static func makeGlassEffect(tint: UIColor?, interactive: Bool) -> NSObject? {
+        let effect = UIGlassEffect(style: .regular)
+        effect.tintColor = tint
+        effect.isInteractive = interactive
+        return effect
+    }
+
+    @discardableResult
+    static func setGlassEffect(_ effect: NSObject?, on view: UIView) -> Bool {
+        let selector = NSSelectorFromString("_setGlassEffect:")
+        guard view.responds(to: selector) else {
+            return false
+        }
+        view.perform(selector, with: effect)
+        return true
     }
 }
 
-final class LiquidGlassView: MTKView {
+// MARK: - Mesh transform
+
+private enum LiquidGlassMesh {
+
+    struct Point3D {
+        var x: CGFloat
+        var y: CGFloat
+        var z: CGFloat
+    }
+
+    struct Vertex {
+        var from: CGPoint
+        var to: Point3D
+    }
+
+    struct Face {
+        var indices: (UInt32, UInt32, UInt32, UInt32)
+        var w: (Float, Float, Float, Float)
+    }
+
+    private static let transformClass: NSObject? = {
+        let name = ("CAMutable" as NSString).appendingFormat("MeshTransform")
+        return NSClassFromString(name as String) as AnyObject as? NSObject
+    }()
+
+    static func make(size: CGSize, cornerRadius: CGFloat, edgeDistance: CGFloat, magnitude: CGFloat) -> NSObject? {
+        guard let transformClass else {
+            return nil
+        }
+
+        let width = size.width
+        let height = size.height
+        guard width > 1, height > 1 else {
+            return nil
+        }
+
+        let xs = axisCoordinates(length: width, edge: edgeDistance, steps: 4)
+        let ys = axisCoordinates(length: height, edge: edgeDistance, steps: 4)
+        guard xs.count >= 2, ys.count >= 2 else {
+            return nil
+        }
+
+        let magnitudeU = magnitude / width
+        let magnitudeV = magnitude / height
+
+        var vertices: [Vertex] = []
+        vertices.reserveCapacity(xs.count * ys.count)
+
+        for y in ys {
+            for x in xs {
+                let sdf = roundedRectSDF(x: x, y: y, width: width, height: height, cornerRadius: cornerRadius)
+                let distanceToEdge = max(0, -sdf)
+                let weight = max(0, min(1, 1 - distanceToEdge / max(edgeDistance, 0.001)))
+                let eased = weight * weight * (3 - 2 * weight)
+                let normal = roundedRectGradient(x: x, y: y, width: width, height: height, cornerRadius: cornerRadius)
+                let u = x / width
+                let v = y / height
+                let fromX = max(0, min(1, u - normal.x * eased * magnitudeU))
+                let fromY = max(0, min(1, v - normal.y * eased * magnitudeV))
+                vertices.append(Vertex(from: CGPoint(x: fromX, y: fromY), to: Point3D(x: u, y: v, z: 0)))
+            }
+        }
+
+        var faces: [Face] = []
+        faces.reserveCapacity((xs.count - 1) * (ys.count - 1))
+        for row in 0..<(ys.count - 1) {
+            for column in 0..<(xs.count - 1) {
+                let topLeft = UInt32(row * xs.count + column)
+                let topRight = topLeft + 1
+                let bottomLeft = UInt32((row + 1) * xs.count + column)
+                let bottomRight = bottomLeft + 1
+                faces.append(Face(indices: (topLeft, topRight, bottomRight, bottomLeft), w: (0, 0, 0, 0)))
+            }
+        }
+
+        let selector = NSSelectorFromString("meshTransformWithVertexCount:vertices:faceCount:faces:depthNormalization:")
+        guard let method = transformClass.method(for: selector) else {
+            return nil
+        }
+        typealias Create = @convention(c) (
+            AnyObject,
+            Selector,
+            UInt,
+            UnsafeMutableRawPointer,
+            UInt,
+            UnsafeMutableRawPointer,
+            NSString
+        ) -> NSObject?
+        let create = unsafeBitCast(method, to: Create.self)
+
+        var mutableVertices = vertices
+        var mutableFaces = faces
+        let result: NSObject? = mutableVertices.withUnsafeMutableBufferPointer { vertexBuffer in
+            mutableFaces.withUnsafeMutableBufferPointer { faceBuffer in
+                create(
+                    transformClass,
+                    selector,
+                    UInt(vertexBuffer.count),
+                    UnsafeMutableRawPointer(vertexBuffer.baseAddress!),
+                    UInt(faceBuffer.count),
+                    UnsafeMutableRawPointer(faceBuffer.baseAddress!),
+                    "none" as NSString
+                )
+            }
+        }
+        guard let result else {
+            return nil
+        }
+
+        let subdivisionSelector = NSSelectorFromString("setSubdivisionSteps:")
+        if let method = result.method(for: subdivisionSelector) {
+            typealias SetSubdivision = @convention(c) (AnyObject, Selector, Int) -> Void
+            unsafeBitCast(method, to: SetSubdivision.self)(result, subdivisionSelector, 0)
+        }
+        return result
+    }
+
+    private static func axisCoordinates(length: CGFloat, edge: CGFloat, steps: Int) -> [CGFloat] {
+        guard length > 0 else {
+            return [0]
+        }
+        let edge = min(edge, length / 2)
+        guard edge > 0.5 else {
+            return (0...max(1, steps)).map { length * CGFloat($0) / CGFloat(max(1, steps)) }
+        }
+
+        let edgeSteps = 4
+        let innerSteps = max(2, steps)
+        var values: [CGFloat] = []
+        values.reserveCapacity(edgeSteps * 2 + innerSteps + 1)
+
+        for index in 0...edgeSteps {
+            values.append(edge * CGFloat(index) / CGFloat(edgeSteps))
+        }
+
+        let innerStart = edge
+        let innerEnd = length - edge
+        if innerEnd > innerStart + 0.5 {
+            for index in 1..<innerSteps {
+                values.append(innerStart + (innerEnd - innerStart) * CGFloat(index) / CGFloat(innerSteps))
+            }
+        }
+
+        for index in 0...edgeSteps {
+            values.append(length - edge + edge * CGFloat(index) / CGFloat(edgeSteps))
+        }
+
+        var result: [CGFloat] = []
+        result.reserveCapacity(values.count)
+        for value in values {
+            if let last = result.last, abs(last - value) <= 0.01 {
+                continue
+            }
+            result.append(value)
+        }
+        return result
+    }
+
+    private static func roundedRectSDF(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, cornerRadius: CGFloat) -> CGFloat {
+        let pointX = x - width / 2
+        let pointY = y - height / 2
+        let halfWidth = width / 2
+        let halfHeight = height / 2
+        let qx = abs(pointX) - halfWidth + cornerRadius
+        let qy = abs(pointY) - halfHeight + cornerRadius
+        let outside = hypot(max(qx, 0), max(qy, 0))
+        let inside = min(max(qx, qy), 0)
+        return outside + inside - cornerRadius
+    }
+
+    private static func roundedRectGradient(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, cornerRadius: CGFloat) -> (x: CGFloat, y: CGFloat) {
+        let pointX = x - width / 2
+        let pointY = y - height / 2
+        let halfWidth = width / 2
+        let halfHeight = height / 2
+        let qx = abs(pointX) - halfWidth + cornerRadius
+        let qy = abs(pointY) - halfHeight + cornerRadius
+
+        if qx > 0 && qy > 0 {
+            let length = hypot(qx, qy)
+            if length > 0.0001 {
+                return (pointX.sign == .minus ? -qx / length : qx / length,
+                        pointY.sign == .minus ? -qy / length : qy / length)
+            }
+        }
+        if qx > qy {
+            return (pointX.sign == .minus ? -1 : 1, 0)
+        }
+        return (0, pointY.sign == .minus ? -1 : 1)
+    }
+}
+
+// MARK: - View
+
+final class LiquidGlassView: UIView {
+
+    private struct MeshKey: Equatable {
+        var width: CGFloat
+        var height: CGFloat
+        var cornerRadius: CGFloat
+        var edgeDistance: CGFloat
+        var magnitude: CGFloat
+    }
 
     let liquidGlass: LiquidGlass
 
-    var commandQueue: MTLCommandQueue!
-    var uniformsBuffer: MTLBuffer!
-    var zeroCopyBridge: ZeroCopyBridge!
-
-    // Background texture for the shader
-    private var backgroundTexture: MTLTexture?
-
-    /// Whether to automatically capture superview on each frame. 
-    /// Set to false for manual control via `captureBackground()`.
-    var autoCapture: Bool = true
-
-    var touchPoint: CGPoint? = nil
-
-    var frames: [CGRect] = []
-
-    // Shadow overlay subview
-    private weak var shadowView: ShadowView?
-
-    // Backdrop capture view (stays in superview, contains only CABackdropLayer)
-    private let backdropView = BackdropView()
-
-    init(_ liquidGlass: LiquidGlass) {
-        self.liquidGlass = liquidGlass
-
-        super.init(frame: .zero, device: LiquidGlassRenderer.shared.device)
-        
-        if liquidGlass.shadowOverlay {
-            let shadowView = ShadowView()
-            addSubview(shadowView)
-            self.shadowView = shadowView
-        }
-        setupMetal()
-//        layer.shouldRasterize = true
-//        preferredFramesPerSecond = 30
-//        clipsToBounds = true
-//        autoResizeDrawable = false
-//        contentMode = .center
-    }
-
-    required init(coder: NSCoder) {
-        fatalError("init(coder:) not implemented")
-    }
-
-    func setupMetal() {
-        guard let device else { return }
-
-        commandQueue = device.makeCommandQueue()!
-
-        // Uniforms buffer (update per frame)
-        uniformsBuffer = device.makeBuffer(length: MemoryLayout<LiquidGlass.ShaderUniforms>.stride, options: [])!
-
-        zeroCopyBridge = .init(device: device)
-
-        // Make view transparent so we can see the effect
-        isOpaque = false
-        layer.isOpaque = false
-
-        isPaused = false // Enable to manually control drawing via `draw(_:)`
-//        enableSetNeedsDisplay = true  // Allow setNeedsDisplay() to trigger draws
-    }
-
-    // MARK: - Background Capture
-
-    func captureBackground() {
-        if #available(iOS 26.2, *) {
-            captureRootView()
-        } else {
-            captureBackdrop()
-        }
-    }
-
-    /// Captures the background content via root View using (presentation) Layer render.
-    /// High CPU usage.
-    func captureRootView() {
-        guard let rootView = findRootView() else { return }
-
-        let sizeCoefficient = liquidGlass.backgroundTextureSizeCoefficient
-        let scaleCoefficient = layer.contentsScale * liquidGlass.backgroundTextureScaleCoefficient
-
-        // Determine our on-screen rect in the root view coordinate space.
-        // IMPORTANT: During `UIView.animate`, the view's *model* layer jumps to the final frame
-        // immediately; the in-flight position lives in the *presentation* layer. Using the
-        // presentation layer makes the captured background track the view while it animates.
-        let currentLayer = layer.presentation() ?? layer
-        let frameInRoot = currentLayer.convert(currentLayer.bounds, to: rootView.layer)
-
-        // Expand capture area around the MTKView center (in root view coordinates)
-        let captureSize = CGSize(width: frameInRoot.width * sizeCoefficient,
-                                 height: frameInRoot.height * sizeCoefficient)
-        let captureRectInRoot = CGRect(x: frameInRoot.midX - captureSize.width / 2,
-                                       y: frameInRoot.midY - captureSize.height / 2,
-                                       width: captureSize.width,
-                                       height: captureSize.height)
-
-        backgroundTexture = zeroCopyBridge.render { context in
-            // Hide self temporarily for clean background capture
-            let wasHidden = isHidden
-            isHidden = true
-            defer { isHidden = wasHidden }
-
-            // Transform to render the portion of root view under our capture rect:
-            context.scaleBy(x: scaleCoefficient, y: scaleCoefficient)
-            context.translateBy(x: -captureRectInRoot.origin.x, y: -captureRectInRoot.origin.y)
-//            context.interpolationQuality = .none
-
-            let rootViewLayer = rootView.layer.presentation() ?? rootView.layer
-            rootViewLayer.render(in: context)
-        }
-
-        blurTexture()
-    }
-
-    /// Captures the background content via CABackdropLayer using drawHierarchy.
-    /// Noticeable rendering delay.
-    func captureBackdrop() {
-        guard let superview else { return }
-        
-        let sizeCoefficient = liquidGlass.backgroundTextureSizeCoefficient
-        let scaleCoefficient = layer.contentsScale * liquidGlass.backgroundTextureScaleCoefficient
-
-        // Calculate frame using presentation layer for smooth animation tracking
-        let currentLayer = layer.presentation() ?? layer
-        let frameInSuperview = currentLayer.convert(currentLayer.bounds, to: superview.layer)
-        let captureSize = CGSize(width: frameInSuperview.width * sizeCoefficient,
-                                 height: frameInSuperview.height * sizeCoefficient)
-        let captureOrigin = CGPoint(x: frameInSuperview.midX - captureSize.width / 2,
-                                    y: frameInSuperview.midY - captureSize.height / 2)
-        
-        // Position backdrop view and layer
-        backdropView.frame = CGRect(origin: captureOrigin, size: captureSize)
-
-        // Ensure backdrop view is in superview (below us)
-        if backdropView.superview !== superview {
-            superview.insertSubview(backdropView, belowSubview: self)
-        }
-        
-        // Capture using drawHierarchy (gets windowserver-composited content)
-        backgroundTexture = zeroCopyBridge.render { context in
-            context.scaleBy(x: scaleCoefficient, y: scaleCoefficient)
-
-            UIGraphicsPushContext(context)
-            backdropView.drawHierarchy(in: backdropView.bounds, afterScreenUpdates: false)
-            UIGraphicsPopContext()
-        }
-
-        blurTexture()
-    }
-
-    func blurTexture() {
-        guard liquidGlass.backgroundTextureBlurRadius > 0,
-              let device,
-              let commandBuffer = commandQueue.makeCommandBuffer(),
-              var backgroundTexture else { return }
-
-        // Apply GPU-accelerated Gaussian blur via MPS
-        // Scale blur radius to pixels
-        let sigma = Float(liquidGlass.backgroundTextureBlurRadius * layer.contentsScale)
-        let blur = MPSImageGaussianBlur(device: device, sigma: sigma)
-        blur.edgeMode = .clamp
-
-        blur.encode(commandBuffer: commandBuffer, inPlaceTexture: &backgroundTexture, fallbackCopyAllocator: nil)
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
-    }
-
-    func updateUniforms() {
-        var uniforms = liquidGlass.shaderUniforms
-        let scaleFactor = layer.contentsScale
-
-        uniforms.resolution = .init(x: Float(bounds.width * scaleFactor),
-                                    y: Float(bounds.height * scaleFactor))
-        uniforms.contentsScale = Float(scaleFactor)
-
-        uniforms.shapeMergeSmoothness = 0.2
-
-        // Assign rectangles from frames array, or use bounds if empty
-        let effectiveFrames = frames.isEmpty ? [bounds] : frames
-        uniforms.rectangleCount = Int32(min(effectiveFrames.count, LiquidGlass.maxRectangles))
-
-        // Convert CGRect frames to SIMD4<Float> (x, y, width, height)
-        var rects: [SIMD4<Float>] = []
-        for i in 0..<LiquidGlass.maxRectangles {
-            if i < effectiveFrames.count {
-                let frame = effectiveFrames[i]
-                rects.append(SIMD4<Float>(
-                    Float(frame.origin.x),
-                    Float(frame.origin.y),
-                    Float(frame.width),
-                    Float(frame.height)
-                ))
+    /// Explicit tint supplied by `LiquidGlassEffectView` / `LGKLiquidGlassView`.
+    var glassTintColor: UIColor? {
+        didSet {
+            if useNativeGlass {
+                applyNativeGlassIfNeeded(force: true)
             } else {
-                rects.append(.zero)
+                updateColors()
             }
         }
-        uniforms.rectangles = (
-            rects[0], rects[1], rects[2], rects[3],
-            rects[4], rects[5], rects[6], rects[7],
-            rects[8], rects[9], rects[10], rects[11],
-            rects[12], rects[13], rects[14], rects[15]
-        )
+    }
 
-        if let touchPoint {
-            uniforms.touchPoint = .init(x: Float(touchPoint.x), y: Float(touchPoint.y))
+    /// Native iOS 26 interactive glass flag.
+    var isInteractive: Bool = false {
+        didSet {
+            if useNativeGlass {
+                applyNativeGlassIfNeeded(force: true)
+            }
         }
+    }
 
-//        uniforms.cornerRoundnessExponent = (layer.cornerCurve == .continuous) ? 4 : 2
-        uniforms.cornerRadius = Float(layer.cornerRadius)
+    /// Kept for source compatibility with the old MTKView-based renderer.
+    /// The render server composites at the display refresh rate, so this value
+    /// has no effect anymore.
+    var preferredFramesPerSecond: Int = 60
 
-        if let tintColor = liquidGlass.tintColor {
-            uniforms.materialTint = tintColor.toSimdFloat4()
+    /// Kept for source compatibility. No CPU capture exists to pause.
+    var isPaused: Bool = false
+
+    /// Kept for source compatibility with the old renderer.
+    var autoCapture: Bool = true
+    var touchPoint: CGPoint?
+    var frames: [CGRect] = []
+
+    private var useNativeGlass: Bool
+    private var nativeGlassApplied = false
+    private var nativeGlassEffect: NSObject?
+    private var lastNativeCornerRadius: CGFloat = -1
+    private var lastNativeTint: UIColor?
+    private var lastNativeInteractive: Bool?
+
+    private var customLayersInstalled = false
+    private let contentLayer = CALayer()
+    private var backdropLayer: CALayer?
+    private var fallbackBlurView: UIVisualEffectView?
+    private let tintLayer = CALayer()
+    private let sheenLayer = CAGradientLayer()
+    private let rimLayer = CAGradientLayer()
+    private let rimMask = CAShapeLayer()
+    private weak var shadowView: ShadowView?
+
+    private var lastBlurRadius: CGFloat = -1
+    private var lastKind: LiquidGlass.Kind?
+    private var lastMeshKey: MeshKey?
+
+    init(_ liquidGlass: LiquidGlass, tintColor: UIColor? = nil, isInteractive: Bool = false) {
+        self.liquidGlass = liquidGlass
+        self.glassTintColor = tintColor
+        self.isInteractive = isInteractive
+        self.useNativeGlass = Self.supportsNativeGlass(liquidGlass)
+
+        super.init(frame: .zero)
+
+        isOpaque = false
+        backgroundColor = .clear
+        isUserInteractionEnabled = isInteractive && useNativeGlass
+        layer.masksToBounds = false
+
+        if useNativeGlass {
+            // The real Apple glass is applied once the view has a window.
+        } else {
+            setupCustomLayers()
         }
+    }
 
-        uniformsBuffer.contents().assumingMemoryBound(to: LiquidGlass.ShaderUniforms.self).pointee = uniforms
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
-//        setNeedsDisplay()
-//        draw(bounds)
+    func captureBackground() {
+        // Intentionally empty: there is no CPU capture in the render-server path.
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if useNativeGlass {
+            applyNativeGlassIfNeeded(force: true)
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if useNativeGlass {
+            applyNativeGlassIfNeeded(force: true)
+        } else {
+            updateColors()
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        updateUniforms()
+        if useNativeGlass {
+            applyNativeGlassIfNeeded()
+            return
+        }
 
-        let scale = layer.contentsScale * liquidGlass.backgroundTextureSizeCoefficient * liquidGlass.backgroundTextureScaleCoefficient
-        let width = Int(bounds.width * scale)
-        let height = Int(bounds.height * scale)
-        zeroCopyBridge.setupBuffer(width: width, height: height)
+        guard customLayersInstalled else {
+            return
+        }
+
+        let bounds = self.bounds
+        let radius = max(0, layer.cornerRadius)
+
+        contentLayer.frame = bounds
+        contentLayer.cornerRadius = radius
+        contentLayer.cornerCurve = layer.cornerCurve
+        contentLayer.maskedCorners = layer.maskedCorners
+
+        if let blur = fallbackBlurView {
+            blur.frame = bounds
+            blur.layer.cornerRadius = radius
+            blur.layer.cornerCurve = layer.cornerCurve
+            blur.layer.maskedCorners = layer.maskedCorners
+            blur.clipsToBounds = true
+        }
+        backdropLayer?.frame = bounds
+        tintLayer.frame = bounds
+        sheenLayer.frame = bounds
+        rimLayer.frame = bounds
+        rimMask.frame = bounds
+
+        let inset: CGFloat = 0.5
+        let rimRect = bounds.insetBy(dx: inset, dy: inset)
+        let rimRadius = max(0, radius - inset)
+        rimMask.path = UIBezierPath(roundedRect: rimRect, cornerRadius: rimRadius).cgPath
+        rimMask.lineWidth = liquidGlass.kind == .regular ? 1.0 : 0.8
 
         shadowView?.frame = bounds
+
+        updateColors()
+        updateBackdropStyle()
+        updateMeshIfNeeded()
     }
 
-    override func draw(_ rect: CGRect) {
-        // Auto-capture background from superview if enabled
-        if autoCapture {
-            captureBackground()
+    // MARK: - Custom render-server path
+
+    private static func supportsNativeGlass(_ liquidGlass: LiquidGlass) -> Bool {
+        guard liquidGlass.kind == .regular else {
+            return false
         }
-        
-        guard let drawable = currentDrawable,
-              let renderPassDesc = currentRenderPassDescriptor,
-              let commandBuffer = commandQueue.makeCommandBuffer(),
-              let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDesc) else { return }
-
-        encoder.setRenderPipelineState(LiquidGlassRenderer.shared.pipelineState)
-        encoder.setFragmentBuffer(uniformsBuffer, offset: 0, index: 0)
-        
-        if let texture = backgroundTexture {
-            encoder.setFragmentTexture(texture, index: 0)
+        if #available(iOS 26.0, *) {
+            #if targetEnvironment(macCatalyst)
+            return false
+            #else
+            return NSClassFromString("UIGlassEffect") != nil
+            #endif
         }
-
-        // Draw fullscreen quad (vertices generated in vertex shader)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        encoder.endEncoding()
-
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
+        return false
     }
-}
 
-extension UIColor {
-    func toSimdFloat4() -> SIMD4<Float> {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        getRed(&r, green: &g, blue: &b, alpha: &a)
-        return .init(x: Float(r), y: Float(g), z: Float(b), w: Float(a))
-    }
-}
-
-// Helpers: Lerp for damping, UIColor to Half4
-//private func lerp(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ t: Float) -> SIMD2<Float> {
-//    return a * (1 - t) + b * t
-//}
-
-extension UIView {
-    /// Finds the root view in the view hierarchy.
-    func findRootView() -> UIView? {
-        var current: UIView? = superview
-        while let parent = current?.superview {
-            current = parent
+    private func setupCustomLayers() {
+        guard !customLayersInstalled else {
+            return
         }
-        return current
+        customLayersInstalled = true
+
+        #if targetEnvironment(macCatalyst)
+        // CABackdropLayer is inert on Mac Catalyst (it renders nothing), so
+        // use UIKit's supported blur material as the render-server backdrop.
+        let useBackdropLayer = false
+        #else
+        let useBackdropLayer = true
+        #endif
+
+        if useBackdropLayer, let backdrop = LiquidGlassRuntime.makeBackdropLayer() {
+            backdropLayer = backdrop
+            LiquidGlassRuntime.setIfSupported(backdrop, "layerUsesCoreImageFilters", NSNumber(value: false))
+            LiquidGlassRuntime.setIfSupported(backdrop, "windowServerAware", NSNumber(value: true))
+            LiquidGlassRuntime.setIfSupported(backdrop, "groupName", UUID().uuidString)
+            LiquidGlassRuntime.setIfSupported(backdrop, "scale", NSNumber(value: liquidGlass.kind == .regular ? 0.5 : 1.0))
+            LiquidGlassRuntime.setIfSupported(backdrop, "marginWidth", NSNumber(value: max(8, liquidGlass.blurRadius * 2)))
+        } else {
+            let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+            blur.isUserInteractionEnabled = false
+            addSubview(blur)
+            fallbackBlurView = blur
+        }
+
+        layer.addSublayer(contentLayer)
+        contentLayer.masksToBounds = true
+        contentLayer.backgroundColor = UIColor.clear.cgColor
+        contentLayer.cornerCurve = layer.cornerCurve
+        contentLayer.maskedCorners = layer.maskedCorners
+
+        if let backdropLayer {
+            contentLayer.addSublayer(backdropLayer)
+        }
+
+        contentLayer.addSublayer(tintLayer)
+        contentLayer.addSublayer(sheenLayer)
+        contentLayer.addSublayer(rimLayer)
+
+        rimLayer.mask = rimMask
+        rimMask.fillColor = UIColor.clear.cgColor
+        rimMask.strokeColor = UIColor.white.cgColor
+        rimMask.lineWidth = 1
+        rimLayer.isHidden = liquidGlass.kind == .regular
+
+        configureOverlayStyles()
+
+        if liquidGlass.shadowOverlay {
+            let shadow = ShadowView()
+            addSubview(shadow)
+            shadowView = shadow
+        }
+    }
+
+    private func configureOverlayStyles() {
+        let isSmall = liquidGlass.kind != .regular
+
+        sheenLayer.colors = [
+            UIColor.white.withAlphaComponent(isSmall ? 0.14 : 0.0).cgColor,
+            UIColor.white.withAlphaComponent(isSmall ? 0.03 : 0.0).cgColor,
+            UIColor.clear.cgColor
+        ]
+        sheenLayer.locations = [0, 0.35, 1]
+        sheenLayer.startPoint = CGPoint(x: 0, y: 0)
+        sheenLayer.endPoint = CGPoint(x: 1, y: 1)
+
+        rimLayer.colors = [
+            UIColor.white.withAlphaComponent(isSmall ? 0.30 : 0.08).cgColor,
+            UIColor.white.withAlphaComponent(isSmall ? 0.08 : 0.02).cgColor,
+            UIColor.clear.cgColor
+        ]
+        rimLayer.locations = [0, 0.4, 1]
+        rimLayer.startPoint = CGPoint(x: 0, y: 0)
+        rimLayer.endPoint = CGPoint(x: 1, y: 1)
+    }
+
+    private func updateColors() {
+        let traits = traitCollection
+        let explicit = glassTintColor?.resolvedColor(with: traits)
+        let fallback = liquidGlass.tintColor?.resolvedColor(with: traits)
+
+        let color: UIColor?
+        if let explicit {
+            color = explicit.withAlphaComponent(explicit.cgColor.alpha * 0.8)
+        } else if let fallback {
+            color = fallback.withAlphaComponent(fallback.cgColor.alpha * 0.8)
+        } else if liquidGlass.materialTint.w > 0 {
+            color = UIColor(
+                red: CGFloat(liquidGlass.materialTint.x),
+                green: CGFloat(liquidGlass.materialTint.y),
+                blue: CGFloat(liquidGlass.materialTint.z),
+                alpha: CGFloat(liquidGlass.materialTint.w) * 0.8
+            )
+        } else {
+            color = nil
+        }
+
+        tintLayer.backgroundColor = color?.cgColor
+        tintLayer.isHidden = color == nil || (color?.cgColor.alpha ?? 0) <= 0.001
+    }
+
+    private func updateBackdropStyle() {
+        guard let backdropLayer else {
+            return
+        }
+        guard lastBlurRadius != liquidGlass.blurRadius || lastKind != liquidGlass.kind else {
+            return
+        }
+
+        let blur = LiquidGlassRuntime.makeFilter("gaussianBlur")
+        if let blur {
+            LiquidGlassRuntime.setValue(blur, "inputRadius", NSNumber(value: Double(liquidGlass.blurRadius)))
+            LiquidGlassRuntime.setValue(blur, "inputNormalizeEdges", NSNumber(value: true))
+        }
+
+        let colorMatrix: NSObject?
+        if liquidGlass.kind != .regular {
+            let filter = LiquidGlassRuntime.makeFilter("colorMatrix")
+            if let filter {
+                let value = LiquidGlassRuntime.colorMatrixValue(saturation: 1.05, brightness: 0.0)
+                LiquidGlassRuntime.setValue(filter, "inputColorMatrix", value)
+                LiquidGlassRuntime.setValue(filter, "inputBackdropAware", NSNumber(value: true))
+            }
+            colorMatrix = filter
+        } else {
+            colorMatrix = nil
+        }
+
+        backdropLayer.filters = [colorMatrix, blur].compactMap { $0 }
+        LiquidGlassRuntime.setIfSupported(backdropLayer, "marginWidth", NSNumber(value: max(8, liquidGlass.blurRadius * 2)))
+
+        lastBlurRadius = liquidGlass.blurRadius
+        lastKind = liquidGlass.kind
+    }
+
+    private func updateMeshIfNeeded() {
+        guard let backdropLayer else {
+            return
+        }
+
+        let size = bounds.size
+        let cornerRadius = min(max(0, layer.cornerRadius), min(size.width, size.height) / 2)
+        guard size.width > 1, size.height > 1, cornerRadius > 0.5 else {
+            if lastMeshKey != nil {
+                if backdropLayer.responds(to: NSSelectorFromString("setMeshTransform:")) {
+                    backdropLayer.setValue(nil, forKey: "meshTransform")
+                }
+                lastMeshKey = nil
+            }
+            return
+        }
+
+        let edgeDistance = min(12, cornerRadius)
+        let magnitude = max(6, CGFloat(liquidGlass.glassThickness) * 1.8)
+        let key = MeshKey(
+            width: size.width,
+            height: size.height,
+            cornerRadius: cornerRadius,
+            edgeDistance: edgeDistance,
+            magnitude: magnitude
+        )
+        guard key != lastMeshKey else {
+            return
+        }
+        lastMeshKey = key
+
+        guard backdropLayer.responds(to: NSSelectorFromString("setMeshTransform:")) else {
+            return
+        }
+        if let mesh = LiquidGlassMesh.make(
+            size: size,
+            cornerRadius: cornerRadius,
+            edgeDistance: edgeDistance,
+            magnitude: magnitude
+        ) {
+            backdropLayer.setValue(mesh, forKey: "meshTransform")
+        }
+    }
+
+    // MARK: - Native iOS 26 path
+
+    private var nativeTintColor: UIColor? {
+        glassTintColor?.resolvedColor(with: traitCollection)
+    }
+
+    private func applyNativeGlassIfNeeded(force: Bool = false) {
+        guard useNativeGlass else {
+            return
+        }
+        guard window != nil else {
+            return
+        }
+
+        let radius = layer.cornerRadius
+        let tint = nativeTintColor
+        if nativeGlassApplied, !force,
+           lastNativeCornerRadius == radius,
+           lastNativeTint == tint,
+           lastNativeInteractive == isInteractive {
+            return
+        }
+
+        guard #available(iOS 26.0, *) else {
+            fallbackToCustomLayers()
+            return
+        }
+        guard let effect = LiquidGlassRuntime.makeGlassEffect(tint: tint, interactive: isInteractive) else {
+            fallbackToCustomLayers()
+            return
+        }
+        guard LiquidGlassRuntime.setGlassEffect(effect, on: self) else {
+            fallbackToCustomLayers()
+            return
+        }
+
+        nativeGlassEffect = effect
+        nativeGlassApplied = true
+        lastNativeCornerRadius = radius
+        lastNativeTint = tint
+        lastNativeInteractive = isInteractive
+        contentLayer.isHidden = true
+    }
+
+    private func fallbackToCustomLayers() {
+        guard useNativeGlass else {
+            return
+        }
+        useNativeGlass = false
+        nativeGlassApplied = false
+        if #available(iOS 26.0, *) {
+            LiquidGlassRuntime.setGlassEffect(nil, on: self)
+        }
+        nativeGlassEffect = nil
+        setupCustomLayers()
+        setNeedsLayout()
     }
 }

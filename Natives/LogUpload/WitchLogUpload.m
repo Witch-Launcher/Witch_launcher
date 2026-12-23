@@ -1,4 +1,5 @@
 #import "WitchLogUpload.h"
+#import "WitchLogIndex.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <zlib.h>
 
@@ -44,8 +45,17 @@
 
 @implementation WitchLogGzip
 + (BOOL)gzipFileAtPath:(NSString *)src toPath:(NSString *)dst error:(NSError **)outError {
-    NSFileHandle *in = [NSFileHandle fileHandleForReadingAtPath:src];
+    NSString *sanitizedPath = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                                [NSString stringWithFormat:@"witch-gzip-%@.log", [[NSUUID UUID] UUIDString]]];
+    if (!WitchWriteSanitizedLogFile(src, sanitizedPath)) {
+        [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
+        if (outError) *outError = [NSError errorWithDomain:@"WitchLog" code:404
+                                                  userInfo:@{NSLocalizedDescriptionKey: @"Cannot sanitize source file"}];
+        return NO;
+    }
+    NSFileHandle *in = [NSFileHandle fileHandleForReadingAtPath:sanitizedPath];
     if (!in) {
+        [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
         if (outError) *outError = [NSError errorWithDomain:@"WitchLog" code:404
                                                   userInfo:@{NSLocalizedDescriptionKey: @"Cannot open source file"}];
         return NO;
@@ -54,6 +64,7 @@
     NSFileHandle *out = [NSFileHandle fileHandleForWritingAtPath:dst];
     if (!out) {
         [in closeFile];
+        [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
         if (outError) *outError = [NSError errorWithDomain:@"WitchLog" code:500
                                                   userInfo:@{NSLocalizedDescriptionKey: @"Cannot create gzip temp file"}];
         return NO;
@@ -64,6 +75,7 @@
     // 15+16 => gzip wrapper.
     if (deflateInit2(&strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         [in closeFile]; [out closeFile];
+        [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
         if (outError) *outError = [NSError errorWithDomain:@"WitchLog" code:500
                                                   userInfo:@{NSLocalizedDescriptionKey: @"deflateInit failed"}];
         return NO;
@@ -92,6 +104,7 @@
         deflateEnd(&strm);
         [in closeFile];
         [out closeFile];
+        [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
     }
     if (!ok && outError) *outError = [NSError errorWithDomain:@"WitchLog" code:500
                                                      userInfo:@{NSLocalizedDescriptionKey: @"gzip failed"}];
@@ -213,16 +226,29 @@ totalBytesExpectedToSend:(int64_t)totalBytesExpectedToSend {
         [out writeData:json];
         [out writeData:[@"\r\n" dataUsingEncoding:NSUTF8StringEncoding]];
         int idx = 0;
+        BOOL failed = NO;
         for (WitchUploadFile *f in files) {
             if (![[NSFileManager defaultManager] fileExistsAtPath:f.path]) continue;
+            NSString *sanitizedPath = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                                        [NSString stringWithFormat:@"witch-attach-%@.log", [[NSUUID UUID] UUIDString]]];
+            if (!WitchWriteSanitizedLogFile(f.path, sanitizedPath)) {
+                [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
+                failed = YES;
+                break;
+            }
             [out writeData:[[NSString stringWithFormat:@"--%@\r\n", boundary] dataUsingEncoding:NSUTF8StringEncoding]];
             NSString *safeName = f.name.length ? f.name : [NSString stringWithFormat:@"file%d.txt", idx];
             [out writeData:[[NSString stringWithFormat:@"Content-Disposition: form-data; name=\"files[%d]\"; filename=\"%@\"\r\nContent-Type: text/plain\r\n\r\n", idx, safeName] dataUsingEncoding:NSUTF8StringEncoding]];
             BOOL t = NO;
-            [self appendFile:f.path toHandle:out maxBytes:maxBytes truncated:&t];
+            [self appendFile:sanitizedPath toHandle:out maxBytes:maxBytes truncated:&t];
+            [[NSFileManager defaultManager] removeItemAtPath:sanitizedPath error:nil];
             anyTruncated = anyTruncated || t;
             [out writeData:[@"\r\n" dataUsingEncoding:NSUTF8StringEncoding]];
             idx++;
+        }
+        if (failed) {
+            [[NSFileManager defaultManager] removeItemAtPath:tmp error:nil];
+            return nil;
         }
         [out writeData:[[NSString stringWithFormat:@"--%@--\r\n", boundary] dataUsingEncoding:NSUTF8StringEncoding]];
     } @finally {

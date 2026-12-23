@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.jar.JarFile;
@@ -47,6 +48,45 @@ import net.kdt.pojavlaunch.value.MinecraftLibraryArtifact;
 
 public final class Tools {
     public static final Gson GLOBAL_GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    private static final Set<String> SENSITIVE_LAUNCH_FLAGS = new HashSet<>(Arrays.asList(
+            "--accesstoken", "--access_token", "--refreshtoken", "--refresh_token",
+            "--clienttoken", "--client_token", "--clientid", "--client_id",
+            "--auth_access_token", "--auth_session", "--session",
+            "--password", "--passwd", "--secret", "--token",
+            "--xbl_token", "--xsts_token"
+    ));
+
+    private static String redactLaunchArgs(String[] args) {
+        if (args == null) return "null";
+        StringBuilder sb = new StringBuilder("[");
+        boolean redactNext = false;
+        for (String arg : args) {
+            if (sb.length() > 1) sb.append(", ");
+            if (redactNext) {
+                sb.append("[REDACTED]");
+                redactNext = false;
+                continue;
+            }
+            if (arg == null) {
+                sb.append("null");
+                continue;
+            }
+            String lower = arg.toLowerCase(Locale.ROOT);
+            int eq = arg.indexOf('=');
+            if (eq > 0 && SENSITIVE_LAUNCH_FLAGS.contains(lower.substring(0, eq))) {
+                sb.append(arg, 0, eq + 1).append("[REDACTED]");
+                continue;
+            }
+            if (SENSITIVE_LAUNCH_FLAGS.contains(lower)) {
+                sb.append(arg);
+                redactNext = true;
+                continue;
+            }
+            sb.append(arg);
+        }
+        return sb.append(']').toString();
+    }
 
     public static final String DIR_BUNDLE = System.getenv("BUNDLE_PATH"); // path to "PojavLauncher.app"
     public static final String DIR_GAME_HOME = System.getenv("POJAV_HOME");
@@ -148,7 +188,7 @@ public final class Tools {
             withBackend[launchArgs.length + 1] = forcedGraphicsBackend;
             launchArgs = withBackend;
         }
-        System.out.println("[DEBUG] Minecraft Args: " + Arrays.toString(launchArgs));
+        System.out.println("[DEBUG] Minecraft Args: " + redactLaunchArgs(launchArgs));
 
         final String launchClassPath = generateLaunchClassPath(versionInfo);
         System.out.println("[DEBUG] Launch classpath: " + launchClassPath);

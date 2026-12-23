@@ -13,35 +13,32 @@
 @property (nonatomic) UILabel *titleLabel;
 @property (nonatomic) UILabel *descLabel;
 @property (nonatomic) NSString *categoryId;
+- (void)applyAccentColor:(UIColor *)accent;
 @end
 
 @implementation DownloadHubCategoryCard
-- (instancetype)initWithIcon:(NSString *)iconName title:(NSString *)title description:(NSString *)desc color:(UIColor *)color categoryId:(NSString *)categoryId {
+- (instancetype)initWithIcon:(NSString *)iconName title:(NSString *)title description:(NSString *)desc categoryId:(NSString *)categoryId {
     self = [super initWithFrame:CGRectZero];
     if (self) {
         _categoryId = categoryId;
         self.translatesAutoresizingMaskIntoConstraints = NO;
         self.layer.cornerRadius = 14;
         self.clipsToBounds = YES;
-        self.backgroundColor = color;
 
         _iconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:iconName]];
         _iconView.translatesAutoresizingMaskIntoConstraints = NO;
         _iconView.contentMode = UIViewContentModeScaleAspectFit;
-        _iconView.tintColor = [UIColor whiteColor];
         [self addSubview:_iconView];
 
         _titleLabel = [[UILabel alloc] init];
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
-        _titleLabel.textColor = [UIColor whiteColor];
         _titleLabel.text = title;
         [self addSubview:_titleLabel];
 
         _descLabel = [[UILabel alloc] init];
         _descLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _descLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-        _descLabel.textColor = [UIColor colorWithWhite:1 alpha:0.8];
         _descLabel.text = desc;
         [self addSubview:_descLabel];
 
@@ -59,13 +56,22 @@
             [_descLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:14],
             [_descLabel.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-14],
         ]];
+        [self applyAccentColor:ThemeManager.shared.accentColor];
     }
     return self;
+}
+
+- (void)applyAccentColor:(UIColor *)accent {
+    UIColor *foreground = [ThemeManager.shared contrastTextColorForBackground:accent];
+    self.backgroundColor = accent;
+    self.iconView.tintColor = foreground;
+    self.titleLabel.textColor = foreground;
+    self.descLabel.textColor = [foreground colorWithAlphaComponent:0.8];
 }
 @end
 
 @interface DownloadHubViewController ()
-
+@property (nonatomic, copy) NSArray<DownloadHubCategoryCard *> *cards;
 @end
 
 @implementation DownloadHubViewController
@@ -90,20 +96,13 @@
     subtitleLabel.text = localize(@"Browse and install content for Minecraft", nil);
     [self.view addSubview:subtitleLabel];
 
-    UIColor *purple = [UIColor colorWithRed:0.37 green:0.37 blue:0.90 alpha:1];
-    UIColor *green = [UIColor colorWithRed:0.20 green:0.84 blue:0.29 alpha:1];
-    UIColor *orange = [UIColor colorWithRed:1.00 green:0.62 blue:0.04 alpha:1];
-    UIColor *blue = [UIColor colorWithRed:0.39 green:0.82 blue:1.00 alpha:1];
-    UIColor *teal = [UIColor colorWithRed:0.35 green:0.78 blue:0.70 alpha:1];
-    UIColor *red = [UIColor colorWithRed:0.90 green:0.30 blue:0.30 alpha:1];
-
     NSArray *categories = @[
-        @{@"icon": @"cube.box", @"title": localize(@"Game", nil), @"desc": localize(@"Install & manage versions", nil), @"color": purple, @"id": @"game"},
-        @{@"icon": @"wrench.and.screwdriver", @"title": localize(@"Mod", nil), @"desc": localize(@"Browse Modrinth mods", nil), @"color": green, @"id": @"mod"},
-        @{@"icon": @"square.stack.3d.up", @"title": localize(@"Modpack", nil), @"desc": localize(@"Curated mod collections", nil), @"color": orange, @"id": @"modpack"},
-        @{@"icon": @"paintpalette", @"title": localize(@"Shader", nil), @"desc": localize(@"Iris & Optifine packs", nil), @"color": blue, @"id": @"shader"},
-        @{@"icon": @"paintbrush.fill", @"title": localize(@"Resource Pack", nil), @"desc": localize(@"Textures & visual overhauls", nil), @"color": red, @"id": @"resourcepack"},
-        @{@"icon": @"map", @"title": localize(@"Maps", nil), @"desc": localize(@"Worlds & adventure maps", nil), @"color": teal, @"id": @"map"},
+        @{@"icon": @"cube.box", @"title": localize(@"Game", nil), @"desc": localize(@"Install & manage versions", nil), @"id": @"game"},
+        @{@"icon": @"wrench.and.screwdriver", @"title": localize(@"Mod", nil), @"desc": localize(@"Browse Modrinth mods", nil), @"id": @"mod"},
+        @{@"icon": @"square.stack.3d.up", @"title": localize(@"Modpack", nil), @"desc": localize(@"Curated mod collections", nil), @"id": @"modpack"},
+        @{@"icon": @"paintpalette", @"title": localize(@"Shader", nil), @"desc": localize(@"Iris & Optifine packs", nil), @"id": @"shader"},
+        @{@"icon": @"paintbrush.fill", @"title": localize(@"Resource Pack", nil), @"desc": localize(@"Textures & visual overhauls", nil), @"id": @"resourcepack"},
+        @{@"icon": @"map", @"title": localize(@"Maps", nil), @"desc": localize(@"Worlds & adventure maps", nil), @"id": @"map"},
     ];
 
     CGFloat cardHeight = 110;
@@ -121,14 +120,16 @@
     bottomRow.distribution = UIStackViewDistributionFillEqually;
     bottomRow.spacing = spacing;
 
+    NSMutableArray<DownloadHubCategoryCard *> *cards = [NSMutableArray array];
     for (NSUInteger i = 0; i < categories.count; i++) {
         NSDictionary *cat = categories[i];
         DownloadHubCategoryCard *card = [[DownloadHubCategoryCard alloc]
             initWithIcon:cat[@"icon"] title:cat[@"title"]
-            description:cat[@"desc"] color:cat[@"color"] categoryId:cat[@"id"]];
+            description:cat[@"desc"] categoryId:cat[@"id"]];
         card.userInteractionEnabled = YES;
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(cardTapped:)];
         [card addGestureRecognizer:tap];
+        [cards addObject:card];
 
         if (i < 3) {
             [topRow addArrangedSubview:card];
@@ -136,6 +137,7 @@
             [bottomRow addArrangedSubview:card];
         }
     }
+    self.cards = cards;
 
     [self.view addSubview:subtitleLabel];
     [self.view addSubview:topRow];
@@ -192,6 +194,9 @@
 - (void)updateColors {
     ThemeManager *theme = ThemeManager.shared;
     self.view.backgroundColor = theme.contentBackgroundColor;
+    for (DownloadHubCategoryCard *card in self.cards) {
+        [card applyAccentColor:theme.accentColor];
+    }
 }
 
 - (void)dealloc {

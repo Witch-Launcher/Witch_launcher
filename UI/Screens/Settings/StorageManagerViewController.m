@@ -9,6 +9,7 @@
 #import "WitchUpdateService.h"
 #import "PLProfiles.h"
 #import "utils.h"
+#import "ios_uikit_bridge.h"
 
 typedef NS_ENUM(NSInteger, StorageRowKind) {
     StorageRowKindVersion = 0,

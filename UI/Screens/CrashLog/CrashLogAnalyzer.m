@@ -395,7 +395,7 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *DetectMissingMods(NSStri
         if (logContent.length > 0) [allParts addObject:logContent];
         if (crashContent.length > 0) [allParts addObject:[NSString stringWithFormat:@"\n===== CRASH REPORT (%@) =====\n%@", crashPath.lastPathComponent, crashContent]];
         if (hsErrContent.length > 0) [allParts addObject:[NSString stringWithFormat:@"\n===== HS_ERR (%@) =====\n%@", hsErrPath.lastPathComponent, hsErrContent]];
-        result.fullLog = [allParts componentsJoinedByString:@"\n"];
+        result.fullLog = WitchRedactSensitiveLogText([allParts componentsJoinedByString:@"\n"]);
     } else {
         result.fullLog = nil;
     }

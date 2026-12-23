@@ -237,7 +237,7 @@ static NSString *ModListCompatibilityWarning(NSDictionary *mod) {
         [_downloadBtn addTarget:self action:@selector(downloadBtnTapped) forControlEvents:UIControlEventTouchUpInside];
         [self.contentView addSubview:_downloadBtn];
 
-        CGFloat actionBtnWidth = 72;
+        CGFloat actionBtnWidth = 96;
         CGFloat actionBtnHeight = 24;
 
         [NSLayoutConstraint activateConstraints:@[

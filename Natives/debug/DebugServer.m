@@ -1,5 +1,7 @@
 #import "DebugServer.h"
 #import "utils.h"
+#import "LauncherPreferences.h"
+#import "WitchLogIndex.h"
 
 #import <UIKit/UIKit.h>
 #import <Security/Security.h>
@@ -181,13 +183,38 @@ static NSString *contentTypeForPath(NSString *path) {
     return s;
 }
 
++ (NSString *)ensureToken {
+    NSString *token = getPrefObject(@"debug.debug_server_token");
+    if (![token isKindOfClass:[NSString class]] || token.length < 8) {
+        token = [self generateToken];
+        setPrefObject(@"debug.debug_server_token", token);
+    }
+    return token;
+}
+
+- (BOOL)updateToken:(NSString *)token {
+    if (![token isKindOfClass:[NSString class]] || token.length < 8) return NO;
+    @synchronized (self) {
+        self.expectedToken = [token copy];
+    }
+    return YES;
+}
+
+- (BOOL)isValidToken:(NSString *)token {
+    if (![token isKindOfClass:[NSString class]]) return NO;
+    NSString *expected = nil;
+    @synchronized (self) {
+        expected = self.expectedToken;
+    }
+    return expected.length > 0 && constantTimeCompare(token, expected) != nil;
+}
+
 - (BOOL)startWithPort:(uint16_t)port localhostOnly:(BOOL)localhostOnly token:(NSString *)token {
     if (self.running) [self stop];
-    if (token.length < 8) {
+    if (![self updateToken:token]) {
         NSLog(@"[DebugServer] Refusing to start: token too short");
         return NO;
     }
-    self.expectedToken = [token copy];
 
     int s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) {
@@ -377,7 +404,7 @@ static NSString *contentTypeForPath(NSString *path) {
         return;
     }
 
-    if (!constantTimeCompare(token, self.server.expectedToken)) {
+    if (![self.server isValidToken:token]) {
         [self respond:401 contentType:@"application/json" body:[@"{\"error\":\"unauthorized\"}" dataUsingEncoding:NSUTF8StringEncoding]];
         return;
     }
@@ -447,12 +474,18 @@ static NSString *contentTypeForPath(NSString *path) {
         return;
     }
     NSInteger n = [params[@"n"] integerValue];
-    if (n > 0) {
-        NSString *content = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
-        NSArray *lines = [content componentsSeparatedByString:@"\n"];
-        NSInteger start = MAX(0, (NSInteger)lines.count - n);
-        NSArray *tail = [lines subarrayWithRange:NSMakeRange(start, lines.count - start)];
-        data = [[tail componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+    NSString *content = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (!content) content = [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
+    if (content) {
+        if (n > 0) {
+            NSArray *lines = [content componentsSeparatedByString:@"\n"];
+            NSInteger start = MAX(0, (NSInteger)lines.count - n);
+            NSArray *tail = [lines subarrayWithRange:NSMakeRange(start, lines.count - start)];
+            content = [tail componentsJoinedByString:@"\n"];
+        }
+        content = WitchRedactSensitiveLogText(content);
+        NSData *safe = [content dataUsingEncoding:NSUTF8StringEncoding];
+        if (safe) data = safe;
     }
     [self respond:200 contentType:@"text/plain; charset=utf-8" body:data];
 }

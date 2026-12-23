@@ -24,6 +24,7 @@
             @"debug_logging": @(WitchFeatureDefaultEnabled(@"logs")),
             @"liquid_glass": @NO,
             @"liquid_glass_buttons": @NO,
+            @"liquid_glass_use_cpu": @NO,
             @"auto_hide_launching": @YES,
             @"widget_menu": @NO,
             @"widget_design": @"sleek-compact",
@@ -283,6 +284,27 @@
             @"frames_in_flight": @(4),
             @"buf_pool_slots": @(4),
             @"pool_mb": @(192)
+        }.mutableCopy,
+        @"gl4metal": @{
+            @"disable_metal4": @NO,
+            @"diagnostics": @NO,
+            @"dump_shaders": @NO,
+            @"trace_metal4": @NO,
+            @"trace_memory": @NO,
+            @"trace_buffer_uploads": @NO,
+            @"trace_render_passes": @NO,
+            @"trace_render_pass_details": @NO,
+            @"trace_render_pass_transitions": @NO,
+            @"trace_draw_buffers": @NO,
+            @"trace_draw_labels": @NO,
+            @"trace_texture_copies": @NO,
+            @"trace_texture_swizzle": @NO,
+            @"trace_fbo_map": @NO,
+            @"validate_vertex_fetch": @NO,
+            @"trace_vertex_bindings": @NO,
+            @"trace_vertex_fetch": @NO,
+            @"trace_vertex_samplers": @NO,
+            @"trace_fragment_samplers": @NO
         }.mutableCopy,
         @"witch": @{
             @"server_enabled": @YES,
@@ -634,7 +656,7 @@
         } else {
             [self saveGlobalPref];
         }
-        NSLog(@"[PLPreferences] Created new preference %@ = %@", key, value);
+        NSLog(@"[PLPreferences] Created new preference %@", key);
         return YES;
     }
     NSLog(@"[PLPreferences] Setter could not find preference %@", key);

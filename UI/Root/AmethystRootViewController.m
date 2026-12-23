@@ -57,6 +57,7 @@
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:ThemeDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateShellBorderPath) name:ShellBorderDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:AmethystBlurIntensityDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateColors) name:LiquidGlassDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateFloatingLaunch) name:DownloadTasksDidChangeNotification object:nil];
     [self updateColors];
     [self updateFloatingLaunch];
@@ -237,9 +238,17 @@
     return isPortrait ? @"bottom" : @"left";
 }
 
+- (CGFloat)sidebarRailWidth {
+    return [UIView lg_isEnabled] ? 56.0 : 48.0;
+}
+
+- (CGFloat)sidebarBarHeight {
+    return [UIView lg_isEnabled] ? 72.0 : 64.0;
+}
+
 - (CGRect)sidebarFrameForPosition:(NSString *)pos frameX:(CGFloat)frameX frameW:(CGFloat)frameW contentTop:(CGFloat)contentTop contentHeight:(CGFloat)contentHeight rightPanelWidth:(CGFloat)rightPanelWidth safeArea:(UIEdgeInsets)safeArea bounds:(CGRect)bounds {
-    const CGFloat rail = 48.0;
-    const CGFloat barH = 64.0;
+    const CGFloat rail = [self sidebarRailWidth];
+    const CGFloat barH = [self sidebarBarHeight];
     BOOL bottom = [pos isEqualToString:@"bottom"];
     _sidebarVC.horizontal = bottom;
     // The right panel is a fixed overlay on the right edge of the shell; the
@@ -255,8 +264,8 @@
 }
 
 - (CGRect)contentFrameForSidebarPosition:(NSString *)pos frameX:(CGFloat)frameX frameW:(CGFloat)frameW contentTop:(CGFloat)contentTop contentHeight:(CGFloat)contentHeight rightPanelWidth:(CGFloat)rightPanelWidth innerGap:(CGFloat)innerGap safeArea:(UIEdgeInsets)safeArea bounds:(CGRect)bounds {
-    const CGFloat rail = 48.0;
-    const CGFloat barH = 64.0;
+    const CGFloat rail = [self sidebarRailWidth];
+    const CGFloat barH = [self sidebarBarHeight];
     if ([pos isEqualToString:@"bottom"]) {
         CGFloat h = contentHeight - barH - innerGap;
         return CGRectMake(frameX + innerGap, contentTop, frameW - rightPanelWidth - innerGap * 2, MAX(h, 0));
@@ -410,7 +419,7 @@
         CGFloat btnSize = 64.0;
         CGFloat margin = 16.0;
         BOOL sideBottom = [[self sidebarPositionForPortrait:YES] isEqualToString:@"bottom"];
-        CGFloat bottomPad = safeArea.bottom + margin + (sideBottom ? (64.0 + 8.0) : 0.0);
+        CGFloat bottomPad = safeArea.bottom + margin + (sideBottom ? ([self sidebarBarHeight] + 8.0) : 0.0);
         _floatingLaunchBtn.frame = CGRectMake(bounds.size.width - rightInset - margin - btnSize,
                                               bounds.size.height - bottomPad - btnSize,
                                               btnSize, btnSize);

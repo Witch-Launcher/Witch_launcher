@@ -95,15 +95,11 @@ static NSString *const kMinecraftGPUBackgroundTaskPrefix = @"com.witch.zad626.mi
     });
 
     if (getPrefBool(@"debug.debug_server_enabled")) {
-        NSString *token = getPrefObject(@"debug.debug_server_token");
-        if (token.length < 8) {
-            token = [DebugServer generateToken];
-            setPrefObject(@"debug.debug_server_token", token);
-        }
+        NSString *token = [DebugServer ensureToken];
         uint16_t port = (uint16_t)getPrefInt(@"debug.debug_server_port") ?: 9090;
         BOOL localhost = getPrefBool(@"debug.debug_server_localhost_only");
         if ([DebugServer.shared startWithPort:port localhostOnly:localhost token:token]) {
-            NSLog(@"[DebugServer] Ready at %@ (token: %@)", [DebugServer.shared displayURL], token);
+            NSLog(@"[DebugServer] Ready at %@", [DebugServer.shared displayURL]);
         }
     }
 }

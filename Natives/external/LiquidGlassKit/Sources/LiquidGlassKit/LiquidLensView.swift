@@ -6,7 +6,6 @@
 //
 
 import UIKit
-internal import MetalKit
 
 /// A custom implementation of the private _UILiquidLensView used in UITabBar.
 /// Provides a resting state with a semi-transparent white pill that morphs
@@ -55,7 +54,7 @@ public final class LiquidLensView: UIView, AnyLiquidLensView {
     private let restingPillView = UIView()
     
     /// The liquid glass view shown when lifted.
-    private let liquidGlassView = LiquidGlassView(.lens)
+    private let liquidGlassView: LiquidGlassRenderView = LiquidGlassViewFactory.make(.lens)
     
     // MARK: - Protocol Properties
     

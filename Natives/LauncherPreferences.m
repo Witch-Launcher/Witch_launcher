@@ -8,6 +8,8 @@
 
 static PLPreferences* pref;
 
+static void LGApplyCPURendererPreference(void);
+
 void loadPreferences(BOOL reset) {
     if (!getenv("POJAV_HOME")) {
         NSLog(@"FATAL: POJAV_HOME environment variable is not set. Cannot load preferences.");
@@ -18,6 +20,7 @@ void loadPreferences(BOOL reset) {
     } else {
         pref = [[PLPreferences alloc] initWithAutomaticMigrator];
     }
+    LGApplyCPURendererPreference();
 }
 
 void toggleIsolatedPref(BOOL forceEnable) {
@@ -37,6 +40,7 @@ static BOOL WitchShouldEncryptPref(NSString *key) {
     if ([key isEqualToString:@"witch.curseforge_own_key"]) return YES;
     if ([key isEqualToString:@"witch.ai_own_key"]) return YES;
     if ([key isEqualToString:@"curseforge.api_key"]) return YES;
+    if ([key isEqualToString:@"debug.debug_server_token"]) return YES;
     return NO;
 }
 
@@ -63,6 +67,22 @@ id getPrefObject(NSString *key) {
 BOOL getPrefBool(NSString *key) {
     return [getPrefObject(key) boolValue];
 }
+
+// The renderer lives in LiquidGlassKit and reads a process-local override;
+// launcher preferences are stored in PLPreferences' plist rather than
+// NSUserDefaults. Push the value across the framework boundary without adding
+// a hard build-time dependency from Natives to the generated Swift header.
+static void LGApplyCPURendererPreference(void) {
+    Class glassClass = NSClassFromString(@"LGKLiquidGlassView");
+    SEL selector = NSSelectorFromString(@"setUsesCPURenderer:");
+    if (!glassClass || ![glassClass respondsToSelector:selector]) {
+        return;
+    }
+    void (*fn)(id, SEL, BOOL) = (void (*)(id, SEL, BOOL))[glassClass methodForSelector:selector];
+    if (fn) {
+        fn(glassClass, selector, getPrefBool(@"general.liquid_glass_use_cpu"));
+    }
+}
 float getPrefFloat(NSString *key) {
     return [getPrefObject(key) floatValue];
 }
@@ -81,6 +101,9 @@ void setPrefObject(NSString *key, id value) {
         // empty string stays empty (clearing pref)
     }
     [pref setObject:key value:value];
+    if ([key isEqualToString:@"general.liquid_glass_use_cpu"]) {
+        LGApplyCPURendererPreference();
+    }
 }
 void setPrefBool(NSString *key, BOOL value) {
     setPrefObject(key, @(value));
@@ -204,7 +227,8 @@ NSArray* getRendererKeys(BOOL containsDefault) {
         @ RENDERER_NAME_VK_ZINK,
         @ RENDERER_NAME_MOLTENVK,
         @ RENDERER_NAME_MOBILEGL,
-        @ RENDERER_NAME_TGLMT
+        @ RENDERER_NAME_TGLMT,
+        @ RENDERER_NAME_GL4METAL
     ].mutableCopy;
 
     // Both Metal paths are shown by default now (see
@@ -232,6 +256,10 @@ NSArray* getRendererNames(BOOL containsDefault) {
     if ([tglmtName hasPrefix:@"preference.title"]) {
         tglmtName = @"TGLMT (Metal) - exports OpenGL 4.6 Core via Metal, A11+";
     }
+    NSString *gl4metalName = localize(@"preference.title.renderer.debug.gl4metal", nil);
+    if ([gl4metalName hasPrefix:@"preference.title"]) {
+        gl4metalName = @"GL4Metal (Metal) - OpenGL 3.3 Core via Metal (experimental)";
+    }
     [array addObjectsFromArray:@[
         localize(@"preference.title.renderer.debug.auto", nil),
         localize(@"preference.title.renderer.debug.gl4es", nil),
@@ -241,7 +269,8 @@ NSArray* getRendererNames(BOOL containsDefault) {
         localize(@"preference.title.renderer.debug.zink", nil),
         localize(@"preference.title.renderer.debug.vulkan", nil),
         localize(@"preference.title.renderer.debug.mobilegl", nil),
-        tglmtName
+        tglmtName,
+        gl4metalName
     ]];
 
     if (isExperimentalMetalRendererEnabled()) {

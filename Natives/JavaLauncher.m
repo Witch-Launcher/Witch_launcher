@@ -26,6 +26,7 @@
 #include "MobileGLConfig.h"
 #include "SimpleFPEConfig.h"
 #include "TGLMTConfig.h"
+#include "GL4MetalConfig.h"
 #include "MemSampler.h"
 #import "RamDonor/WitchRamDonor.h"
 #import "RamDonor/WitchRamBudget.h"
@@ -408,6 +409,17 @@ void init_loadTGLMTConfig() {
     NSLog(@"[TGLMT] %@", [TGLMTConfig activeConfigSummary]);
 }
 
+void init_loadGL4MetalConfig() {
+    NSString *renderer = [PLProfiles resolveKeyForCurrentProfile:@"renderer"];
+    if (![renderer isEqualToString:@ RENDERER_NAME_GL4METAL]) {
+        return;
+    }
+
+    [GL4MetalConfig applyEnvironmentFromPreferences];
+    NSLog(@"[JavaLauncher] GL4Metal config applied");
+    NSLog(@"[GL4Metal] %@", [GL4MetalConfig activeConfigSummary]);
+}
+
 void init_loadLTWConfig() {
     // debug.debug_render_log (Developer option, default OFF):
     //   OFF = quiet mode. LTW ignores GL errors (same policy as MobileGlues
@@ -712,6 +724,7 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
     init_loadLTWConfig();
     init_loadMobileGLConfig();
     init_loadTGLMTConfig();
+    init_loadGL4MetalConfig();
     init_loadSimpleFPEConfig();
 
     DeviceGetJITFlags(YES);
@@ -1425,6 +1438,9 @@ int launchJVMWithArgs(NSString *username, id launchTarget, int width, int height
             // (br_* table), không qua EGL.
             openglLibName = RENDERER_NAME_TGLMT;
             NSLog(@"[JavaLauncher] opengl.libname → %s (TGLMT native GL 4.6)", openglLibName);
+        } else if (strcmp(glLibName, RENDERER_NAME_GL4METAL) == 0) {
+            openglLibName = RENDERER_NAME_GL4METAL;
+            NSLog(@"[JavaLauncher] opengl.libname → %s (GL4Metal native GL 3.3)", openglLibName);
         } else if (strcmp(glLibName, RENDERER_NAME_METAL) == 0 ||
                    strcmp(glLibName, RENDERER_NAME_METAL_MACOS) == 0) {
             // MC 26.3's NativeLibrariesBootstrap calls GL.getFunctionProvider()

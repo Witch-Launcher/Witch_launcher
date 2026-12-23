@@ -6,18 +6,134 @@ static const NSUInteger kMaxReadLines = 5000;
 static const NSUInteger kMaxLineBytes = 16 * 1024;
 static const unsigned long long kMaxBytesPerRead = 2 * 1024 * 1024;
 
+static NSArray<NSDictionary *> *WitchRedactionRules(void) {
+    static NSArray<NSDictionary *> *rules;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSArray<NSString *> *patterns = @[
+            @"\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}",
+            @"(?i)(--(?:access[_-]?token|refresh[_-]?token|client[_-]?token|client_?id|auth[_-]?access[_-]?token|auth[_-]?session|session|password|passwd|secret|token)\\b[\"']?\\s*(?:[,=:]\\s*)?[\"']?)([^\\s,\"'\\[\\]\\}\\)]+)",
+            @"(?i)([\"'](?:access[_-]?token|refresh[_-]?token|client[_-]?token|client_?id|id[_-]?token|session[_-]?token|auth[_-]?access[_-]?token|auth[_-]?session|api[_-]?key|hmac[_-]?secret|own[_-]?key|private[_-]?key|password|passwd|secret|token)[\"']\\s*:\\s*[\"'])([^\"']*)([\"'])",
+            @"(?i)(\\bauthorization\\s*[:=]\\s*(?:bearer\\s+)?)([^\\s\"',;]+)",
+            @"(?i)(\\bbearer\\s+)([A-Za-z0-9._~+/=-]{8,})",
+            @"(?i)\\b([A-Za-z0-9_.-]*(?:access[_-]?token|refresh[_-]?token|client[_-]?token|client_?id|id[_-]?token|session[_-]?token|auth[_-]?access[_-]?token|auth[_-]?session|api[_-]?key|hmac[_-]?secret|own[_-]?key|private[_-]?key|password|passwd|secret|token))\\b([\"']?\\s*[:=]\\s*[\"']?)([^\\s\"',;\\[\\]\\}\\)]+)"
+        ];
+        NSArray<NSString *> *templates = @[
+            @"[REDACTED_JWT]",
+            @"$1[REDACTED]",
+            @"$1[REDACTED]$3",
+            @"$1[REDACTED]",
+            @"$1[REDACTED]",
+            @"$1$2[REDACTED]"
+        ];
+        NSMutableArray<NSDictionary *> *compiled = [NSMutableArray arrayWithCapacity:patterns.count];
+        for (NSUInteger i = 0; i < patterns.count; i++) {
+            NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:patterns[i] options:0 error:nil];
+            if (regex) [compiled addObject:@{@"regex": regex, @"template": templates[i]}];
+        }
+        rules = [compiled copy];
+    });
+    return rules;
+}
+
+NSString *WitchRedactSensitiveLogText(NSString *text) {
+    if (text.length == 0) return text ?: @"";
+    NSString *lower = text.lowercaseString;
+    if (![text containsString:@"eyJ"] &&
+        ![lower containsString:@"token"] &&
+        ![lower containsString:@"session"] &&
+        ![lower containsString:@"password"] &&
+        ![lower containsString:@"passwd"] &&
+        ![lower containsString:@"secret"] &&
+        ![lower containsString:@"key"] &&
+        ![lower containsString:@"bearer"] &&
+        ![lower containsString:@"authorization"] &&
+        ![lower containsString:@"clientid"] &&
+        ![lower containsString:@"client_id"] &&
+        ![lower containsString:@"hmac"]) {
+        return text;
+    }
+    NSMutableString *out = [text mutableCopy];
+    for (NSDictionary *rule in WitchRedactionRules()) {
+        NSRegularExpression *regex = rule[@"regex"];
+        [regex replaceMatchesInString:out options:0 range:NSMakeRange(0, out.length) withTemplate:rule[@"template"]];
+    }
+    return [out copy];
+}
+
+static NSString *WitchDecodeLogBytes(const uint8_t *bytes, NSUInteger len) {
+    if (len > 0 && bytes[len - 1] == '\r') len--;
+    if (len == 0) return @"";
+    NSString *s = [[NSString alloc] initWithBytes:bytes length:len encoding:NSUTF8StringEncoding];
+    if (!s) s = [[NSString alloc] initWithBytes:bytes length:len encoding:NSWindowsCP1252StringEncoding];
+    return s ?: @"";
+}
+
+BOOL WitchWriteSanitizedLogFile(NSString *srcPath, NSString *dstPath) {
+    if (srcPath.length == 0 || dstPath.length == 0) return NO;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSFileHandle *in = [NSFileHandle fileHandleForReadingAtPath:srcPath];
+    if (!in) return NO;
+    [fm createFileAtPath:dstPath contents:nil attributes:nil];
+    NSFileHandle *out = [NSFileHandle fileHandleForWritingAtPath:dstPath];
+    if (!out) { [in closeFile]; return NO; }
+    NSMutableData *line = [NSMutableData data];
+    NSData *newline = [@"\n" dataUsingEncoding:NSUTF8StringEncoding];
+    BOOL ok = YES;
+    @try {
+        while (YES) {
+            @autoreleasepool {
+                NSData *chunk = [in readDataOfLength:64 * 1024];
+                if (chunk.length == 0) break;
+                const uint8_t *bytes = chunk.bytes;
+                NSUInteger start = 0;
+                for (NSUInteger i = 0; i < chunk.length; i++) {
+                    if (bytes[i] != '\n') continue;
+                    [line appendBytes:bytes + start length:i - start];
+                    NSString *safe = WitchRedactSensitiveLogText(WitchDecodeLogBytes(line.bytes, line.length));
+                    NSData *encoded = [safe dataUsingEncoding:NSUTF8StringEncoding];
+                    if (encoded.length > 0) [out writeData:encoded];
+                    [out writeData:newline];
+                    [line setLength:0];
+                    start = i + 1;
+                }
+                if (start < chunk.length) [line appendBytes:bytes + start length:chunk.length - start];
+                if (line.length > 2 * 1024 * 1024) {
+                    NSString *safe = WitchRedactSensitiveLogText(WitchDecodeLogBytes(line.bytes, line.length));
+                    NSData *encoded = [safe dataUsingEncoding:NSUTF8StringEncoding];
+                    if (encoded.length > 0) [out writeData:encoded];
+                    [out writeData:newline];
+                    [line setLength:0];
+                }
+            }
+        }
+        if (line.length > 0) {
+            NSString *safe = WitchRedactSensitiveLogText(WitchDecodeLogBytes(line.bytes, line.length));
+            NSData *encoded = [safe dataUsingEncoding:NSUTF8StringEncoding];
+            if (encoded.length > 0) [out writeData:encoded];
+        }
+        [out synchronizeFile];
+    } @catch (NSException *e) {
+        (void)e;
+        ok = NO;
+    } @finally {
+        [in closeFile];
+        [out closeFile];
+    }
+    if (!ok) [fm removeItemAtPath:dstPath error:nil];
+    return ok;
+}
+
 NSString *WitchDecodeLogLine(const uint8_t *bytes, NSUInteger len) {
     if (len == 0) return @"";
-    // Strip trailing \r (CRLF files).
-    if (len > 0 && bytes[len - 1] == '\r') len--;
+    if (bytes[len - 1] == '\r') len--;
     if (len == 0) return @"";
     BOOL truncated = NO;
     if (len > kMaxLineBytes) { len = kMaxLineBytes; truncated = YES; }
-    NSString *s = [[NSString alloc] initWithBytes:bytes length:len encoding:NSUTF8StringEncoding];
-    if (!s) s = [[NSString alloc] initWithBytes:bytes length:len encoding:NSWindowsCP1252StringEncoding];
-    if (!s) s = @"";
+    NSString *s = WitchDecodeLogBytes(bytes, len);
+    if (s.length == 0) return s;
     if (truncated) s = [s stringByAppendingString:@"… [line truncated]"];
-    return s;
+    return WitchRedactSensitiveLogText(s);
 }
 
 @implementation WitchLogCheckpoint

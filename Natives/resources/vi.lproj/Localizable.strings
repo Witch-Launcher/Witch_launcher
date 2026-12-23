@@ -626,6 +626,12 @@
 "preference.title.optimization_level" = "Mức tối ưu hóa";
 "preference.title.debug_server_port" = "Cổng Server Debug";
 "preference.title.debug_server_token" = "Token Server Debug";
+"debug_server.token_unset" = "Chưa đặt";
+"debug_server.token_warning" = "Bất kỳ ai có token này đều có thể xem log, duyệt và sửa tệp, điều khiển trò chơi. Hãy giữ bí mật.";
+"debug_server.action_copy" = "Sao chép token";
+"debug_server.action_regenerate" = "Tạo lại token";
+"debug_server.regenerate_confirm_title" = "Tạo lại token?";
+"debug_server.regenerate_confirm_message" = "Token hiện tại sẽ ngừng hoạt động ngay lập tức. Bạn sẽ cần nhập token mới vào mọi ứng dụng gỡ lỗi đang dùng.";
 
 "appearance.accent_color" = "Màu nhấn";
 "appearance.text_color" = "Màu chữ";
@@ -638,6 +644,8 @@
 "appearance.background" = "Hình nền";
 "appearance.ui_scale" = "Tỉ lệ UI";
 "appearance.ui_scale_hint" = "Chạm hai ngón hai lần vào launcher để đặt lại 100%.";
+"appearance.liquid_glass_use_cpu" = "Sử dụng CPU cho LiquidGlass";
+"appearance.liquid_glass_use_cpu_note" = "Chỉ áp dụng cho iOS 14–18 (iOS 26+ dùng UIGlassEffect gốc).";
 "appearance.ui_opacity" = "Độ mờ UI";
 "appearance.card_opacity" = "Độ mờ nền bảng";
 "appearance.background_blur" = "Làm mờ nền";
@@ -1267,6 +1275,27 @@
 "preference.title.tglmt_buf_pool_slots" = "TGLMT - Số slot đệm buffer";
 "preference.title.tglmt_pool_mb" = "TGLMT - Trần bộ nhớ pool (RAM)";
 
+"settings.group.gl4metal" = "GL4Metal (Metal)";
+"preference.title.gl4metal_classic_metal" = "GL4Metal - Buộc dùng Classic Metal";
+"preference.title.gl4metal_diagnostics" = "GL4Metal - Chẩn đoán";
+"preference.title.gl4metal_dump_shaders" = "GL4Metal - Xuất shader ra file";
+"preference.title.gl4metal_trace_metal4" = "GL4Metal - Trace Metal 4";
+"preference.title.gl4metal_trace_memory" = "GL4Metal - Trace bộ nhớ";
+"preference.title.gl4metal_trace_buffer_uploads" = "GL4Metal - Trace tải buffer";
+"preference.title.gl4metal_trace_render_passes" = "GL4Metal - Trace render pass";
+"preference.title.gl4metal_trace_render_pass_details" = "GL4Metal - Trace chi tiết render pass";
+"preference.title.gl4metal_trace_render_pass_transitions" = "GL4Metal - Trace chuyển tiếp render pass";
+"preference.title.gl4metal_trace_draw_buffers" = "GL4Metal - Trace draw buffer";
+"preference.title.gl4metal_trace_draw_labels" = "GL4Metal - Trace nhãn draw";
+"preference.title.gl4metal_trace_texture_copies" = "GL4Metal - Trace sao chép texture";
+"preference.title.gl4metal_trace_texture_swizzle" = "GL4Metal - Trace texture swizzle";
+"preference.title.gl4metal_trace_fbo_map" = "GL4Metal - Trace FBO map";
+"preference.title.gl4metal_validate_vertex_fetch" = "GL4Metal - Kiểm tra vertex fetch";
+"preference.title.gl4metal_trace_vertex_bindings" = "GL4Metal - Trace vertex binding";
+"preference.title.gl4metal_trace_vertex_fetch" = "GL4Metal - Trace vertex fetch";
+"preference.title.gl4metal_trace_vertex_samplers" = "GL4Metal - Trace vertex sampler";
+"preference.title.gl4metal_trace_fragment_samplers" = "GL4Metal - Trace fragment sampler";
+
 /* Profile floating tabs + shell settings (Witch custom UI) */
 "profiles.tab_overview" = "Tổng quan";
 "profiles.tab_worlds" = "Thế giới";
@@ -1406,6 +1435,7 @@
 "preference.title.renderer.release.mg" = "MobileGlues";
 "preference.title.renderer.release.ltw" = "LTW";
 "preference.title.renderer.debug.tglmt" = "TGLMT (Metal) - xuất OpenGL 4.6 Core qua Metal, A11+";
+"preference.title.renderer.debug.gl4metal" = "GL4Metal (Metal) - OpenGL 3.3 Core qua Metal (thử nghiệm)";
 "preference.title.renderer.debug.metal" = "Metal - render trực tiếp trên một lớp CAMetalLayer iOS duy nhất (cần mod Metal)";
 "preference.title.renderer.debug.metal_macos" = "Metal (port macOS) - mod Metal được port từ macOS sang iOS";
 "Device Info" = "Thông tin thiết bị";

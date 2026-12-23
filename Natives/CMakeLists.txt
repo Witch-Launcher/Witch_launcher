@@ -17,6 +17,7 @@ include_directories(
   "RamDonor"
   "LogEngine"
   "LogUpload"
+  "debug"
   "external/AFNetworking/AFNetworking"
   "external/AFNetworking/UIKit+AFNetworking"
   "external/DBNumberedSlider/Classes"
@@ -275,6 +276,7 @@ add_executable(Witch
   ctxbridges/vk_bridge.m
   ctxbridges/mesa_egl_bridge.m
   ctxbridges/tglmt_bridge.m
+  ctxbridges/gl4metal_bridge.m
 
   debug/DebugServer.m
  
@@ -345,6 +347,7 @@ egl_bridge.m
     MobileGLConfig.m
     SimpleFPEConfig.m
     TGLMTConfig.m
+    GL4MetalConfig.m
     input_bridge_v3.m
     ios_uikit_bridge.m
     utils.m
@@ -572,6 +575,8 @@ set(LGK_SWIFT_SOURCES
   "${LGK_SWIFT_DIR}/LiquidGlassSlider.swift"
   "${LGK_SWIFT_DIR}/LiquidGlassSwitch.swift"
   "${LGK_SWIFT_DIR}/LiquidGlassView.swift"
+  "${LGK_SWIFT_DIR}/LiquidGlassCPUView.swift"
+  "${LGK_SWIFT_DIR}/LiquidGlassRenderView.swift"
   "${LGK_SWIFT_DIR}/LiquidLensView.swift"
   "${LGK_SWIFT_DIR}/ZeroCopyBridge.swift"
   "${LGK_SWIFT_DIR}/LiquidGlassKitBridge.swift"
