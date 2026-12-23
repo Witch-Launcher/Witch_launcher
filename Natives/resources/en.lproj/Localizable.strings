@@ -525,6 +525,7 @@
 "preference.keyboard_input_mode.auto" = "Follow keyboard layout";
 "preference.keyboard_input_mode.vi" = "Vietnamese (Telex)";
 "preference.keyboard_input_mode.en" = "English";
+"preference.title.two_finger_keyboard" = "Hold two fingers to show keyboard";
 "preference.title.floating_keyboard" = "Floating keyboard";
 "keyboard.action.done" = "Done";
 "floating_keyboard.composition.placeholder" = "Type romaji...";

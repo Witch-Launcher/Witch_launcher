@@ -360,6 +360,7 @@
 "preference.keyboard_input_mode.auto" = "Theo bố cục bàn phím";
 "preference.keyboard_input_mode.vi" = "Tiếng Việt (Telex)";
 "preference.keyboard_input_mode.en" = "Tiếng Anh";
+"preference.title.two_finger_keyboard" = "Giữ hai ngón để hiện bàn phím ảo";
 "preference.title.floating_keyboard" = "Bàn phím nổi";
 "keyboard.action.done" = "Xong";
 "floating_keyboard.composition.placeholder" = "Gõ romaji...";

@@ -340,6 +340,7 @@ static BOOL isPercentPrefKey(NSString *key) {
                 @{@"key": @"vi", @"name": localize(@"preference.keyboard_input_mode.vi", nil)},
                 @{@"key": @"en", @"name": localize(@"preference.keyboard_input_mode.en", nil)},
             ], @"default": @"auto"},
+            @{@"type": @"switch", @"label": localize(@"preference.title.two_finger_keyboard", nil), @"key": @"control.two_finger_keyboard"},
             @{@"type": @"switch", @"label": localize(@"preference.title.floating_keyboard", nil), @"key": @"control.floating_keyboard"},
             header(@"settings.group.gyro"),
             @{@"type": @"switch", @"label": localize(@"preference.title.gyroscope_enable", nil), @"key": @"control.gyroscope_enable"},
