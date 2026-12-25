@@ -4133,6 +4133,13 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled)
     SDL_DisableMouseWarpEmulation();
 
     if (enabled == SDL_GetWindowRelativeMouseMode(window)) {
+        /* Local fix: the window flag can already match while the global
+         * relative mode drifted (e.g. focus moved to a helper window during a
+         * resume). Reconcile anyway instead of returning with the two out of
+         * sync: a relative-flagged window while SDL_GetRelativeMouseMode() is
+         * false makes SDL_PrivateSendMouseMotion drop every absolute motion,
+         * freezing the game's GUI cursor and every click. */
+        SDL_UpdateRelativeMouseMode();
         return true;
     }
 
@@ -6247,9 +6254,29 @@ void SDL_OnApplicationDidEnterForeground(void)
 
     if (_this) {
         SDL_Window *window;
+        SDL_Window *focus_window = NULL;
         for (window = _this->windows; window; window = window->next) {
-            SDL_SetKeyboardFocus(window);
+            /* Local fix: RenderPearl's hidden helper windows are
+             * UTILITY/NOT_FOCUSABLE and never take input. Restoring keyboard
+             * focus to them stole focus from the real game window on resume,
+             * which disabled relative mouse mode while the game window's
+             * relative flag stayed set, leaving the paused game with frozen
+             * pointer input. Focus only the first real window. */
+            if (!(window->flags & (SDL_WINDOW_UTILITY | SDL_WINDOW_NOT_FOCUSABLE))) {
+                if (!focus_window) {
+                    focus_window = window;
+                    SDL_SetKeyboardFocus(window);
+                }
+            }
             SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESTORED, 0, 0);
+        }
+        if (focus_window) {
+            SDL_Mouse *mouse = SDL_GetMouse();
+            if (!mouse->focus ||
+                (mouse->focus != focus_window &&
+                 (mouse->focus->flags & (SDL_WINDOW_UTILITY | SDL_WINDOW_NOT_FOCUSABLE)))) {
+                SDL_SetMouseFocus(focus_window);
+            }
         }
     }
 }

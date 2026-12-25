@@ -1157,6 +1157,19 @@ void AASDL_NoteWindow(uint32_t windowID, int w, int h) {
             NSLog(@"[SDLInject] SDL session input ready (no GLFW callbacks)");
         }
         aasdl_perfProbeMaybeStart();
+        /* Register after SDL's own lifecycle observer (installed by
+         * SDL_CreateWindow before the window is shown) so the resume repair
+         * runs once SDL has restored focus and relative mouse mode. */
+        static dispatch_once_t resumeRepairOnce;
+        dispatch_once(&resumeRepairOnce, ^{
+            [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                            object:nil
+                                                             queue:nil
+                                                        usingBlock:^(NSNotification *note) {
+                (void)note;
+                CallbackBridge_repairGameInputAfterForeground();
+            }];
+        });
     } else if (!isUp && wasUp) {
         NSLog(@"[SDLInject] SDL window gone: previous=%u", previousWindowID);
     } else if (isUp) {
@@ -1832,6 +1845,29 @@ __attribute__((used)) void AASDL_GetFramebufferSize(int *w, int *h) {
     if (h) *h = windowHeight;
 }
 
+static int aasdl_lastSdlW = -1, aasdl_lastSdlH = -1;
+
+static void aasdl_pushSdlWindowResize(int width, int height) {
+    AASDL_Event ev;
+    AASDL_WindowEvent *we;
+    memset(&ev, 0, sizeof(ev));
+    we = (AASDL_WindowEvent *) ev.raw;
+    we->type = 0x206; /* SDL_EVENT_WINDOW_RESIZED */
+    we->windowID = aasdl_winID;
+    we->data1 = width;
+    we->data2 = height;
+    aasdl_PushEvent(&ev);
+    memset(&ev, 0, sizeof(ev));
+    we = (AASDL_WindowEvent *) ev.raw;
+    we->type = 0x207; /* SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED */
+    we->windowID = aasdl_winID;
+    we->data1 = width;
+    we->data2 = height;
+    aasdl_PushEvent(&ev);
+    NSLog(@"[Input] pushed SDL window resize %dx%d (win=%u)",
+          width, height, aasdl_winID);
+}
+
 void CallbackBridge_nativeSendScreenSize(int width, int height) {
     windowWidth = width;
     windowHeight = height;
@@ -1864,29 +1900,11 @@ void CallbackBridge_nativeSendScreenSize(int width, int height) {
      * video.resolution change. Push the window events a real size change
      * would deliver. Guarded so a repeated updateSavedResolution with the
      * same size does not spam the queue. */
-    static int lastSdlW = -1, lastSdlH = -1;
     if (aasdl_available() && aasdl_winID != 0 &&
-        (width != lastSdlW || height != lastSdlH)) {
-        lastSdlW = width;
-        lastSdlH = height;
-        AASDL_Event ev;
-        AASDL_WindowEvent *we;
-        memset(&ev, 0, sizeof(ev));
-        we = (AASDL_WindowEvent *) ev.raw;
-        we->type = 0x206; /* SDL_EVENT_WINDOW_RESIZED */
-        we->windowID = aasdl_winID;
-        we->data1 = width;
-        we->data2 = height;
-        aasdl_PushEvent(&ev);
-        memset(&ev, 0, sizeof(ev));
-        we = (AASDL_WindowEvent *) ev.raw;
-        we->type = 0x207; /* SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED */
-        we->windowID = aasdl_winID;
-        we->data1 = width;
-        we->data2 = height;
-        aasdl_PushEvent(&ev);
-        NSLog(@"[Input] pushed SDL window resize %dx%d (win=%u)",
-              width, height, aasdl_winID);
+        (width != aasdl_lastSdlW || height != aasdl_lastSdlH)) {
+        aasdl_lastSdlW = width;
+        aasdl_lastSdlH = height;
+        aasdl_pushSdlWindowResize(width, height);
     }
 
     // return (isInputReady && (GLFW_invoke_FramebufferSize || GLFW_invoke_WindowSize));
@@ -1923,6 +1941,53 @@ void CallbackBridge_nativeSetWindowFocused(BOOL focused, BOOL iconified) {
     void *window = (void *)showingWindow;
     safeInvokeWindowFocus(window, focused ? 1 : 0);
     safeInvokeWindowIconify(window, iconified ? 1 : 0);
+}
+
+/* Called on app activation, after SDL's own lifecycle handler restored
+ * keyboard focus and relative mode. Two things are left behind by the
+ * background transition in SDL3 sessions (MC 26.x / RenderPearl):
+ *  - SDL's cursor stays at the framebuffer edge from relative-mode gameplay:
+ *    the release warp that recentres it is skipped while the window is
+ *    MINIMIZED, so Minecraft's resyncMousePosition() (SDL_GetMouseState) and
+ *    the GUI cursor keep the clamped edge (bottom-right) and every click
+ *    lands there.
+ *  - The framebuffer size push is one-shot (aasdl_lastSdlW/H), so if the SDL
+ *    window's logical size was left in points (layout RESIZED in point space
+ *    or a restore path), Minecraft's Window.width/height stay point-sized
+ *    while pointer coordinates arrive in framebuffer pixels, scaling every
+ *    GUI coordinate off by the pixel density.
+ * Recentre SDL's cursor, keep the launcher cursor in the same space, and
+ * force our framebuffer size (RESIZED + PIXEL_SIZE_CHANGED) through. */
+void CallbackBridge_repairGameInputAfterForeground(void) {
+    if (!aasdl_available() || aasdl_winID == 0) return;
+    if (windowWidth <= 0 || windowHeight <= 0) return;
+    void *win = aasdl_sdlWindow();
+    if (!win) return;
+
+    static void (*warpMouseInWindow)(void *, float, float);
+    if (!warpMouseInWindow) {
+        warpMouseInWindow = (void (*)(void *, float, float)) dlsym(RTLD_DEFAULT, "SDL_WarpMouseInWindow");
+    }
+    const double centerX = windowWidth * 0.5;
+    const double centerY = windowHeight * 0.5;
+    if (warpMouseInWindow) {
+        warpMouseInWindow(win, (float)centerX, (float)centerY);
+    }
+    if (isGrabbing && physicalWidth > 0 && physicalHeight > 0) {
+        cursorX = physicalWidth * 0.5;
+        cursorY = physicalHeight * 0.5;
+        cLastX = cursorX;
+        cLastY = cursorY;
+    } else {
+        cursorX = centerX;
+        cursorY = centerY;
+    }
+
+    aasdl_lastSdlW = -1;
+    aasdl_lastSdlH = -1;
+    CallbackBridge_nativeSendScreenSize(windowWidth, windowHeight);
+    NSLog(@"[InputDiag] resume repair win=%u window=%dx%d grabbing=%d cursor=(%.1f,%.1f)",
+          aasdl_winID, windowWidth, windowHeight, isGrabbing, cursorX, cursorY);
 }
 
 /* WITCH_PERF=1 opt-in probe: every 10 s it prints one [PerfProbe] line with
