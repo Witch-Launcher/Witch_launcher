@@ -55,6 +55,12 @@
     return [super prefersHomeIndicatorAutoHidden];
 }
 
+- (void)detachChildController:(UIViewController *)controller {
+    [controller willMoveToParentViewController:nil];
+    [controller.view removeFromSuperview];
+    [controller removeFromParentViewController];
+}
+
 #pragma mark - Intro
 
 - (void)embedIntro {
@@ -89,7 +95,7 @@
     legal.startOnChangelog = WitchLegalService.shared.accepted;
     __weak typeof(self) weakSelf = self;
     legal.onClose = ^{
-        [weakSelf finishGate];
+        [weakSelf legalDidComplete];
     };
     self.legalViewController = legal;
     [self addChildViewController:legal];
@@ -119,15 +125,18 @@
     } else {
         if (intro) {
             self.introViewController = nil;
-            [intro willMoveToParentViewController:nil];
-            [intro.view removeFromSuperview];
-            [intro removeFromParentViewController];
+            [self detachChildController:intro];
             [self setNeedsStatusBarAppearanceUpdate];
             [self setNeedsUpdateOfHomeIndicatorAutoHidden];
         }
         [self.view addSubview:legalView];
         [legal didMoveToParentViewController:self];
     }
+}
+
+- (void)legalDidComplete {
+    if (self.finished) return;
+    [self finishGate];
 }
 
 - (void)finishGate {

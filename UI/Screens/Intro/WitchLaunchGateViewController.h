@@ -2,8 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Hosts the launch gates (intro animation, then legal sheet) in one container
-// so the transition between them stays inside the same window/panel.
+// Hosts the launch gates (intro animation, legal sheet) in one container so
+// transitions between them stay inside the same window/panel.
 @interface WitchLaunchGateViewController : UIViewController
 
 @property (nonatomic) BOOL showIntro;
