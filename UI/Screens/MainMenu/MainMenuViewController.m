@@ -12,6 +12,17 @@
 static NSString *const NewsURLString = @"https://raw.githubusercontent.com/Witch-Launcher/Witch_launcher/refs/heads/main/news.md";
 static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 
+static BOOL WitchNewsMarkdownIsValid(NSString *markdown) {
+    if (markdown.length == 0) return NO;
+    NSString *trimmed = [markdown stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([trimmed hasPrefix:@"\uFEFF"]) trimmed = [trimmed substringFromIndex:1];
+    if (trimmed.length == 0 || [trimmed hasPrefix:@"<"]) return NO;
+    for (NSString *line in [markdown componentsSeparatedByString:@"\n"]) {
+        if ([line hasPrefix:@"# "]) return YES;
+    }
+    return NO;
+}
+
 @interface MainMenuViewController () <WKNavigationDelegate>
 @property (nonatomic) WKWebView *webView;
 @property (nonatomic) UIView *menuCard;
@@ -184,26 +195,34 @@ static const NSTimeInterval NewsRefreshInterval = 300.0; // 5 minutes
 - (void)loadNews {
     NSURL *url = [NSURL URLWithString:NewsURLString];
     [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSString *markdown = nil;
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        BOOL httpOK = (http == nil) || (http.statusCode / 100 == 2);
+        NSString *mime = http.MIMEType.lowercaseString;
+        BOOL isHTML = [mime isEqualToString:@"text/html"] || [mime isEqualToString:@"application/xhtml+xml"];
+        if (!error && httpOK && !isHTML && data.length > 0) {
+            NSString *candidate = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            if (WitchNewsMarkdownIsValid(candidate)) markdown = candidate;
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (error || !data) {
-                if (self.cachedMarkdown) {
-                    [self renderNews];
-                } else {
-                    [self showLoadError];
-                }
+            if (markdown.length > 0) {
+                self.cachedMarkdown = [self markdownForCurrentVersion:markdown];
+                [self renderNews];
                 return;
             }
-            NSString *markdown = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-            if (markdown.length == 0) {
-                if (self.cachedMarkdown) {
-                    [self renderNews];
-                } else {
-                    [self showLoadError];
-                }
+            if (WitchNewsMarkdownIsValid(self.cachedMarkdown)) {
+                [self renderNews];
                 return;
             }
-            self.cachedMarkdown = [self markdownForCurrentVersion:markdown];
-            [self renderNews];
+            NSString *bundlePath = [NSBundle.mainBundle pathForResource:@"news" ofType:@"md"];
+            NSString *bundled = bundlePath.length > 0
+                ? [NSString stringWithContentsOfFile:bundlePath encoding:NSUTF8StringEncoding error:nil] : nil;
+            if (WitchNewsMarkdownIsValid(bundled)) {
+                self.cachedMarkdown = [self markdownForCurrentVersion:bundled];
+                [self renderNews];
+                return;
+            }
+            [self showLoadError];
         });
     }] resume];
 }

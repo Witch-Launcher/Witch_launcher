@@ -4,6 +4,17 @@
 static NSString *const kWitchNewsURL = @"https://raw.githubusercontent.com/Witch-Launcher/Witch_launcher/refs/heads/main/news.md";
 static NSString *const kWitchChangelogSeenVersionKey = @"witch.changelog_seen_version";
 
+static BOOL WitchChangelogMarkdownIsValid(NSString *markdown) {
+    if (markdown.length == 0) return NO;
+    NSString *trimmed = [markdown stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([trimmed hasPrefix:@"\uFEFF"]) trimmed = [trimmed substringFromIndex:1];
+    if (trimmed.length == 0 || [trimmed hasPrefix:@"<"]) return NO;
+    for (NSString *line in [markdown componentsSeparatedByString:@"\n"]) {
+        if ([line hasPrefix:@"# "]) return YES;
+    }
+    return NO;
+}
+
 @interface WitchChangelogService ()
 @property (nonatomic) NSString *markdown;
 @property (nonatomic) BOOL loading;
@@ -75,8 +86,11 @@ static NSString *const kWitchChangelogSeenVersionKey = @"witch.changelog_seen_ve
             NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]]
                 ? (NSHTTPURLResponse *)response : nil;
             BOOL httpOK = (http == nil) || (http.statusCode / 100 == 2);
-            if (!error && httpOK && data.length > 0) {
-                raw = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            NSString *mime = http.MIMEType.lowercaseString;
+            BOOL isHTML = [mime isEqualToString:@"text/html"] || [mime isEqualToString:@"application/xhtml+xml"];
+            if (!error && httpOK && !isHTML && data.length > 0) {
+                NSString *candidate = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+                if (WitchChangelogMarkdownIsValid(candidate)) raw = candidate;
             }
             if (raw.length > 0) {
                 [self ensureCacheDirectory];
@@ -94,12 +108,11 @@ static NSString *const kWitchChangelogSeenVersionKey = @"witch.changelog_seen_ve
         NSString *raw = [NSString stringWithContentsOfFile:[self cachePath]
                                                   encoding:NSUTF8StringEncoding
                                                      error:nil];
-        if (raw.length == 0) {
+        if (!WitchChangelogMarkdownIsValid(raw)) {
             NSString *path = [NSBundle.mainBundle pathForResource:@"news" ofType:@"md"];
-            if (path.length > 0) {
-                raw = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-            }
+            raw = path.length > 0 ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] : nil;
         }
+        if (!WitchChangelogMarkdownIsValid(raw)) raw = nil;
         [self finishWithRawMarkdown:raw ?: @""];
     });
 }
