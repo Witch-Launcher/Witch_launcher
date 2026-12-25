@@ -2130,3 +2130,32 @@
 "tour.step.backup.body" = "˙pǝpǝǝu uǝɥʍ ɯǝɥʇ ǝɹoʇsǝɹ uɐɔ noʎ os uoᴉʇɐɹnƃᴉɟuoɔ puɐ spoɯ 'splɹoʍ dn ʞɔɐ𐐒";
 "tour.step.launch.title" = "Minecraft ɥɔunɐ˥";
 "tour.step.launch.body" = "˙uoᴉsɹǝʌ puɐ ʇunoɔɔɐ pǝʇɔǝlǝs ǝɥʇ ɥʇᴉʍ ǝɯɐƃ ǝɥʇ ʇɹɐʇS";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "ʇunoɔɔ∀";
+"tour.part.account.subtitle" = "˙sʇunoɔɔɐ pǝʌɐs ǝƃɐuɐɯ puɐ ʇunoɔɔɐ uɐ pp∀";
+"tour.part.versions.title" = "suoᴉsɹǝΛ ǝɯɐ⅁";
+"tour.part.versions.subtitle" = "˙llɐʇsuᴉ oʇ ʇɐɥʍ ǝsooɥɔ puɐ uoᴉsɹǝΛ pp∀ uǝdO";
+"tour.part.mod.title" = "qɐʇ poW";
+"tour.part.mod.subtitle" = "˙spoɯ ǝsʍoɹq puɐ ɹǝʇlᴉɟ 'ɥɔɹɐǝS";
+"tour.step.account_add.title" = "ʇunoɔɔɐ pp∀";
+"tour.step.account_add.body" = "˙ʇunoɔɔɐ ǝuᴉlɟɟo uɐ ǝʇɐǝɹɔ ɹo ʎq˙ʎlƎ 'Microsoft ɥʇᴉʍ uᴉ uƃᴉs oʇ pp∀ + dɐ⊥";
+"tour.step.account_list.title" = "sʇunoɔɔɐ pǝʌɐS";
+"tour.step.account_list.body" = "˙ǝdɐɔ puɐ uᴉʞs sʇᴉ ǝƃɐuɐɯ ɹo ʇᴉ ǝɯɐuǝɹ 'ʇunoɔɔɐ ǝʌᴉʇɔɐ ǝɥʇ ɥɔʇᴉʍS";
+"tour.step.versions_filter.title" = "ǝdʎʇ uoᴉsɹǝΛ";
+"tour.step.versions_filter.body" = "˙suoᴉsɹǝʌ ʎɔɐƃǝl ɹoɟ plO ɹo splᴉnq ʇsǝʇ ɹoɟ ʇoɥsdɐuS 'splᴉnq ǝlqɐʇs ɹoɟ ǝsɐǝlǝᴚ ǝsooɥƆ";
+"tour.step.versions_loader.title" = "ɹǝpɐo˥ poW";
+"tour.step.versions_loader.body" = "˙spoɯ llɐʇsuᴉ oʇ ǝƃɹoℲoǝN ɹo ʇlᴉnΌ 'ǝƃɹoℲ 'ɔᴉɹqɐℲ ɹo 'ʎɐld pǝppoɯun ɹoɟ ɐllᴉuɐΛ ʞɔᴉԀ";
+"tour.step.mod_loader.note" = "˙ɐllᴉuɐΛ Minecraft ƃuᴉsn uǝɥʍ spoɯ llɐʇsuᴉ ʇ,uo◖";
+"tour.step.versions_list.title" = "ʇsᴉl uoᴉsɹǝΛ";
+"tour.step.versions_list.body" = "˙ʇxǝu plᴉnq ɹǝpɐol ɐ ʞɔᴉd 'ǝƃɹoℲoǝN puɐ ǝƃɹoℲ ɹoℲ ˙llɐʇsuᴉ oʇ uoᴉsɹǝʌ Minecraft ɐ ǝsooɥƆ";
+"tour.step.versions_import.title" = "ɹɐɾ˙ ʇɹodɯI";
+"tour.step.versions_import.body" = "˙llɐʇsuᴉ ɹo ɥɔunɐl oʇ ǝɹǝɥ ʇᴉ ʇɹodɯI ¿ɹɐɾ˙ ɹǝllɐʇsuᴉ ɹo ǝɯɐƃ ɐ ǝʌɐɥ ʎpɐǝɹl∀";
+"tour.step.mod_search.title" = "spoɯ ɥɔɹɐǝS";
+"tour.step.mod_search.body" = "˙pɹoʍʎǝʞ ɹo ǝɯɐu ʎq poɯ ɐ ɹoɟ ɥɔɹɐǝS";
+"tour.step.mod_source.title" = "ǝɔɹnos poW";
+"tour.step.mod_source.body" = "˙CurseForge puɐ Modrinth uǝǝʍʇǝq ɥɔʇᴉʍS";
+"tour.step.mod_all_mods.title" = "spoW ll∀";
+"tour.step.mod_all_mods.body" = "˙poɯ ʎɹǝʌǝ ǝsʍoɹq oʇ ɹǝpɐol puɐ uoᴉsɹǝʌ pǝʇɔǝlǝs ɹnoʎ ɹoɟ sɹǝʇlᴉɟ ʎʇᴉlᴉqᴉʇɐdɯoɔ ǝlƃƃo⊥";
+"tour.step.mod_list.title" = "ʇsᴉl poW";
+"tour.step.mod_list.body" = "˙dɐʇ ǝuo ɥʇᴉʍ ʇᴉ llɐʇsuᴉ puɐ suoᴉsɹǝʌ pǝʇɹoddns 'slᴉɐʇǝp ʍǝᴉʌ oʇ poɯ ɐ uǝdO";

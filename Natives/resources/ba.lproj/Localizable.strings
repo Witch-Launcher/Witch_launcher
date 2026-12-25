@@ -2072,3 +2072,32 @@
 "tour.step.backup.body" = "Резерв донъялар, модтар һәм конфигурация, шулай итеп, һеҙ уларҙы тергеҙә ала, ҡасан кәрәк.";
 "tour.step.launch.title" = "Запуск Minecraft";
 "tour.step.launch.body" = "Уйынды һайланған иҫәп яҙмаһы һәм версияһы менән башлай.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Иҫәп яҙмаһы";
+"tour.part.account.subtitle" = "Иҫәп яҙмаһын өҫтәү һәм һаҡланған иҫәп яҙмалары менән идара итеү.";
+"tour.part.versions.title" = "Уйын версиялары";
+"tour.part.versions.subtitle" = "Версия өҫтәүҙе асып, нимә ҡуйырға икәнен һайлағыҙ.";
+"tour.part.mod.title" = "Мод өлөшө";
+"tour.part.mod.subtitle" = "Эҙләү, фильтр һәм браузерҙа модтар.";
+"tour.step.account_add.title" = "Иҫәп яҙмаһын өҫтәү";
+"tour.step.account_add.body" = "Нажмите + Өҫтәү өсөн инеү өсөн Microsoft, Ely.by йәки офлайн иҫәп яҙмаһы булдырыу.";
+"tour.step.account_list.title" = "Һаҡланған иҫәп яҙмалары";
+"tour.step.account_list.body" = "Әүҙем иҫәп яҙмаһын алмаштырыу, уның исемен үҙгәртеү йәки уның тиреһе һәм плащ менән идара итеү.";
+"tour.step.versions_filter.title" = "Тип версии";
+"tour.step.versions_filter.body" = "Һайлағыҙ Релиз өсөн тотороҡло төҙөү, Snapshot өсөн һынау төҙөү йәки Иҫке өсөн мираҫ версиялары.";
+"tour.step.versions_loader.title" = "Мод тейәгесе";
+"tour.step.versions_loader.body" = "Һайлап алыу өсөн Ваниль unmodded уйнау, йәки Туҡыма, Кузница, Стеганый йәки NeoForge модтар ҡуйырға.";
+"tour.step.mod_loader.note" = "Minecraft Ваниль ҡулланғанда модтар ҡуймағыҙ.";
+"tour.step.versions_list.title" = "Версиялар исемлеге";
+"tour.step.versions_list.body" = "Ҡуйыу өсөн Minecraft версияһын һайлағыҙ. Forge һәм NeoForge өсөн, тейәгес төҙөү һайлап алыу артабан.";
+"tour.step.versions_import.title" = "Импорт .jar";
+"tour.step.versions_import.body" = "Инде уйын йәки установщик бар .jar? Импортлау өсөн бында эшләтеп ебәрергә йәки ҡуйырға.";
+"tour.step.mod_search.title" = "Эҙләү модтары";
+"tour.step.mod_search.body" = "Исем йәки төп һүҙ буйынса мод эҙләү.";
+"tour.step.mod_source.title" = "Мод сығанағы";
+"tour.step.mod_source.body" = "Modrinth һәм CurseForge араһында күсерергә.";
+"tour.step.mod_all_mods.title" = "Бөтә модтар";
+"tour.step.mod_all_mods.body" = "Һеҙ һайлаған версия һәм тейәгес өсөн совместимость фильтрҙарын алмаштырыу өсөн һәр мод ҡарау.";
+"tour.step.mod_list.title" = "Мод исемлеге";
+"tour.step.mod_list.body" = "Мод асып, ентекле ҡарау өсөн, ярҙам версиялары һәм уны бер кран менән ҡуйырға.";

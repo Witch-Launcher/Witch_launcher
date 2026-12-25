@@ -14,7 +14,9 @@
 - (void)replayGuideTour;
 
 - (void)switchToTab:(SidebarTab)tab;
+- (SidebarTab)currentSidebarTab;
 - (void)showAccount;
+- (void)showAccountWithCompletion:(nullable void (^)(void))completion;
 - (void)showSettings;
 - (void)showBackupHistory;
 - (void)showFileManager;
@@ -23,6 +25,7 @@
 - (void)showDownloadHub;
 - (void)showDownloadTasks;
 - (void)showAddVersion;
+- (void)showAddVersionWithCompletion:(nullable void (^)(void))completion;
 - (void)removeVersion:(NSString *)versionName;
 - (void)selectVersion:(NSString *)versionName;
 - (void)editVersion:(NSString *)versionName;

@@ -2080,3 +2080,32 @@
 "tour.step.backup.body" = "Δημιουργήστε αντίγραφα ασφαλείας κόσμων, mods και διαμόρφωσης, ώστε να μπορείτε να τα επαναφέρετε όταν χρειάζεται.";
 "tour.step.launch.title" = "Εκκίνηση Minecraft";
 "tour.step.launch.body" = "Ξεκινήστε το παιχνίδι με τον επιλεγμένο λογαριασμό και την έκδοση.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Λογαριασμός";
+"tour.part.account.subtitle" = "Προσθέστε έναν λογαριασμό και διαχειριστείτε τους αποθηκευμένους λογαριασμούς.";
+"tour.part.versions.title" = "Εκδόσεις παιχνιδιών";
+"tour.part.versions.subtitle" = "Ανοίξτε την Προσθήκη έκδοσης και επιλέξτε τι θα εγκαταστήσετε.";
+"tour.part.mod.title" = "Καρτέλα Mod";
+"tour.part.mod.subtitle" = "Αναζήτηση, φιλτράρισμα και περιήγηση σε mods.";
+"tour.step.account_add.title" = "Προσθήκη λογαριασμού";
+"tour.step.account_add.body" = "Πατήστε + Προσθήκη για να συνδεθείτε με Microsoft, Ely.by ή δημιουργήστε έναν λογαριασμό εκτός σύνδεσης.";
+"tour.step.account_list.title" = "Αποθηκευμένοι λογαριασμοί";
+"tour.step.account_list.body" = "Αλλάξτε τον ενεργό λογαριασμό, μετονομάστε τον ή διαχειριστείτε το δέρμα και την κάπα του.";
+"tour.step.versions_filter.title" = "Τύπος έκδοσης";
+"tour.step.versions_filter.body" = "Επιλέξτε Release για σταθερές εκδόσεις, Snapshot για δοκιμαστικές εκδόσεις ή Old για εκδόσεις παλαιού τύπου.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Επιλέξτε Vanilla για παιχνίδι χωρίς τροποποίηση ή Fabric, Forge, Quilt ή NeoForge για να εγκαταστήσετε mods.";
+"tour.step.mod_loader.note" = "Μην εγκαθιστάτε mods όταν χρησιμοποιείτε Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Λίστα εκδόσεων";
+"tour.step.versions_list.body" = "Επιλέξτε μια έκδοση Minecraft για εγκατάσταση. Για το Forge και το NeoForge, επιλέξτε μια κατασκευή φορτωτή στη συνέχεια.";
+"tour.step.versions_import.title" = "Εισαγωγή .βάζο";
+"tour.step.versions_import.body" = "Έχετε ήδη ένα παιχνίδι ή πρόγραμμα εγκατάστασης .jar; Εισαγάγετε εδώ για εκκίνηση ή εγκατάσταση.";
+"tour.step.mod_search.title" = "Αναζήτηση mods";
+"tour.step.mod_search.body" = "Αναζητήστε ένα mod με όνομα ή λέξη-κλειδί.";
+"tour.step.mod_source.title" = "Πηγή mod";
+"tour.step.mod_source.body" = "Εναλλαγή μεταξύ Modrinth και CurseForge.";
+"tour.step.mod_all_mods.title" = "Όλα τα Mods";
+"tour.step.mod_all_mods.body" = "Ενεργοποιήστε τα φίλτρα συμβατότητας για την επιλεγμένη έκδοση και το πρόγραμμα φόρτωσης για να περιηγηθείτε σε κάθε mod.";
+"tour.step.mod_list.title" = "Λίστα mod";
+"tour.step.mod_list.body" = "Ανοίξτε ένα mod για να δείτε λεπτομέρειες, υποστηριζόμενες εκδόσεις και εγκαταστήστε το με ένα πάτημα.";

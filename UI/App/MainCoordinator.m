@@ -136,8 +136,7 @@ static const NSTimeInterval kLaunchAutoHideDelay = 3.0;
     if (![root respondsToSelector:@selector(witchTourTargetViewForIdentifier:)]) return;
     WitchGuideViewController *vc = [[WitchGuideViewController alloc] init];
     vc.startsTourImmediately = immediately;
-    vc.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    [root presentViewController:vc animated:YES completion:nil];
+    [vc presentWithHostRoot:self.rootVC];
 }
 
 // If the previous run died on an ObjC exception, the handler in main.m wrote
@@ -201,6 +200,20 @@ static const NSTimeInterval kLaunchAutoHideDelay = 3.0;
     }];
 }
 
+- (SidebarTab)currentSidebarTab {
+    UIViewController *content = self.rootVC.currentContentVC;
+    if ([content isKindOfClass:[UINavigationController class]]) {
+        UINavigationController *nav = (UINavigationController *)content;
+        content = nav.viewControllers.firstObject ?: nav.topViewController ?: content;
+    }
+    if ([content isKindOfClass:[ModListViewController class]]) return SidebarTabMod;
+    if ([content isKindOfClass:[ModpackListViewController class]]) return SidebarTabModpack;
+    if ([content isKindOfClass:[ShaderListViewController class]]) return SidebarTabShader;
+    if ([content isKindOfClass:[ResourcePackListViewController class]]) return SidebarTabResourcePack;
+    if ([content isKindOfClass:[MapListViewController class]]) return SidebarTabMap;
+    return SidebarTabGame;
+}
+
 - (void)switchToTab:(SidebarTab)tab {
     UIViewController *vc = self.tabViewControllers[@(tab)];
     if (!vc) {
@@ -258,12 +271,16 @@ static const NSTimeInterval kLaunchAutoHideDelay = 3.0;
 }
 
 - (void)showAccount {
+    [self showAccountWithCompletion:nil];
+}
+
+- (void)showAccountWithCompletion:(nullable void (^)(void))completion {
     // Full-screen page: no navigation bar / sheet chrome, so the account
     // manager uses the whole display (the panel has its own close button).
     AccountViewController *vc = [[AccountViewController alloc] init];
     vc.coordinator = self;
     vc.modalPresentationStyle = UIModalPresentationFullScreen;
-    [self.rootVC presentViewController:vc animated:YES completion:nil];
+    [self.rootVC presentViewController:vc animated:YES completion:completion];
 }
 
 - (void)dismissTopSheet {
@@ -345,6 +362,18 @@ static const NSTimeInterval kLaunchAutoHideDelay = 3.0;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
     [self.rootVC presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)showAddVersionWithCompletion:(nullable void (^)(void))completion {
+    VersionBrowserViewController *vc = [[VersionBrowserViewController alloc] init];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+#if TARGET_OS_MACCATALYST
+    vc.prefersInlineImportAction = YES;
+    nav.modalPresentationStyle = UIModalPresentationFullScreen;
+#else
+    nav.modalPresentationStyle = UIModalPresentationFormSheet;
+#endif
+    [self.rootVC presentViewController:nav animated:YES completion:completion];
 }
 
 - (void)removeVersion:(NSString *)versionName {

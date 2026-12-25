@@ -2078,3 +2078,32 @@
 "tour.step.backup.body" = "Feu una còpia de seguretat de mons, modificacions i configuració perquè pugueu restaurar-los quan sigui necessari.";
 "tour.step.launch.title" = "Llançament Minecraft";
 "tour.step.launch.body" = "Comença el joc amb el compte i la versió seleccionats.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Compte";
+"tour.part.account.subtitle" = "Afegiu un compte i gestioneu els comptes desats.";
+"tour.part.versions.title" = "Versions del joc";
+"tour.part.versions.subtitle" = "Obriu Afegeix una versió i trieu què voleu instal·lar.";
+"tour.part.mod.title" = "Pestanya de modificacions";
+"tour.part.mod.subtitle" = "Cerca, filtra i navega per les modificacions.";
+"tour.step.account_add.title" = "Afegeix un compte";
+"tour.step.account_add.body" = "Toqueu + Afegeix per iniciar la sessió amb Microsoft, Ely.by o crear un compte fora de línia.";
+"tour.step.account_list.title" = "Comptes guardats";
+"tour.step.account_list.body" = "Canvia el compte actiu, canvia el nom o gestiona-ne la pell i la capa.";
+"tour.step.versions_filter.title" = "Tipus de versió";
+"tour.step.versions_filter.body" = "Trieu Llançament per a versions estables, Snapshot per a versions de prova o Antic per a versions heretades.";
+"tour.step.versions_loader.title" = "Carregador de mods";
+"tour.step.versions_loader.body" = "Trieu Vanilla per jugar sense modificar, o Fabric, Forge, Quilt o NeoForge per instal·lar modificacions.";
+"tour.step.mod_loader.note" = "No instal·leu modificacions quan feu servir Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Llista de versions";
+"tour.step.versions_list.body" = "Trieu una versió Minecraft per instal·lar. Per a Forge i NeoForge, seleccioneu una versió de carregador a continuació.";
+"tour.step.versions_import.title" = "Importa .jar";
+"tour.step.versions_import.body" = "Ja tens un joc o instal·lador .jar? Importeu-lo aquí per iniciar-lo o instal·lar-lo.";
+"tour.step.mod_search.title" = "Cerca mods";
+"tour.step.mod_search.body" = "Cerqueu un mod per nom o paraula clau.";
+"tour.step.mod_source.title" = "Font del mod";
+"tour.step.mod_source.body" = "Canvia entre Modrinth i CurseForge.";
+"tour.step.mod_all_mods.title" = "Tots els mods";
+"tour.step.mod_all_mods.body" = "Commuta els filtres de compatibilitat per a la versió i el carregador seleccionats per navegar per cada mod.";
+"tour.step.mod_list.title" = "Llista de modificacions";
+"tour.step.mod_list.body" = "Obriu un mod per veure els detalls, les versions compatibles i instal·lar-lo amb un sol toc.";

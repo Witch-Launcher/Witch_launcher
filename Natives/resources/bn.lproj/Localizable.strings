@@ -2068,3 +2068,32 @@
 "tour.step.backup.body" = "বিশ্ব, মোড এবং কনফিগারেশন ব্যাক আপ করুন যাতে আপনি প্রয়োজনে সেগুলি পুনরুদ্ধার করতে পারেন।";
 "tour.step.launch.title" = "লঞ্চ Minecraft";
 "tour.step.launch.body" = "নির্বাচিত অ্যাকাউন্ট এবং সংস্করণ দিয়ে গেমটি শুরু করুন।";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "হিসাব";
+"tour.part.account.subtitle" = "একটি অ্যাকাউন্ট যোগ করুন এবং সংরক্ষিত অ্যাকাউন্ট পরিচালনা করুন।";
+"tour.part.versions.title" = "গেম সংস্করণ";
+"tour.part.versions.subtitle" = "সংস্করণ যুক্ত করুন খুলুন এবং কী ইনস্টল করবেন তা চয়ন করুন।";
+"tour.part.mod.title" = "মোড ট্যাব";
+"tour.part.mod.subtitle" = "অনুসন্ধান, ফিল্টার এবং মোড ব্রাউজ করুন.";
+"tour.step.account_add.title" = "অ্যাকাউন্ট যোগ করুন";
+"tour.step.account_add.body" = "Microsoft, Ely.by দিয়ে সাইন ইন করতে + যোগ করুন বা একটি অফলাইন অ্যাকাউন্ট তৈরি করুন আলতো চাপুন।";
+"tour.step.account_list.title" = "সংরক্ষিত অ্যাকাউন্ট";
+"tour.step.account_list.body" = "সক্রিয় অ্যাকাউন্ট স্যুইচ করুন, এটির নাম পরিবর্তন করুন বা এর ত্বক এবং কেপ পরিচালনা করুন।";
+"tour.step.versions_filter.title" = "সংস্করণ প্রকার";
+"tour.step.versions_filter.body" = "স্থিতিশীল বিল্ডের জন্য রিলিজ, টেস্ট বিল্ডের জন্য স্ন্যাপশট বা লিগ্যাসি সংস্করণের জন্য পুরানো বেছে নিন।";
+"tour.step.versions_loader.title" = "মোড লোডার";
+"tour.step.versions_loader.body" = "আনমডেড খেলার জন্য ভ্যানিলা বা মোড ইনস্টল করতে ফ্যাব্রিক, ফরজ, কুইল্ট বা নিওফোর্জ বেছে নিন।";
+"tour.step.mod_loader.note" = "Minecraft ভ্যানিলা ব্যবহার করার সময় মোড ইনস্টল করবেন না।";
+"tour.step.versions_list.title" = "সংস্করণ তালিকা";
+"tour.step.versions_list.body" = "ইনস্টল করার জন্য একটি Minecraft সংস্করণ বেছে নিন। Forge এবং NeoForge-এর জন্য, পরবর্তী একটি লোডার বিল্ড বেছে নিন।";
+"tour.step.versions_import.title" = "আমদানি .jar";
+"tour.step.versions_import.body" = "ইতিমধ্যে একটি গেম বা ইনস্টলার .jar আছে? লঞ্চ বা ইনস্টল করতে এটি এখানে আমদানি করুন৷";
+"tour.step.mod_search.title" = "অনুসন্ধান মোড";
+"tour.step.mod_search.body" = "নাম বা কীওয়ার্ড দ্বারা একটি মোড অনুসন্ধান করুন।";
+"tour.step.mod_source.title" = "মোড উৎস";
+"tour.step.mod_source.body" = "Modrinth এবং CurseForge এর মধ্যে পরিবর্তন করুন।";
+"tour.step.mod_all_mods.title" = "সমস্ত মোড";
+"tour.step.mod_all_mods.body" = "প্রতিটি মোড ব্রাউজ করতে আপনার নির্বাচিত সংস্করণ এবং লোডারের জন্য সামঞ্জস্যপূর্ণ ফিল্টার টগল করুন।";
+"tour.step.mod_list.title" = "মোড তালিকা";
+"tour.step.mod_list.body" = "বিশদ বিবরণ, সমর্থিত সংস্করণ দেখতে একটি মোড খুলুন এবং এটি একটি ট্যাপ দিয়ে ইনস্টল করুন।";

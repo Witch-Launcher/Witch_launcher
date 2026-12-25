@@ -2068,3 +2068,32 @@
 "tour.step.backup.body" = "Dünyaların, modların və konfiqurasiyanın ehtiyat nüsxəsini çıxarın ki, lazım olduqda onları bərpa edə biləsiniz.";
 "tour.step.launch.title" = "Başladın Minecraft";
 "tour.step.launch.body" = "Seçilmiş hesab və versiya ilə oyunu başlayın.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Hesab";
+"tour.part.account.subtitle" = "Hesab əlavə edin və saxlanılan hesabları idarə edin.";
+"tour.part.versions.title" = "Oyun versiyaları";
+"tour.part.versions.subtitle" = "Əlavə et versiyasını açın və nə quraşdıracağını seçin.";
+"tour.part.mod.title" = "Mod nişanı";
+"tour.part.mod.subtitle" = "Modları axtarın, filtrləyin və gözdən keçirin.";
+"tour.step.account_add.title" = "Hesab əlavə edin";
+"tour.step.account_add.body" = "Microsoft, Ely.by ilə daxil olmaq və ya oflayn hesab yaratmaq üçün + Əlavə et klikləyin.";
+"tour.step.account_list.title" = "Saxlanan hesablar";
+"tour.step.account_list.body" = "Aktiv hesabı dəyişdirin, adını dəyişdirin və ya onun dərisini və başlığını idarə edin.";
+"tour.step.versions_filter.title" = "Versiya növü";
+"tour.step.versions_filter.body" = "Stabil quruluşlar üçün Buraxılış, sınaq quruluşları üçün Snapshot və ya köhnə versiyalar üçün Köhnə seçin.";
+"tour.step.versions_loader.title" = "Mod yükləyicisi";
+"tour.step.versions_loader.body" = "Dəyişdirilməmiş oyun üçün Vanil seçin və ya modları quraşdırmaq üçün Fabric, Forge, Quilt və ya NeoForge seçin.";
+"tour.step.mod_loader.note" = "Minecraft Vanilla istifadə edərkən modlar quraşdırmayın.";
+"tour.step.versions_list.title" = "Versiya siyahısı";
+"tour.step.versions_list.body" = "Quraşdırmaq üçün Minecraft versiyasını seçin. Forge və NeoForge üçün növbəti yükləyici quruluşunu seçin.";
+"tour.step.versions_import.title" = "Import .jar";
+"tour.step.versions_import.body" = "Artıq oyun və ya quraşdırıcı .jar var? Başlamaq və ya quraşdırmaq üçün onu buraya idxal edin.";
+"tour.step.mod_search.title" = "Modları axtarın";
+"tour.step.mod_search.body" = "Adı və ya açar sözü ilə bir mod axtarın.";
+"tour.step.mod_source.title" = "Mod mənbəyi";
+"tour.step.mod_source.body" = "Modrinth və CurseForge arasında keçid edin.";
+"tour.step.mod_all_mods.title" = "Bütün Modlar";
+"tour.step.mod_all_mods.body" = "Seçdiyiniz versiya və yükləyici üçün uyğunluq filtrlərini dəyişdirin.";
+"tour.step.mod_list.title" = "Mod siyahısı";
+"tour.step.mod_list.body" = "Təfərrüatlara, dəstəklənən versiyalara baxmaq və onu bir kliklə quraşdırmaq üçün modu açın.";

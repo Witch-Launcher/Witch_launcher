@@ -2232,6 +2232,33 @@
 "tour.step.backup.body" = "Sao lưu thế giới, mod và cấu hình để khôi phục khi cần.";
 "tour.step.launch.title" = "Chơi Minecraft";
 "tour.step.launch.body" = "Bắt đầu game với tài khoản và phiên bản đang chọn.";
+"tour.part.account.title" = "Tài khoản";
+"tour.part.account.subtitle" = "Thêm tài khoản và quản lý các tài khoản đã lưu.";
+"tour.part.versions.title" = "Game Versions";
+"tour.part.versions.subtitle" = "Mở Thêm phiên bản và chọn nội dung cần cài.";
+"tour.part.mod.title" = "Tab Mod";
+"tour.part.mod.subtitle" = "Tìm kiếm, lọc và duyệt mod.";
+"tour.step.account_add.title" = "Thêm tài khoản";
+"tour.step.account_add.body" = "Chạm + Thêm để đăng nhập bằng Microsoft, Ely.by hoặc tạo tài khoản Offline.";
+"tour.step.account_list.title" = "Tài khoản đã lưu";
+"tour.step.account_list.body" = "Chuyển tài khoản đang dùng, đổi tên hoặc quản lý skin và áo choàng.";
+"tour.step.versions_filter.title" = "Loại phiên bản";
+"tour.step.versions_filter.body" = "Chọn Release cho bản ổn định, Snapshot cho bản thử nghiệm hoặc Old cho phiên bản cũ.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Chọn Vanilla nếu chơi không mod, hoặc Fabric, Forge, Quilt hay NeoForge để cài mod.";
+"tour.step.mod_loader.note" = "Đừng cài mod khi dùng Minecraft Vanilla nhé!";
+"tour.step.versions_list.title" = "Danh sách phiên bản";
+"tour.step.versions_list.body" = "Chọn phiên bản Minecraft cần cài. Với Forge và NeoForge, hãy chọn tiếp bản loader.";
+"tour.step.versions_import.title" = "Nhập .jar";
+"tour.step.versions_import.body" = "Đã có sẵn tệp .jar của game hoặc installer? Nhập tại đây để chạy hoặc cài đặt.";
+"tour.step.mod_search.title" = "Tìm mod";
+"tour.step.mod_search.body" = "Tìm mod theo tên hoặc từ khóa.";
+"tour.step.mod_source.title" = "Nguồn mod";
+"tour.step.mod_source.body" = "Chuyển giữa Modrinth và CurseForge.";
+"tour.step.mod_all_mods.title" = "Tất cả mod";
+"tour.step.mod_all_mods.body" = "Bật/tắt bộ lọc tương thích với phiên bản và loader đang chọn để duyệt mọi mod.";
+"tour.step.mod_list.title" = "Danh sách mod";
+"tour.step.mod_list.body" = "Mở một mod để xem chi tiết, phiên bản hỗ trợ và cài đặt chỉ với một lần chạm.";
 
 /* Missing translations generated from en.lproj. */
 "preference.title.fsr3_framegen_multiplier" = "Hệ số tạo khung";

@@ -2081,3 +2081,32 @@
 "tour.step.backup.body" = "גבה עולמות, אופנים ותצורה כדי שתוכל לשחזר אותם בעת הצורך.";
 "tour.step.launch.title" = "הפעל את Minecraft";
 "tour.step.launch.body" = "התחל את המשחק עם החשבון והגרסה שנבחרו.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "חשבון";
+"tour.part.account.subtitle" = "הוסף חשבון ונהל חשבונות שמורים.";
+"tour.part.versions.title" = "גרסאות משחק";
+"tour.part.versions.subtitle" = "פתח את הוסף גרסה ובחר מה להתקין.";
+"tour.part.mod.title" = "לשונית מוד";
+"tour.part.mod.subtitle" = "חפש, סינון ודפדף במודים.";
+"tour.step.account_add.title" = "הוסף חשבון";
+"tour.step.account_add.body" = "הקש על + הוסף כדי להיכנס עם Microsoft, Ely.by או צור חשבון לא מקוון.";
+"tour.step.account_list.title" = "חשבונות שמורים";
+"tour.step.account_list.body" = "החלף את החשבון הפעיל, שנה את שמו או נהל את העור והגלימה שלו.";
+"tour.step.versions_filter.title" = "סוג גרסה";
+"tour.step.versions_filter.body" = "בחר שחרור לגירסאות יציבות, Snapshot לגירסאות ניסיון או ישן לגרסאות מדור קודם.";
+"tour.step.versions_loader.title" = "מטעין מוד";
+"tour.step.versions_loader.body" = "בחר וניל למשחק ללא שינוי, או בד, Forge, Quilt או NeoForge כדי להתקין אופנים.";
+"tour.step.mod_loader.note" = "אל תתקין אופנים בעת שימוש ב-Minecraft וניל.";
+"tour.step.versions_list.title" = "רשימת גרסאות";
+"tour.step.versions_list.body" = "בחר גרסה Minecraft להתקנה. עבור Forge ו-NeoForge, בחר מבנה מטעין הבא.";
+"tour.step.versions_import.title" = "ייבוא .jar";
+"tour.step.versions_import.body" = "יש לך כבר משחק או מתקין jar? ייבא אותו לכאן כדי להפעיל או להתקין.";
+"tour.step.mod_search.title" = "חיפוש אופנים";
+"tour.step.mod_search.body" = "חפש מוד לפי שם או מילת מפתח.";
+"tour.step.mod_source.title" = "מקור מוד";
+"tour.step.mod_source.body" = "עבור בין Modrinth ו-CurseForge.";
+"tour.step.mod_all_mods.title" = "כל המודים";
+"tour.step.mod_all_mods.body" = "החלף את מסנני התאימות עבור הגרסה והמטען שבחרת כדי לעיין בכל מוד.";
+"tour.step.mod_list.title" = "רשימת מודים";
+"tour.step.mod_list.body" = "פתח מוד כדי להציג פרטים, גרסאות נתמכות ולהתקין אותו בלחיצה אחת.";

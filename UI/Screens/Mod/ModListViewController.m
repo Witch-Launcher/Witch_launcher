@@ -1804,6 +1804,14 @@ static const NSInteger kModActionLoadingTag = 9001;
     }];
 }
 
+- (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier {
+    if ([identifier isEqualToString:@"mod.search"]) return _searchBar;
+    if ([identifier isEqualToString:@"mod.source"]) return _sourceControl.hidden ? nil : _sourceControl;
+    if ([identifier isEqualToString:@"mod.allMods"]) return _allModsBtn;
+    if ([identifier isEqualToString:@"mod.list"]) return (_tableView.hidden || _tableView.alpha <= 0.05) ? nil : _tableView;
+    return nil;
+}
+
 - (void)dealloc {
     [_timeoutTimer invalidate];
     [_currentDownloadTask cancel];

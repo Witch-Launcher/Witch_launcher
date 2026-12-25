@@ -2079,3 +2079,32 @@
 "tour.step.backup.body" = "Направите резервне копије светова, модова и конфигурација тако да можете да их вратите када је потребно.";
 "tour.step.launch.title" = "Покрени Minecraft";
 "tour.step.launch.body" = "Започните игру са изабраним налогом и верзијом.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Рачун";
+"tour.part.account.subtitle" = "Додајте налог и управљајте сачуваним налозима.";
+"tour.part.versions.title" = "Верзије игре";
+"tour.part.versions.subtitle" = "Отворите Додај верзију и изаберите шта желите да инсталирате.";
+"tour.part.mod.title" = "Мод таб";
+"tour.part.mod.subtitle" = "Претражујте, филтрирајте и прегледајте модове.";
+"tour.step.account_add.title" = "Додај налог";
+"tour.step.account_add.body" = "Додирните + Додај да бисте се пријавили са Microsoft, Ели.би или креирали офлајн налог.";
+"tour.step.account_list.title" = "Сачувани налози";
+"tour.step.account_list.body" = "Промените активни налог, преименујте га или управљајте његовом кожом и плаштом.";
+"tour.step.versions_filter.title" = "Тип верзије";
+"tour.step.versions_filter.body" = "Изаберите Издање за стабилне верзије, Снимак за пробне верзије или Старо за застареле верзије.";
+"tour.step.versions_loader.title" = "Мод Лоадер";
+"tour.step.versions_loader.body" = "Изаберите Ванилла за немодификовану игру или Фабриц, Форге, Куилт или НеоФорге да бисте инсталирали модове.";
+"tour.step.mod_loader.note" = "Не инсталирајте модове када користите Minecraft Ванилла.";
+"tour.step.versions_list.title" = "Листа верзија";
+"tour.step.versions_list.body" = "Изаберите Minecraft верзију коју желите да инсталирате. За Форге и НеоФорге, изаберите следећу верзију за учитавање.";
+"tour.step.versions_import.title" = "Увези .јар";
+"tour.step.versions_import.body" = "Већ имате игру или инсталатер .јар? Увезите га овде да бисте га покренули или инсталирали.";
+"tour.step.mod_search.title" = "Претрага модова";
+"tour.step.mod_search.body" = "Потражите мод по имену или кључној речи.";
+"tour.step.mod_source.title" = "Мод извор";
+"tour.step.mod_source.body" = "Пребаците се између Modrinth и CurseForge.";
+"tour.step.mod_all_mods.title" = "Алл Модс";
+"tour.step.mod_all_mods.body" = "Укључите филтере компатибилности за изабрану верзију и учитавач да бисте прегледали сваки мод.";
+"tour.step.mod_list.title" = "Листа модова";
+"tour.step.mod_list.body" = "Отворите мод да бисте видели детаље, подржане верзије и инсталирали га једним додиром.";

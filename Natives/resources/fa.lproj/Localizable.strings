@@ -2110,3 +2110,32 @@
 "tour.step.backup.body" = "از دنیاها، مودها و پیکربندی ها نسخه پشتیبان تهیه کنید تا بتوانید در صورت نیاز آنها را بازیابی کنید.";
 "tour.step.launch.title" = "راه اندازی Minecraft";
 "tour.step.launch.body" = "بازی را با حساب و نسخه انتخاب شده شروع کنید.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "حساب";
+"tour.part.account.subtitle" = "یک حساب اضافه کنید و حساب های ذخیره شده را مدیریت کنید.";
+"tour.part.versions.title" = "نسخه های بازی";
+"tour.part.versions.subtitle" = "افزودن نسخه را باز کنید و انتخاب کنید چه چیزی نصب شود.";
+"tour.part.mod.title" = "تب Mod";
+"tour.part.mod.subtitle" = "حالت‌ها را جستجو، فیلتر و مرور کنید.";
+"tour.step.account_add.title" = "اضافه کردن حساب";
+"tour.step.account_add.body" = "برای ورود با Microsoft، Ely.by یا ایجاد یک حساب آفلاین، روی + Add ضربه بزنید.";
+"tour.step.account_list.title" = "حساب های ذخیره شده";
+"tour.step.account_list.body" = "حساب فعال را تغییر دهید، نام آن را تغییر دهید یا پوسته و کیپ آن را مدیریت کنید.";
+"tour.step.versions_filter.title" = "نوع نسخه";
+"tour.step.versions_filter.body" = "Release را برای ساخت‌های پایدار، Snapshot برای ساخت‌های آزمایشی یا Old را برای نسخه‌های قدیمی انتخاب کنید.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Vanilla را برای بازی بدون مود انتخاب کنید، یا Fabric، Forge، Quilt یا NeoForge را برای نصب مدها انتخاب کنید.";
+"tour.step.mod_loader.note" = "هنگام استفاده از Minecraft Vanilla، مودها را نصب نکنید.";
+"tour.step.versions_list.title" = "لیست نسخه";
+"tour.step.versions_list.body" = "یک نسخه Minecraft را برای نصب انتخاب کنید. برای Forge و NeoForge، در مرحله بعد یک لودر بیلد انتخاب کنید.";
+"tour.step.versions_import.title" = "واردات .jar";
+"tour.step.versions_import.body" = "آیا از قبل یک بازی یا نصب کننده .jar دارید؟ برای راه‌اندازی یا نصب آن را در اینجا وارد کنید.";
+"tour.step.mod_search.title" = "حالت های جستجو";
+"tour.step.mod_search.body" = "یک مد را با نام یا کلمه کلیدی جستجو کنید.";
+"tour.step.mod_source.title" = "منبع مود";
+"tour.step.mod_source.body" = "بین Modrinth و CurseForge جابجا شوید.";
+"tour.step.mod_all_mods.title" = "همه مدها";
+"tour.step.mod_all_mods.body" = "برای مرور هر مد، فیلترهای سازگاری را برای نسخه انتخابی و لودر خود تغییر دهید.";
+"tour.step.mod_list.title" = "لیست مد";
+"tour.step.mod_list.body" = "برای مشاهده جزئیات، نسخه های پشتیبانی شده، یک مد را باز کنید و با یک ضربه آن را نصب کنید.";

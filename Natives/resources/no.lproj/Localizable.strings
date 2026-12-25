@@ -2078,3 +2078,32 @@
 "tour.step.backup.body" = "Sikkerhetskopier verdener, mods og konfigurasjon slik at du kan gjenopprette dem ved behov.";
 "tour.step.launch.title" = "Start Minecraft";
 "tour.step.launch.body" = "Start spillet med den valgte kontoen og versjonen.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Konto";
+"tour.part.account.subtitle" = "Legg til en konto og administrer lagrede kontoer.";
+"tour.part.versions.title" = "Spillversjoner";
+"tour.part.versions.subtitle" = "Åpne Legg til versjon og velg hva du vil installere.";
+"tour.part.mod.title" = "Mod-fanen";
+"tour.part.mod.subtitle" = "Søk, filtrer og bla gjennom mods.";
+"tour.step.account_add.title" = "Legg til konto";
+"tour.step.account_add.body" = "Trykk på + Legg til for å logge på med Microsoft, Ely.by eller opprett en frakoblet konto.";
+"tour.step.account_list.title" = "Lagrede kontoer";
+"tour.step.account_list.body" = "Bytt den aktive kontoen, gi den nytt navn eller administrer skin og cape.";
+"tour.step.versions_filter.title" = "Versjonstype";
+"tour.step.versions_filter.body" = "Velg Release for stabile builds, Snapshot for test builds eller Old for eldre versjoner.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Velg Vanilla for unmodded lek, eller Fabric, Forge, Quilt eller NeoForge for å installere mods.";
+"tour.step.mod_loader.note" = "Ikke installer mods når du bruker Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Versjonsliste";
+"tour.step.versions_list.body" = "Velg en Minecraft versjon å installere. For Forge og NeoForge, velg en lasterkonstruksjon neste.";
+"tour.step.versions_import.title" = "Importer .jar";
+"tour.step.versions_import.body" = "Har du allerede et spill eller installasjonsprogram .jar? Importer den her for å starte eller installere.";
+"tour.step.mod_search.title" = "Søk mods";
+"tour.step.mod_search.body" = "Søk etter en mod etter navn eller nøkkelord.";
+"tour.step.mod_source.title" = "Mod kilde";
+"tour.step.mod_source.body" = "Bytt mellom Modrinth og CurseForge.";
+"tour.step.mod_all_mods.title" = "Alle Mods";
+"tour.step.mod_all_mods.body" = "Bytt kompatibilitetsfiltre for den valgte versjonen og lasteren for å bla gjennom hver mod.";
+"tour.step.mod_list.title" = "Mod liste";
+"tour.step.mod_list.body" = "Åpne en mod for å se detaljer, støttede versjoner og installere den med ett trykk.";

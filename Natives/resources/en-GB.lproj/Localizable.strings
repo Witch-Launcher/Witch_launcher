@@ -2078,3 +2078,32 @@
 "tour.step.backup.body" = "Back up worlds, mods and configuration so you can restore them when needed.";
 "tour.step.launch.title" = "Launch Minecraft";
 "tour.step.launch.body" = "Start the game with the selected account and version.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Account";
+"tour.part.account.subtitle" = "Add an account and manage saved accounts.";
+"tour.part.versions.title" = "Game Versions";
+"tour.part.versions.subtitle" = "Open Add Version and choose what to install.";
+"tour.part.mod.title" = "Mod tab";
+"tour.part.mod.subtitle" = "Search, filter and browse mods.";
+"tour.step.account_add.title" = "Add account";
+"tour.step.account_add.body" = "Tap + Add to sign in with Microsoft, Ely.by or create an offline account.";
+"tour.step.account_list.title" = "Saved accounts";
+"tour.step.account_list.body" = "Switch the active account, rename it or manage its skin and cape.";
+"tour.step.versions_filter.title" = "Version type";
+"tour.step.versions_filter.body" = "Choose Release for stable builds, Snapshot for test builds or Old for legacy versions.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Pick Vanilla for unmodded play, or Fabric, Forge, Quilt or NeoForge to install mods.";
+"tour.step.mod_loader.note" = "Don't install mods when using Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Version list";
+"tour.step.versions_list.body" = "Choose a Minecraft version to install. For Forge and NeoForge, pick a loader build next.";
+"tour.step.versions_import.title" = "Import .jar";
+"tour.step.versions_import.body" = "Already have a game or installer .jar? Import it here to launch or install.";
+"tour.step.mod_search.title" = "Search mods";
+"tour.step.mod_search.body" = "Search for a mod by name or keyword.";
+"tour.step.mod_source.title" = "Mod source";
+"tour.step.mod_source.body" = "Switch between Modrinth and CurseForge.";
+"tour.step.mod_all_mods.title" = "All Mods";
+"tour.step.mod_all_mods.body" = "Toggle compatibility filters for your selected version and loader to browse every mod.";
+"tour.step.mod_list.title" = "Mod list";
+"tour.step.mod_list.body" = "Open a mod to view details, supported versions and install it with one tap.";

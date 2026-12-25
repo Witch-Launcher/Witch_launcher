@@ -2083,3 +2083,32 @@
 "tour.step.backup.body" = "Sandarkan dunia, mod dan konfigurasi supaya anda boleh memulihkannya apabila diperlukan.";
 "tour.step.launch.title" = "Lancarkan Minecraft";
 "tour.step.launch.body" = "Mulakan permainan dengan akaun dan versi yang dipilih.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Akaun";
+"tour.part.account.subtitle" = "Tambah akaun dan urus akaun yang disimpan.";
+"tour.part.versions.title" = "Versi Permainan";
+"tour.part.versions.subtitle" = "Buka Tambah Versi dan pilih perkara yang hendak dipasang.";
+"tour.part.mod.title" = "Tab mod";
+"tour.part.mod.subtitle" = "Cari, tapis dan semak imbas mod.";
+"tour.step.account_add.title" = "Tambah akaun";
+"tour.step.account_add.body" = "Ketik + Tambah untuk log masuk dengan Microsoft, Ely.by atau buat akaun luar talian.";
+"tour.step.account_list.title" = "Akaun disimpan";
+"tour.step.account_list.body" = "Tukar akaun aktif, namakan semula atau uruskan kulit dan tanjungnya.";
+"tour.step.versions_filter.title" = "Jenis versi";
+"tour.step.versions_filter.body" = "Pilih Keluaran untuk binaan stabil, Gambar untuk binaan ujian atau Lama untuk versi lama.";
+"tour.step.versions_loader.title" = "Pemuat Mod";
+"tour.step.versions_loader.body" = "Pilih Vanila untuk permainan yang tidak diubah suai, atau Fabric, Forge, Quilt atau NeoForge untuk memasang mod.";
+"tour.step.mod_loader.note" = "Jangan pasang mod apabila menggunakan Minecraft Vanila.";
+"tour.step.versions_list.title" = "Senarai versi";
+"tour.step.versions_list.body" = "Pilih versi Minecraft untuk dipasang. Untuk Forge dan NeoForge, pilih binaan pemuat seterusnya.";
+"tour.step.versions_import.title" = "Import .jar";
+"tour.step.versions_import.body" = "Sudah mempunyai permainan atau pemasang .jar? Import ia di sini untuk melancarkan atau memasang.";
+"tour.step.mod_search.title" = "Cari mod";
+"tour.step.mod_search.body" = "Cari mod mengikut nama atau kata kunci.";
+"tour.step.mod_source.title" = "Sumber mod";
+"tour.step.mod_source.body" = "Tukar antara Modrinth dan CurseForge.";
+"tour.step.mod_all_mods.title" = "Semua Mod";
+"tour.step.mod_all_mods.body" = "Togol penapis keserasian untuk versi dan pemuat pilihan anda untuk menyemak imbas setiap mod.";
+"tour.step.mod_list.title" = "Senarai mod";
+"tour.step.mod_list.body" = "Buka mod untuk melihat butiran, versi yang disokong dan pasangkannya dengan satu ketikan.";

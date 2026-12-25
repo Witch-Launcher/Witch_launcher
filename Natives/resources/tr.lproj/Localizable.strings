@@ -2112,3 +2112,32 @@ Bu seçenek varsayılan JitStreamer sunucusunu kullanıyorsanız olduğu gibi b�
 "tour.step.backup.body" = "Gerektiğinde geri yükleyebilmeniz için dünyaları, modları ve yapılandırmaları yedekleyin.";
 "tour.step.launch.title" = "Minecraft'i başlat";
 "tour.step.launch.body" = "Oyunu seçilen hesap ve sürümle başlatın.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Hesap";
+"tour.part.account.subtitle" = "Bir hesap ekleyin ve kayıtlı hesapları yönetin.";
+"tour.part.versions.title" = "Oyun Sürümleri";
+"tour.part.versions.subtitle" = "Sürüm Ekle'yi açın ve ne yükleneceğini seçin.";
+"tour.part.mod.title" = "Mod sekmesi";
+"tour.part.mod.subtitle" = "Modları arayın, filtreleyin ve tarayın.";
+"tour.step.account_add.title" = "Hesap ekle";
+"tour.step.account_add.body" = "Microsoft, Ely.by ile oturum açmak veya çevrimdışı bir hesap oluşturmak için + Ekle'ye dokunun.";
+"tour.step.account_list.title" = "Kayıtlı hesaplar";
+"tour.step.account_list.body" = "Aktif hesabı değiştirin, yeniden adlandırın veya görünümünü ve pelerini yönetin.";
+"tour.step.versions_filter.title" = "Sürüm türü";
+"tour.step.versions_filter.body" = "Kararlı sürümler için Sürüm'ü, test sürümleri için Anlık Görüntü'yü veya eski sürümler için Eski'yi seçin.";
+"tour.step.versions_loader.title" = "Mod Yükleyici";
+"tour.step.versions_loader.body" = "Modsuz oyun için Vanilya'yı veya modları yüklemek için Fabric, Forge, Quilt veya NeoForge'u seçin.";
+"tour.step.mod_loader.note" = "Minecraft Vanilya kullanırken mod yüklemeyin.";
+"tour.step.versions_list.title" = "Sürüm listesi";
+"tour.step.versions_list.body" = "Yüklemek için bir Minecraft sürümü seçin. Forge ve NeoForge için daha sonra bir yükleyici yapısı seçin.";
+"tour.step.versions_import.title" = ".jar'ı içe aktar";
+"tour.step.versions_import.body" = "Zaten bir oyununuz veya yükleyici .jar'ınız var mı? Başlatmak veya yüklemek için buraya aktarın.";
+"tour.step.mod_search.title" = "Modları arayın";
+"tour.step.mod_search.body" = "Ada veya anahtar kelimeye göre bir mod arayın.";
+"tour.step.mod_source.title" = "Mod kaynağı";
+"tour.step.mod_source.body" = "Modrinth ve CurseForge arasında geçiş yapın.";
+"tour.step.mod_all_mods.title" = "Tüm Modlar";
+"tour.step.mod_all_mods.body" = "Her moda göz atmak için seçtiğiniz sürüm ve yükleyici için uyumluluk filtrelerini değiştirin.";
+"tour.step.mod_list.title" = "Mod listesi";
+"tour.step.mod_list.body" = "Ayrıntıları, desteklenen sürümleri görüntülemek ve tek dokunuşla yüklemek için bir mod açın.";

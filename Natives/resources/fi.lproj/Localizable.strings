@@ -2067,3 +2067,32 @@
 "tour.step.backup.body" = "Varmuuskopioi maailmoja, modeja ja määrityksiä, jotta voit palauttaa ne tarvittaessa.";
 "tour.step.launch.title" = "Käynnistä Minecraft";
 "tour.step.launch.body" = "Aloita peli valitulla tilillä ja versiolla.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Tili";
+"tour.part.account.subtitle" = "Lisää tili ja hallitse tallennettuja tilejä.";
+"tour.part.versions.title" = "Pelien versiot";
+"tour.part.versions.subtitle" = "Avaa Lisää versio ja valitse asennettava versio.";
+"tour.part.mod.title" = "Mod-välilehti";
+"tour.part.mod.subtitle" = "Etsi, suodata ja selaa modeja.";
+"tour.step.account_add.title" = "Lisää tili";
+"tour.step.account_add.body" = "Napauta + Lisää kirjautuaksesi sisään tunnuksella Microsoft, Ely.by tai luo offline-tili.";
+"tour.step.account_list.title" = "Tallennetut tilit";
+"tour.step.account_list.body" = "Vaihda aktiivista tiliä, nimeä se uudelleen tai hallitse sen ulkoasua ja viitta.";
+"tour.step.versions_filter.title" = "Version tyyppi";
+"tour.step.versions_filter.body" = "Valitse Release vakaille koontiversioille, Snapshot testiversioille tai Vanha vanhoille versioille.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Valitse Vanilla modifioimatonta peliä varten tai Fabric, Forge, Quilt tai NeoForge asentaaksesi modit.";
+"tour.step.mod_loader.note" = "Älä asenna modeja, kun käytät Minecraft Vanillaa.";
+"tour.step.versions_list.title" = "Versioluettelo";
+"tour.step.versions_list.body" = "Valitse asennettava Minecraft-versio. Valitse Forgelle ja NeoForgelle seuraavaksi kuormaimen kokoonpano.";
+"tour.step.versions_import.title" = "Tuo .jar";
+"tour.step.versions_import.body" = "Onko sinulla jo peli tai asennusohjelma .jar? Tuo se tänne käynnistääksesi tai asentaaksesi.";
+"tour.step.mod_search.title" = "Etsi modit";
+"tour.step.mod_search.body" = "Etsi moda nimellä tai avainsanalla.";
+"tour.step.mod_source.title" = "Mod-lähde";
+"tour.step.mod_source.body" = "Vaihda välillä Modrinth ja CurseForge.";
+"tour.step.mod_all_mods.title" = "Kaikki modit";
+"tour.step.mod_all_mods.body" = "Voit selata jokaista modia vaihtamalla yhteensopivuussuodattimet valitsemallesi versiolle ja lataajalle.";
+"tour.step.mod_list.title" = "Mod lista";
+"tour.step.mod_list.body" = "Avaa mod nähdäksesi tiedot, tuetut versiot ja asenna se yhdellä napautuksella.";

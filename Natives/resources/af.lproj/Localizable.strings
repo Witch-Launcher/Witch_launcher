@@ -2069,3 +2069,32 @@
 "tour.step.backup.body" = "Rugsteun wêrelde, mods en konfigurasie sodat jy dit kan herstel wanneer nodig.";
 "tour.step.launch.title" = "Begin Minecraft";
 "tour.step.launch.body" = "Begin die speletjie met die gekose rekening en weergawe.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Rekening";
+"tour.part.account.subtitle" = "Voeg 'n rekening by en bestuur gestoorde rekeninge.";
+"tour.part.versions.title" = "Spelweergawes";
+"tour.part.versions.subtitle" = "Maak Voeg weergawe oop en kies wat om te installeer.";
+"tour.part.mod.title" = "Mod-oortjie";
+"tour.part.mod.subtitle" = "Soek, filter en blaai deur mods.";
+"tour.step.account_add.title" = "Voeg rekening by";
+"tour.step.account_add.body" = "Tik + Voeg by om aan te meld met Microsoft, Ely.by of skep 'n vanlyn rekening.";
+"tour.step.account_list.title" = "Gestoorde rekeninge";
+"tour.step.account_list.body" = "Verander die aktiewe rekening, hernoem dit of bestuur sy vel en kaap.";
+"tour.step.versions_filter.title" = "Weergawe tipe";
+"tour.step.versions_filter.body" = "Kies Vrystelling vir stabiele weergawes, Snapshot vir toetsbou of Oud vir verouderde weergawes.";
+"tour.step.versions_loader.title" = "Mod-laaier";
+"tour.step.versions_loader.body" = "Kies Vanilla vir ongemodifiseerde spel, of Fabric, Forge, Quilt of NeoForge om mods te installeer.";
+"tour.step.mod_loader.note" = "Moenie mods installeer wanneer jy Minecraft Vanilla gebruik.";
+"tour.step.versions_list.title" = "Weergawe lys";
+"tour.step.versions_list.body" = "Kies 'n Minecraft weergawe om te installeer. Vir Forge en NeoForge, kies 'n volgende laaierbou.";
+"tour.step.versions_import.title" = "Voer .jar in";
+"tour.step.versions_import.body" = "Het jy reeds 'n speletjie of installeerder .jar? Voer dit hier in om te begin of te installeer.";
+"tour.step.mod_search.title" = "Soek mods";
+"tour.step.mod_search.body" = "Soek vir 'n mod volgens naam of sleutelwoord.";
+"tour.step.mod_source.title" = "Mod bron";
+"tour.step.mod_source.body" = "Skakel tussen Modrinth en CurseForge.";
+"tour.step.mod_all_mods.title" = "Alle mods";
+"tour.step.mod_all_mods.body" = "Wissel verenigbaarheidsfilters vir jou geselekteerde weergawe en laaier om deur elke mod te blaai.";
+"tour.step.mod_list.title" = "Mod lys";
+"tour.step.mod_list.body" = "Maak 'n mod oop om besonderhede, ondersteunde weergawes te sien en installeer dit met een tik.";

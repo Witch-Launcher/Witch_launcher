@@ -2119,3 +2119,32 @@
 "tour.step.backup.body" = "Zálohujte světy, mody a konfiguraci, abyste je mohli v případě potřeby obnovit.";
 "tour.step.launch.title" = "Spustit Minecraft";
 "tour.step.launch.body" = "Spusťte hru s vybraným účtem a verzí.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "účet";
+"tour.part.account.subtitle" = "Přidejte účet a spravujte uložené účty.";
+"tour.part.versions.title" = "Verze her";
+"tour.part.versions.subtitle" = "Otevřete Přidat verzi a vyberte, co chcete nainstalovat.";
+"tour.part.mod.title" = "Karta Mod";
+"tour.part.mod.subtitle" = "Hledejte, filtrujte a procházejte mody.";
+"tour.step.account_add.title" = "Přidat účet";
+"tour.step.account_add.body" = "Tap + Add to sign in with Microsoft, Ely.by or create an offline account.";
+"tour.step.account_list.title" = "Uložené účty";
+"tour.step.account_list.body" = "Switch the active account, rename it or manage its skin and cape.";
+"tour.step.versions_filter.title" = "Typ verze";
+"tour.step.versions_filter.body" = "Choose Release for stable builds, Snapshot for test builds or Old for legacy versions.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Pick Vanilla for unmodded play, or Fabric, Forge, Quilt or NeoForge to install mods.";
+"tour.step.mod_loader.note" = "Při používání Minecraft Vanilla neinstalujte mody.";
+"tour.step.versions_list.title" = "Seznam verzí";
+"tour.step.versions_list.body" = "Vyberte verzi Minecraft, kterou chcete nainstalovat. For Forge and NeoForge, pick a loader build next.";
+"tour.step.versions_import.title" = "Importovat .jar";
+"tour.step.versions_import.body" = "Máte již hru nebo instalační soubor .jar? Importujte jej sem pro spuštění nebo instalaci.";
+"tour.step.mod_search.title" = "Hledat mody";
+"tour.step.mod_search.body" = "Vyhledejte mod podle názvu nebo klíčového slova.";
+"tour.step.mod_source.title" = "Zdroj modu";
+"tour.step.mod_source.body" = "Přepínejte mezi Modrinth a CurseForge.";
+"tour.step.mod_all_mods.title" = "Všechny mody";
+"tour.step.mod_all_mods.body" = "Toggle compatibility filters for your selected version and loader to browse every mod.";
+"tour.step.mod_list.title" = "Seznam modů";
+"tour.step.mod_list.body" = "Open a mod to view details, supported versions and install it with one tap.";

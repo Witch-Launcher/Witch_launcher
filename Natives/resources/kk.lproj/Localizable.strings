@@ -2078,3 +2078,32 @@
 "tour.step.backup.body" = "Дүниелердің, модтардың және конфигурацияның сақтық көшірмесін жасаңыз, осылайша қажет кезде оларды қалпына келтіре аласыз.";
 "tour.step.launch.title" = "Іске қосу Minecraft";
 "tour.step.launch.body" = "Ойынды таңдалған есептік жазбамен және нұсқамен бастаңыз.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Есептік жазба";
+"tour.part.account.subtitle" = "Тіркелгіні қосыңыз және сақталған тіркелгілерді басқарыңыз.";
+"tour.part.versions.title" = "Ойын нұсқалары";
+"tour.part.versions.subtitle" = "Нұсқа қосуды ашып, нені орнату керектігін таңдаңыз.";
+"tour.part.mod.title" = "Мод қойындысы";
+"tour.part.mod.subtitle" = "Модтарды іздеңіз, сүзіңіз және шолыңыз.";
+"tour.step.account_add.title" = "Есептік жазба қосу";
+"tour.step.account_add.body" = "Microsoft, Ely.by арқылы кіру немесе офлайн тіркелгі жасау үшін + Қосу түймесін түртіңіз.";
+"tour.step.account_list.title" = "Сақталған тіркелгілер";
+"tour.step.account_list.body" = "Белсенді есептік жазбаны ауыстырыңыз, оның атын өзгертіңіз немесе оның мұқабасы мен қақпағын басқарыңыз.";
+"tour.step.versions_filter.title" = "Нұсқа түрі";
+"tour.step.versions_filter.body" = "Тұрақты құрастырулар үшін Шығаруды, сынақ құрастырулары үшін суретті немесе ескі нұсқалар үшін Ескі параметрін таңдаңыз.";
+"tour.step.versions_loader.title" = "Мод жүктеуші";
+"tour.step.versions_loader.body" = "Модификацияланбаған ойнау үшін Ванильді таңдаңыз немесе модтерді орнату үшін Fabric, Forge, Quilt немесе NeoForge таңдаңыз.";
+"tour.step.mod_loader.note" = "Minecraft Ванильді пайдаланған кезде модтарды орнатпаңыз.";
+"tour.step.versions_list.title" = "Нұсқалар тізімі";
+"tour.step.versions_list.body" = "Орнату үшін Minecraft нұсқасын таңдаңыз. Forge және NeoForge үшін келесі жүктеу құралын таңдаңыз.";
+"tour.step.versions_import.title" = ".jar импорттау";
+"tour.step.versions_import.body" = "Ойын немесе орнатушы .jar бар ма? Іске қосу немесе орнату үшін оны осында импорттаңыз.";
+"tour.step.mod_search.title" = "Модтарды іздеу";
+"tour.step.mod_search.body" = "Модты атау немесе кілт сөз бойынша іздеңіз.";
+"tour.step.mod_source.title" = "Мод көзі";
+"tour.step.mod_source.body" = "Modrinth және CurseForge арасында ауысыңыз.";
+"tour.step.mod_all_mods.title" = "Барлық модтар";
+"tour.step.mod_all_mods.body" = "Таңдалған нұсқа мен жүктеуші үшін үйлесімділік сүзгілерін ауыстырып-қосыңыз.";
+"tour.step.mod_list.title" = "Модтар тізімі";
+"tour.step.mod_list.body" = "Мәліметтерді, қолдау көрсетілетін нұсқаларды көру және оны бір түрту арқылы орнату үшін режимді ашыңыз.";

@@ -378,6 +378,7 @@ static void WalkPresentedForScale(UIViewController *from, CGFloat scale, ThemeMa
 - (void)applyUIScaleToAllWindows {
     Class rootClass = NSClassFromString(@"AmethystRootViewController");
     Class appSheetHostClass = NSClassFromString(@"AppSheetHostVC");
+    Class guideClass = NSClassFromString(@"WitchGuideViewController");
     Class gameClass = NSClassFromString(@"SurfaceViewController");
     CGFloat scale = _uiScale;
     if (scale <= 0) scale = 1.0;
@@ -391,6 +392,7 @@ static void WalkPresentedForScale(UIViewController *from, CGFloat scale, ThemeMa
         UIViewController *root = window.rootViewController;
         BOOL zoomable = (rootClass && root && [root isKindOfClass:rootClass]) ||
             (root && [root conformsToProtocol:NSProtocolFromString(@"WitchRootHost")]) ||
+            (guideClass && root && [root isKindOfClass:guideClass]) ||
             (appSheetHostClass && root && [root isKindOfClass:appSheetHostClass]);
         if (zoomable) {
             [self applyUIScaleToRootView:root.view inWindow:window];

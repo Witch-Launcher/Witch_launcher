@@ -2067,3 +2067,32 @@
 "tour.step.backup.body" = "वर्ल्ड, मॉड और कॉन्फ़िगरेशन का बैकअप लें ताकि जरूरत पड़ने पर आप उन्हें पुनर्स्थापित कर सकें।";
 "tour.step.launch.title" = "लॉन्च Minecraft";
 "tour.step.launch.body" = "चयनित खाते और संस्करण के साथ खेल प्रारंभ करें।";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "खाता";
+"tour.part.account.subtitle" = "एक खाता जोड़ें और सहेजे गए खाते प्रबंधित करें।";
+"tour.part.versions.title" = "खेल संस्करण";
+"tour.part.versions.subtitle" = "संस्करण जोड़ें खोलें और चुनें कि क्या इंस्टॉल करना है।";
+"tour.part.mod.title" = "मॉड टैब";
+"tour.part.mod.subtitle" = "मॉड खोजें, फ़िल्टर करें और ब्राउज़ करें।";
+"tour.step.account_add.title" = "खाता जोड़ें";
+"tour.step.account_add.body" = "Microsoft, Ely.by के साथ साइन इन करने के लिए + जोड़ें पर टैप करें या एक ऑफ़लाइन खाता बनाएं।";
+"tour.step.account_list.title" = "सहेजे गए खाते";
+"tour.step.account_list.body" = "सक्रिय खाते को स्विच करें, उसका नाम बदलें या उसकी त्वचा और केप को प्रबंधित करें।";
+"tour.step.versions_filter.title" = "संस्करण प्रकार";
+"tour.step.versions_filter.body" = "स्थिर बिल्ड के लिए रिलीज़, परीक्षण बिल्ड के लिए स्नैपशॉट या पुराने संस्करणों के लिए पुराना चुनें।";
+"tour.step.versions_loader.title" = "मॉड लोडर";
+"tour.step.versions_loader.body" = "अनमॉडेड प्ले के लिए वेनिला चुनें, या मॉड स्थापित करने के लिए फैब्रिक, फोर्ज, क्विल्ट या नियोफोर्ज चुनें।";
+"tour.step.mod_loader.note" = "Minecraft वेनिला का उपयोग करते समय मॉड इंस्टॉल न करें।";
+"tour.step.versions_list.title" = "संस्करण सूची";
+"tour.step.versions_list.body" = "इंस्टॉल करने के लिए Minecraft संस्करण चुनें। फोर्ज और नियोफोर्ज के लिए, आगे एक लोडर बिल्ड चुनें।";
+"tour.step.versions_import.title" = "आयात .jar";
+"tour.step.versions_import.body" = "क्या आपके पास पहले से कोई गेम या इंस्टॉलर .jar है? लॉन्च या इंस्टॉल करने के लिए इसे यहां आयात करें।";
+"tour.step.mod_search.title" = "मॉड खोजें";
+"tour.step.mod_search.body" = "नाम या कीवर्ड द्वारा मॉड खोजें।";
+"tour.step.mod_source.title" = "मॉड स्रोत";
+"tour.step.mod_source.body" = "Modrinth और CurseForge के बीच स्विच करें।";
+"tour.step.mod_all_mods.title" = "सभी मॉड";
+"tour.step.mod_all_mods.body" = "प्रत्येक मॉड को ब्राउज़ करने के लिए अपने चयनित संस्करण और लोडर के लिए संगतता फ़िल्टर टॉगल करें।";
+"tour.step.mod_list.title" = "मॉड सूची";
+"tour.step.mod_list.body" = "विवरण, समर्थित संस्करण देखने के लिए एक मॉड खोलें और इसे एक टैप से इंस्टॉल करें।";

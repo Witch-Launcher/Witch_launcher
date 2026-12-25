@@ -3412,6 +3412,12 @@ static __weak AccountPopupMenu *gActiveAccountPopupMenu;
     }] resume];
 }
 
+- (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier {
+    if ([identifier isEqualToString:@"account.add"]) return _addButton;
+    if ([identifier isEqualToString:@"account.list"]) return (_panelsStack.hidden || _listPanel.hidden) ? nil : _listPanel;
+    return nil;
+}
+
 @end
 
 NS_ASSUME_NONNULL_END

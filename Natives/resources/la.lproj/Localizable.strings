@@ -2067,3 +2067,32 @@
 "tour.step.backup.body" = "Terga mundi, modi et configurationis, ut eas cum opus fuerit restituere possis.";
 "tour.step.launch.title" = "Lorem Minecraft";
 "tour.step.launch.body" = "Committitur ludum cum delectis ratio et versio.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Ratio";
+"tour.part.account.subtitle" = "Rationem adde et rationes servatas administrare.";
+"tour.part.versions.title" = "Ludus Versiones";
+"tour.part.versions.subtitle" = "Aperi Versionem addere et elige quid instituas.";
+"tour.part.mod.title" = "Mod tab";
+"tour.part.mod.subtitle" = "Quaerere, spargere et percurrere mods.";
+"tour.step.account_add.title" = "Addere rationem";
+"tour.step.account_add.body" = "Tap + Add to sign in with Microsoft, Ely.by vel rationem an offline creo.";
+"tour.step.account_list.title" = "Salvus rationes";
+"tour.step.account_list.body" = "Ratio activam commuta, eam renominare vel eius cutem et capam administrare.";
+"tour.step.versions_filter.title" = "Genus version";
+"tour.step.versions_filter.body" = "Elige Dimissiones aedificationum stabilium, Snapshot pro test aedificationum vel Veterum ad versiones legatas.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Delige Vanilla ad fabulae immoderatae vel Fabricae, Forge, Quilt vel NeoForge ad mods instituendi.";
+"tour.step.mod_loader.note" = "Modi non inaugurari cum utens Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Versionis list";
+"tour.step.versions_list.body" = "Elige Minecraft versionem ut instituat. Pro Forge et NeoForge, elige oneratus deinde aedificare.";
+"tour.step.versions_import.title" = "Import .jar";
+"tour.step.versions_import.body" = "Habesne ludum vel instrumentum .jar? Hinc importare, ut Lorem vel install.";
+"tour.step.mod_search.title" = "Quaerere mods";
+"tour.step.mod_search.body" = "Quaere modum nomine vel keyword.";
+"tour.step.mod_source.title" = "Mod source";
+"tour.step.mod_source.body" = "Commutandum inter Modrinth et CurseForge.";
+"tour.step.mod_all_mods.title" = "Omnes Mods";
+"tour.step.mod_all_mods.body" = "Filtra toggle compatibilitas pro version delectu et oneratus ad modum percurrere omnem.";
+"tour.step.mod_list.title" = "Mod album";
+"tour.step.mod_list.body" = "Modum aperire ad singula videnda, versiones confirmanda et unum sonum instituendum.";

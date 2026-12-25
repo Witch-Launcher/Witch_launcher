@@ -2082,3 +2082,32 @@
 "tour.step.backup.body" = "สำรองข้อมูลโลก ม็อด และการกำหนดค่า เพื่อให้คุณสามารถกู้คืนได้เมื่อจำเป็น";
 "tour.step.launch.title" = "เปิดตัว Minecraft";
 "tour.step.launch.body" = "เริ่มเกมด้วยบัญชีและเวอร์ชันที่เลือก";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "บัญชี";
+"tour.part.account.subtitle" = "เพิ่มบัญชีและจัดการบัญชีที่บันทึกไว้";
+"tour.part.versions.title" = "เวอร์ชันเกม";
+"tour.part.versions.subtitle" = "เปิด Add Version แล้วเลือกว่าจะติดตั้งอะไร";
+"tour.part.mod.title" = "แท็บม็อด";
+"tour.part.mod.subtitle" = "ค้นหา กรอง และเรียกดูม็อด";
+"tour.step.account_add.title" = "เพิ่มบัญชี";
+"tour.step.account_add.body" = "แตะ + เพิ่มเพื่อลงชื่อเข้าใช้ด้วย Microsoft, Ely.by หรือสร้างบัญชีออฟไลน์";
+"tour.step.account_list.title" = "บัญชีที่บันทึกไว้";
+"tour.step.account_list.body" = "สลับบัญชีที่ใช้งานอยู่ เปลี่ยนชื่อ หรือจัดการสกินและเสื้อคลุม";
+"tour.step.versions_filter.title" = "ประเภทเวอร์ชัน";
+"tour.step.versions_filter.body" = "เลือก Release สำหรับรุ่นที่เสถียร, Snapshot สำหรับรุ่นทดสอบ หรือ Old สำหรับเวอร์ชันเก่า";
+"tour.step.versions_loader.title" = "ตัวโหลด Mod";
+"tour.step.versions_loader.body" = "เลือก Vanilla สำหรับการเล่นแบบไม่มีม็อด หรือ Fabric, Forge, Quilt หรือ NeoForge เพื่อติดตั้งม็อด";
+"tour.step.mod_loader.note" = "อย่าติดตั้ง mods เมื่อใช้ Minecraft Vanilla";
+"tour.step.versions_list.title" = "รายการเวอร์ชัน";
+"tour.step.versions_list.body" = "เลือกเวอร์ชัน Minecraft ที่จะติดตั้ง สำหรับ Forge และ NeoForge ให้เลือกบิลด์ตัวโหลดถัดไป";
+"tour.step.versions_import.title" = "นำเข้า .jar";
+"tour.step.versions_import.body" = "มีเกมหรือตัวติดตั้ง .jar แล้วหรือยัง? นำเข้าที่นี่เพื่อเปิดใช้หรือติดตั้ง";
+"tour.step.mod_search.title" = "ค้นหาม็อด";
+"tour.step.mod_search.body" = "ค้นหา mod ด้วยชื่อหรือคำหลัก";
+"tour.step.mod_source.title" = "แหล่งที่มาของม็อด";
+"tour.step.mod_source.body" = "สลับระหว่าง Modrinth และ CurseForge";
+"tour.step.mod_all_mods.title" = "โมเดอเรเตอร์ทั้งหมด";
+"tour.step.mod_all_mods.body" = "สลับตัวกรองความเข้ากันได้สำหรับเวอร์ชันและตัวโหลดที่คุณเลือกเพื่อเรียกดู mod ทุกตัว";
+"tour.step.mod_list.title" = "รายการม็อด";
+"tour.step.mod_list.body" = "เปิด mod เพื่อดูรายละเอียด เวอร์ชันที่รองรับ และติดตั้งได้ด้วยการแตะเพียงครั้งเดียว";

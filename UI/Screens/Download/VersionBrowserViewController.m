@@ -13,6 +13,8 @@
 @interface VersionBrowserViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate>
 @property (nonatomic) UISegmentedControl *typeFilter;
 @property (nonatomic) UIButton *loaderButton;
+@property (nonatomic) UIButton *importButton;
+@property (nonatomic) BOOL inlineImportAction;
 @property (nonatomic) UITableView *tableView;
 @property (nonatomic) UIActivityIndicatorView *spinner;
 @property (nonatomic) UILabel *statusLabel;
@@ -49,7 +51,23 @@ static NSArray *kLoaders;
 
 - (void)setup {
     self.navigationItem.title = @"Game Versions";
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:localize(@"jar.execute", nil) style:UIBarButtonItemStylePlain target:self action:@selector(importJar)];
+    _importButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _importButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    [_importButton setTitle:localize(@"jar.execute", nil) forState:UIControlStateNormal];
+    [_importButton addTarget:self action:@selector(importJar) forControlEvents:UIControlEventTouchUpInside];
+#if TARGET_OS_MACCATALYST
+    _inlineImportAction = self.prefersInlineImportAction;
+#endif
+    if (_inlineImportAction) {
+        _importButton.layer.cornerRadius = 8;
+        _importButton.layer.borderWidth = 1;
+        _importButton.translatesAutoresizingMaskIntoConstraints = NO;
+        _importButton.contentEdgeInsets = UIEdgeInsetsMake(8, 12, 8, 12);
+        [self.view addSubview:_importButton];
+    } else {
+        [_importButton sizeToFit];
+        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:_importButton];
+    }
 
     _typeFilter = [[UISegmentedControl alloc] initWithItems:@[@"Release", @"Snapshot", @"Old"]];
     _typeFilter.translatesAutoresizingMaskIntoConstraints = NO;
@@ -109,6 +127,13 @@ static NSArray *kLoaders;
         [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [_tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
     ]];
+
+    if (_inlineImportAction) {
+        [NSLayoutConstraint activateConstraints:@[
+            [_importButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12.0],
+            [_importButton.centerYAnchor constraintEqualToAnchor:_typeFilter.centerYAnchor],
+        ]];
+    }
 }
 
 - (void)updateColors {
@@ -118,7 +143,20 @@ static NSArray *kLoaders;
     _loaderButton.tintColor = theme.primaryTextColor;
     _loaderButton.backgroundColor = theme.cardBackgroundColor;
     _loaderButton.layer.borderColor = theme.separatorColor.CGColor;
+    _importButton.tintColor = theme.accentColor;
+    if (_inlineImportAction) {
+        _importButton.backgroundColor = theme.cardBackgroundColor;
+        _importButton.layer.borderColor = theme.separatorColor.CGColor;
+    }
     _statusLabel.textColor = theme.secondaryTextColor;
+}
+
+- (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier {
+    if ([identifier isEqualToString:@"versions.filter"]) return _typeFilter;
+    if ([identifier isEqualToString:@"versions.loader"]) return _loaderButton;
+    if ([identifier isEqualToString:@"versions.list"]) return (_tableView.hidden || _tableView.alpha <= 0.05) ? nil : _tableView;
+    if ([identifier isEqualToString:@"versions.import"]) return _importButton;
+    return nil;
 }
 
 - (void)updateLoaderButton {

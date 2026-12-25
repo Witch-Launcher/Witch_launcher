@@ -2117,3 +2117,32 @@
 "tour.step.backup.body" = "Создавайте резервные копии миров, модов и конфигурации, чтобы при необходимости можно было восстановить их.";
 "tour.step.launch.title" = "Запустить Minecraft";
 "tour.step.launch.body" = "Запустите игру с выбранной учетной записью и версией.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Аккаунт";
+"tour.part.account.subtitle" = "Добавьте учетную запись и управляйте сохраненными учетными записями.";
+"tour.part.versions.title" = "Версии игры";
+"tour.part.versions.subtitle" = "Откройте «Добавить версию» и выберите, что установить.";
+"tour.part.mod.title" = "Вкладка «Мод»";
+"tour.part.mod.subtitle" = "Ищите, фильтруйте и просматривайте моды.";
+"tour.step.account_add.title" = "Добавить аккаунт";
+"tour.step.account_add.body" = "Нажмите + Добавить, чтобы войти через Microsoft, Ely.by или создать офлайн-аккаунт.";
+"tour.step.account_list.title" = "Сохраненные аккаунты";
+"tour.step.account_list.body" = "Переключите активную учетную запись, переименуйте ее или управляйте ее скином и плащом.";
+"tour.step.versions_filter.title" = "Тип версии";
+"tour.step.versions_filter.body" = "Выберите «Выпуск» для стабильных сборок, «Снимок» для тестовых сборок или «Старый» для устаревших версий.";
+"tour.step.versions_loader.title" = "Загрузчик модов";
+"tour.step.versions_loader.body" = "Выберите Vanilla для игры без модов или Fabric, Forge, Quilt или NeoForge для установки модов.";
+"tour.step.mod_loader.note" = "Не устанавливайте моды при использовании Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Список версий";
+"tour.step.versions_list.body" = "Выберите версию Minecraft для установки. Для Forge и NeoForge выберите следующую сборку загрузчика.";
+"tour.step.versions_import.title" = "Импортировать .jar";
+"tour.step.versions_import.body" = "У вас уже есть игра или установщик .jar? Импортируйте его сюда, чтобы запустить или установить.";
+"tour.step.mod_search.title" = "Поиск модов";
+"tour.step.mod_search.body" = "Найдите мод по названию или ключевому слову.";
+"tour.step.mod_source.title" = "Источник мода";
+"tour.step.mod_source.body" = "Переключение между Modrinth и CurseForge.";
+"tour.step.mod_all_mods.title" = "Все моды";
+"tour.step.mod_all_mods.body" = "Переключите фильтры совместимости для выбранной вами версии и загрузчика, чтобы просмотреть каждый мод.";
+"tour.step.mod_list.title" = "Список модов";
+"tour.step.mod_list.body" = "Откройте мод, чтобы просмотреть подробную информацию, поддерживаемые версии и установить его одним нажатием.";

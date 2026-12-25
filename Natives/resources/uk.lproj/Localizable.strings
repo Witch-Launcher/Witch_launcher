@@ -2117,3 +2117,32 @@
 "tour.step.backup.body" = "Створюйте резервні копії світів, модів і конфігурації, щоб ви могли відновити їх у разі потреби.";
 "tour.step.launch.title" = "Запуск Minecraft";
 "tour.step.launch.body" = "Запустіть гру з вибраним обліковим записом і версією.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Обліковий запис";
+"tour.part.account.subtitle" = "Додайте обліковий запис і керуйте збереженими обліковими записами.";
+"tour.part.versions.title" = "Версії гри";
+"tour.part.versions.subtitle" = "Відкрийте Додати версію та виберіть, що встановити.";
+"tour.part.mod.title" = "Вкладка Mod";
+"tour.part.mod.subtitle" = "Пошук, фільтрація та перегляд модів.";
+"tour.step.account_add.title" = "Додати акаунт";
+"tour.step.account_add.body" = "Натисніть + Додати, щоб увійти за допомогою Microsoft, Ely.by або створити обліковий запис офлайн.";
+"tour.step.account_list.title" = "Збережені акаунти";
+"tour.step.account_list.body" = "Змініть активний обліковий запис, перейменуйте його або керуйте його шкірою та накидкою.";
+"tour.step.versions_filter.title" = "Тип версії";
+"tour.step.versions_filter.body" = "Виберіть Release для стабільних збірок, Snapshot для тестових збірок або Old для застарілих версій.";
+"tour.step.versions_loader.title" = "Завантажувач модів";
+"tour.step.versions_loader.body" = "Виберіть Vanilla для гри без модифікацій або Fabric, Forge, Quilt або NeoForge для встановлення модів.";
+"tour.step.mod_loader.note" = "Не встановлюйте моди під час використання Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Список версій";
+"tour.step.versions_list.body" = "Виберіть версію Minecraft для встановлення. Для Forge і NeoForge виберіть збірку завантажувача.";
+"tour.step.versions_import.title" = "Імпорт .jar";
+"tour.step.versions_import.body" = "Вже маєте гру чи інсталятор .jar? Імпортуйте його сюди, щоб запустити або встановити.";
+"tour.step.mod_search.title" = "Пошук модів";
+"tour.step.mod_search.body" = "Шукайте мод за назвою або ключовим словом.";
+"tour.step.mod_source.title" = "Джерело мода";
+"tour.step.mod_source.body" = "Перемикання між Modrinth і CurseForge.";
+"tour.step.mod_all_mods.title" = "Всі моди";
+"tour.step.mod_all_mods.body" = "Перемикайте фільтри сумісності для вибраної версії та завантажувача, щоб переглядати кожен мод.";
+"tour.step.mod_list.title" = "Список модів";
+"tour.step.mod_list.body" = "Відкрийте мод, щоб переглянути деталі, підтримувані версії та встановити його одним дотиком.";

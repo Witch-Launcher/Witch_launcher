@@ -2088,3 +2088,32 @@
 "tour.step.backup.body" = "Faceți copii de rezervă pentru lumi, moduri și configurații, astfel încât să le puteți restaura atunci când este necesar.";
 "tour.step.launch.title" = "Lansați Minecraft";
 "tour.step.launch.body" = "Începeți jocul cu contul și versiunea selectate.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Cont";
+"tour.part.account.subtitle" = "Adăugați un cont și gestionați conturile salvate.";
+"tour.part.versions.title" = "Versiuni de joc";
+"tour.part.versions.subtitle" = "Deschideți Adăugare versiune și alegeți ce să instalați.";
+"tour.part.mod.title" = "Fila Mod";
+"tour.part.mod.subtitle" = "Caută, filtrează și răsfoiește modurile.";
+"tour.step.account_add.title" = "Adăugați cont";
+"tour.step.account_add.body" = "Atingeți + Adaugă pentru a vă conecta cu Microsoft, Ely.by sau creați un cont offline.";
+"tour.step.account_list.title" = "Conturi salvate";
+"tour.step.account_list.body" = "Schimbați contul activ, redenumiți-l sau gestionați-i pielea și pelerină.";
+"tour.step.versions_filter.title" = "Tip versiune";
+"tour.step.versions_filter.body" = "Alegeți Lansare pentru versiuni stabile, Snapshot pentru versiuni de testare sau Vechi pentru versiunile vechi.";
+"tour.step.versions_loader.title" = "Încărcător de mod";
+"tour.step.versions_loader.body" = "Alegeți Vanilla pentru a juca nemodificat sau Fabric, Forge, Quilt sau NeoForge pentru a instala modificări.";
+"tour.step.mod_loader.note" = "Nu instalați mod-uri când utilizați Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Lista de versiuni";
+"tour.step.versions_list.body" = "Alegeți o versiune Minecraft de instalat. Pentru Forge și NeoForge, alegeți următoarea versiune de încărcător.";
+"tour.step.versions_import.title" = "Import .jar";
+"tour.step.versions_import.body" = "Aveți deja un joc sau un program de instalare .jar? Importați-l aici pentru a lansa sau instala.";
+"tour.step.mod_search.title" = "Căutați moduri";
+"tour.step.mod_search.body" = "Căutați un mod după nume sau cuvânt cheie.";
+"tour.step.mod_source.title" = "Sursa mod";
+"tour.step.mod_source.body" = "Comutați între Modrinth și CurseForge.";
+"tour.step.mod_all_mods.title" = "Toate modurile";
+"tour.step.mod_all_mods.body" = "Comutați filtrele de compatibilitate pentru versiunea și încărcătorul selectați pentru a răsfoi fiecare mod.";
+"tour.step.mod_list.title" = "Lista de mod";
+"tour.step.mod_list.body" = "Deschideți un mod pentru a vedea detalii, versiuni acceptate și instalați-l cu o singură atingere.";

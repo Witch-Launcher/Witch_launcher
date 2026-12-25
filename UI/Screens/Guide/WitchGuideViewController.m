@@ -1,4 +1,7 @@
 #import "WitchGuideViewController.h"
+#import "WitchRootHost.h"
+#import "MainCoordinator.h"
+#import "SidebarViewController.h"
 #import "ThemeManager.h"
 #import "HapticManager.h"
 #import "LauncherPreferences.h"
@@ -63,6 +66,13 @@ typedef NS_ENUM(NSInteger, WitchGuidePhase) {
     WitchGuidePhaseParts,
 };
 
+typedef NS_ENUM(NSInteger, WitchGuideScene) {
+    WitchGuideSceneRoot = 0,
+    WitchGuideSceneAccount,
+    WitchGuideSceneVersions,
+    WitchGuideSceneMod,
+};
+
 typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
     WitchGuideChoiceActionStartTour = 0,
     WitchGuideChoiceActionSkipGuide,
@@ -78,6 +88,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 @property (nonatomic, copy) NSString *bodyKey;
 @property (nonatomic, copy, nullable) NSString *noteKey;
 @property (nonatomic) NSInteger partIndex;
+@property (nonatomic) NSTimeInterval autoAdvanceDelay;
 @end
 
 @implementation WitchGuideStep
@@ -743,6 +754,30 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 @property (nonatomic) CGSize lastLayoutSize;
 @property (nonatomic) NSUInteger stageTransitionToken;
 @property (nonatomic) BOOL closingGuide;
+
+@property (nonatomic, weak, nullable) id<WitchRootHost> hostRoot;
+@property (nonatomic, strong, nullable) UIWindow *guideWindow;
+@property (nonatomic, weak, nullable) UIWindow *previousKeyWindow;
+@property (nonatomic) BOOL usingOverlayWindow;
+@property (nonatomic) WitchGuideScene currentScene;
+@property (nonatomic) SidebarTab initialSidebarTab;
+@property (nonatomic) BOOL capturedInitialHostState;
+@property (nonatomic) BOOL tourPreparingScene;
+@property (nonatomic) NSUInteger sceneTransitionToken;
+@property (nonatomic, strong, nullable) NSTimer *autoAdvanceTimer;
+@property (nonatomic) BOOL endingTour;
+
+- (void)startInitialFlowIfNeeded;
+- (void)captureInitialHostState;
+- (WitchGuideScene)requiredSceneForStep:(WitchGuideStep *)step;
+- (void)beginSceneTransitionToScene:(WitchGuideScene)scene stepIndex:(NSInteger)stepIndex animated:(BOOL)animated;
+- (void)applyHostScene:(WitchGuideScene)scene token:(NSUInteger)token completion:(void (^)(void))completion;
+- (void)restoreHostToRootAnimated:(BOOL)animated completion:(nullable void (^)(void))completion;
+- (void)switchHostToTab:(SidebarTab)tab animated:(BOOL)animated completion:(nullable void (^)(void))completion;
+- (void)revealTourChromeAnimated:(BOOL)animated;
+- (void)scheduleAutoAdvanceForStep:(WitchGuideStep *)step;
+- (void)cancelAutoAdvanceTimer;
+- (void)tearDownGuidePresentation;
 - (void)displayTourStepAtIndex:(NSInteger)index targetRect:(CGRect)targetRect animated:(BOOL)animated;
 - (void)layoutTourWithTargetRect:(CGRect)targetRect animated:(BOOL)animated;
 - (BOOL)targetRectForStep:(WitchGuideStep *)step rect:(CGRect *)outRect;
@@ -771,6 +806,46 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
     return self;
 }
 
+- (void)presentWithHostRoot:(id<WitchRootHost>)hostRoot {
+    if (!hostRoot) return;
+    self.hostRoot = hostRoot;
+    if (@available(iOS 13.0, *)) {
+        UIWindow *hostWindow = hostRoot.view.window;
+        UIWindowScene *scene = hostWindow.windowScene;
+        if (scene) {
+            self.usingOverlayWindow = YES;
+            for (UIWindow *window in scene.windows) {
+                if (window.isKeyWindow) {
+                    self.previousKeyWindow = window;
+                    break;
+                }
+            }
+            if (!self.previousKeyWindow) self.previousKeyWindow = hostWindow;
+
+            UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+            window.frame = scene.coordinateSpace.bounds;
+            window.windowLevel = UIWindowLevelAlert + 1.0;
+            window.backgroundColor = UIColor.clearColor;
+            window.opaque = NO;
+            window.rootViewController = self;
+            self.guideWindow = window;
+            window.hidden = NO;
+            [window makeKeyAndVisible];
+            [ThemeManager.shared applyThemeToAllWindows];
+
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [weakSelf startInitialFlowIfNeeded];
+            });
+            return;
+        }
+    }
+    self.usingOverlayWindow = NO;
+    self.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    self.modalInPresentation = YES;
+    [hostRoot presentViewController:self animated:YES completion:nil];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.clearColor;
@@ -787,13 +862,27 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if (self.didStartInitialFlow) return;
-    self.didStartInitialFlow = YES;
+    [self startInitialFlowIfNeeded];
+}
 
+- (void)startInitialFlowIfNeeded {
+    if (self.didStartInitialFlow || self.closingGuide) return;
+    self.didStartInitialFlow = YES;
+    [self captureInitialHostState];
     if (self.startsTourImmediately) {
         [self beginTourForPartIndex:-1];
     } else {
         [self showPromptPhaseAnimated:YES];
+    }
+}
+
+- (void)captureInitialHostState {
+    if (self.capturedInitialHostState) return;
+    self.capturedInitialHostState = YES;
+    self.initialSidebarTab = SidebarTabGame;
+    MainCoordinator *coordinator = self.hostRoot.coordinator;
+    if ([coordinator respondsToSelector:@selector(currentSidebarTab)]) {
+        self.initialSidebarTab = [coordinator currentSidebarTab];
     }
 }
 
@@ -810,6 +899,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [_autoAdvanceTimer invalidate];
     [_displayLink invalidate];
 }
 
@@ -858,7 +948,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
                                               subtitleKey:@"tour.part.navigation.subtitle"
                                                     steps:@[
         [self stepWithTarget:@"sidebar.game" body:@"tour.step.game.body" title:@"tour.step.game.title" note:nil],
-        [self stepWithTarget:@"sidebar.mod" body:@"tour.step.mod.body" title:@"tour.step.mod.title" note:@"tour.step.mod.note"],
+        [self stepWithTarget:@"sidebar.mod" body:@"tour.step.mod.body" title:@"tour.step.mod.title" note:nil],
         [self stepWithTarget:@"sidebar.modpack" body:@"tour.step.modpack.body" title:@"tour.step.modpack.title" note:nil],
         [self stepWithTarget:@"sidebar.shader" body:@"tour.step.shader.body" title:@"tour.step.shader.title" note:nil],
         [self stepWithTarget:@"sidebar.resourcepack" body:@"tour.step.resourcepack.body" title:@"tour.step.resourcepack.title" note:nil],
@@ -872,8 +962,44 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
                                                steps:@[
         [self stepWithTarget:@"panel.account" body:@"tour.step.account.body" title:@"tour.step.account.title" note:nil],
         [self stepWithTarget:@"panel.versions" body:@"tour.step.versions.body" title:@"tour.step.versions.title" note:nil],
-        [self stepWithTarget:@"panel.addVersion" body:@"tour.step.add_version.body" title:@"tour.step.add_version.title" note:nil],
         [self stepWithTarget:@"panel.backup" body:@"tour.step.backup.body" title:@"tour.step.backup.title" note:nil],
+    ]];
+
+    WitchGuidePart *account = [self partWithIdentifier:@"account"
+                                              iconName:@"person.crop.circle"
+                                              titleKey:@"tour.part.account.title"
+                                           subtitleKey:@"tour.part.account.subtitle"
+                                                 steps:@[
+        [self stepWithTarget:@"account.add" body:@"tour.step.account_add.body" title:@"tour.step.account_add.title" note:nil],
+        [self stepWithTarget:@"account.list" body:@"tour.step.account_list.body" title:@"tour.step.account_list.title" note:nil],
+    ]];
+
+    WitchGuideStep *addVersion = [self stepWithTarget:@"panel.addVersion"
+                                                 body:@"tour.step.add_version.body"
+                                                title:@"tour.step.add_version.title"
+                                                 note:nil];
+    addVersion.autoAdvanceDelay = 1.4;
+    WitchGuidePart *versions = [self partWithIdentifier:@"versions"
+                                               iconName:@"arrow.down.circle"
+                                               titleKey:@"tour.part.versions.title"
+                                            subtitleKey:@"tour.part.versions.subtitle"
+                                                  steps:@[
+        addVersion,
+        [self stepWithTarget:@"versions.filter" body:@"tour.step.versions_filter.body" title:@"tour.step.versions_filter.title" note:nil],
+        [self stepWithTarget:@"versions.loader" body:@"tour.step.versions_loader.body" title:@"tour.step.versions_loader.title" note:@"tour.step.mod_loader.note"],
+        [self stepWithTarget:@"versions.list" body:@"tour.step.versions_list.body" title:@"tour.step.versions_list.title" note:nil],
+        [self stepWithTarget:@"versions.import" body:@"tour.step.versions_import.body" title:@"tour.step.versions_import.title" note:nil],
+    ]];
+
+    WitchGuidePart *mod = [self partWithIdentifier:@"mod"
+                                          iconName:@"puzzlepiece"
+                                          titleKey:@"tour.part.mod.title"
+                                       subtitleKey:@"tour.part.mod.subtitle"
+                                             steps:@[
+        [self stepWithTarget:@"mod.search" body:@"tour.step.mod_search.body" title:@"tour.step.mod_search.title" note:nil],
+        [self stepWithTarget:@"mod.source" body:@"tour.step.mod_source.body" title:@"tour.step.mod_source.title" note:nil],
+        [self stepWithTarget:@"mod.allMods" body:@"tour.step.mod_all_mods.body" title:@"tour.step.mod_all_mods.title" note:nil],
+        [self stepWithTarget:@"mod.list" body:@"tour.step.mod_list.body" title:@"tour.step.mod_list.title" note:nil],
     ]];
 
     WitchGuidePart *launch = [self partWithIdentifier:@"launch"
@@ -884,7 +1010,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
         [self stepWithTarget:@"launch" body:@"tour.step.launch.body" title:@"tour.step.launch.title" note:nil],
     ]];
 
-    NSArray<WitchGuidePart *> *parts = @[topbar, navigation, panel, launch];
+    NSArray<WitchGuidePart *> *parts = @[topbar, navigation, panel, account, versions, mod, launch];
     for (NSInteger partIndex = 0; partIndex < (NSInteger)parts.count; partIndex++) {
         for (WitchGuideStep *step in parts[(NSUInteger)partIndex].steps) {
             step.partIndex = partIndex;
@@ -1573,9 +1699,23 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)showComprehensionPhaseAnimated:(BOOL)animated {
-    if (self.phase == WitchGuidePhaseTour && !self.tourCard.hidden) {
+    if (self.endingTour) return;
+    if (self.phase == WitchGuidePhaseTour) {
+        self.endingTour = YES;
+        self.sceneTransitionToken += 1;
+        [self cancelAutoAdvanceTimer];
+        self.tapGesture.enabled = NO;
+        self.holdGesture.enabled = NO;
+        self.holdEligible = NO;
+        __weak typeof(self) weakSelf = self;
         [self fadeOutTourChromeThen:^{
-            [self buildComprehensionStageAnimated:animated];
+            WitchGuideViewController *strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.closingGuide) return;
+            [strongSelf restoreHostToRootAnimated:YES completion:^{
+                WitchGuideViewController *ss = weakSelf;
+                if (!ss || ss.closingGuide) return;
+                [ss buildComprehensionStageAnimated:animated];
+            }];
         }];
         return;
     }
@@ -1583,6 +1723,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)buildComprehensionStageAnimated:(BOOL)animated {
+    self.endingTour = NO;
     [self showStageWithPhase:WitchGuidePhaseComprehension
               questionTitle:@"tour.quiz.question"
           questionSubtitle:nil
@@ -1618,6 +1759,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)resetTourChrome {
+    [self cancelAutoAdvanceTimer];
     [self stopHoldTracking];
     self.tourAnimating = NO;
     if (self.tourAnimator.state == UIViewAnimatingStateActive) {
@@ -1626,6 +1768,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
     self.tourAnimator = nil;
     self.tapGesture.enabled = NO;
     self.holdGesture.enabled = NO;
+    self.holdEligible = NO;
     self.tourCard.hidden = YES;
     self.tourCard.alpha = 1.0;
     self.tourCard.transform = CGAffineTransformIdentity;
@@ -1635,6 +1778,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)fadeOutTourChromeThen:(void (^)(void))completion {
+    [self cancelAutoAdvanceTimer];
     [self stopHoldTracking];
     self.tapGesture.enabled = NO;
     self.holdGesture.enabled = NO;
@@ -1665,6 +1809,10 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 
 - (void)beginTourForPartIndex:(NSInteger)partIndex {
     self.stageTransitionToken += 1;
+    self.sceneTransitionToken += 1;
+    [self cancelAutoAdvanceTimer];
+    self.endingTour = NO;
+    self.tourPreparingScene = NO;
     [self resetTourChrome];
     self.selectionActive = NO;
     self.selectionDismissing = NO;
@@ -1694,7 +1842,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
             weakSelf.dimView.alpha = 0.0;
         } completion:^(BOOL finished) {
             WitchGuideViewController *strongSelf = weakSelf;
-            if (!strongSelf) return;
+            if (!strongSelf || strongSelf.closingGuide) return;
             strongSelf.stageView.hidden = YES;
             strongSelf.stageView.alpha = 1.0;
             strongSelf.stageView.userInteractionEnabled = YES;
@@ -1713,7 +1861,10 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)startTourChrome {
+    if (self.closingGuide) return;
     self.phase = WitchGuidePhaseTour;
+    self.endingTour = NO;
+    self.tourPreparingScene = NO;
     self.tourCard.hidden = NO;
     self.spotlightView.hidden = NO;
     self.tourCard.alpha = 0.0;
@@ -1722,26 +1873,244 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
     self.tapGesture.enabled = YES;
     self.holdGesture.enabled = YES;
 
-    BOOL found = [self advanceToNextAvailableTourStepFrom:-1 animated:NO];
+    BOOL found = [self advanceToNextAvailableTourStepFrom:-1 animated:YES];
     if (!found) {
         [self resetTourChrome];
         [self showComprehensionPhaseAnimated:YES];
         return;
     }
+}
 
+- (WitchGuideScene)requiredSceneForStep:(WitchGuideStep *)step {
+    NSString *target = step.targetIdentifier;
+    if ([target hasPrefix:@"account."]) return WitchGuideSceneAccount;
+    if ([target hasPrefix:@"versions."]) return WitchGuideSceneVersions;
+    if ([target hasPrefix:@"mod."]) return WitchGuideSceneMod;
+    return WitchGuideSceneRoot;
+}
+
+- (void)switchHostToTab:(SidebarTab)tab animated:(BOOL)animated completion:(nullable void (^)(void))completion {
+    id<WitchRootHost> host = self.hostRoot;
+    MainCoordinator *coordinator = host.coordinator;
+    if (!coordinator) {
+        if (completion) completion();
+        return;
+    }
+    SidebarTab current = SidebarTabGame;
+    if ([coordinator respondsToSelector:@selector(currentSidebarTab)]) {
+        current = [coordinator currentSidebarTab];
+    }
+    if (current == tab) {
+        if (!completion) return;
+        if (animated) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), completion);
+        } else {
+            completion();
+        }
+        return;
+    }
+    [coordinator switchToTab:tab];
+    if (!completion) return;
+    NSTimeInterval delay = animated ? 0.40 : 0.05;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), completion);
+}
+
+- (void)restoreHostToRootAnimated:(BOOL)animated completion:(nullable void (^)(void))completion {
+    id<WitchRootHost> host = self.hostRoot;
+    if (!host) {
+        self.currentScene = WitchGuideSceneRoot;
+        if (completion) completion();
+        return;
+    }
     __weak typeof(self) weakSelf = self;
+    void (^afterDismiss)(void) = ^{
+        WitchGuideViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf switchHostToTab:strongSelf.initialSidebarTab animated:animated completion:^{
+            WitchGuideViewController *innerSelf = weakSelf;
+            if (!innerSelf) return;
+            innerSelf.currentScene = WitchGuideSceneRoot;
+            if (completion) completion();
+        }];
+    };
+    if (host.presentedViewController) {
+        [host dismissViewControllerAnimated:animated completion:afterDismiss];
+    } else {
+        afterDismiss();
+    }
+}
+
+- (void)applyHostScene:(WitchGuideScene)scene token:(NSUInteger)token completion:(void (^)(void))completion {
+    id<WitchRootHost> host = self.hostRoot;
+    MainCoordinator *coordinator = host.coordinator;
+    __weak typeof(self) weakSelf = self;
+
+    if (scene == WitchGuideSceneRoot) {
+        void (^afterDismiss)(void) = ^{
+            WitchGuideViewController *strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.closingGuide || token != strongSelf.sceneTransitionToken) return;
+            [strongSelf switchHostToTab:strongSelf.initialSidebarTab animated:YES completion:^{
+                WitchGuideViewController *innerSelf = weakSelf;
+                if (!innerSelf || innerSelf.closingGuide || token != innerSelf.sceneTransitionToken) return;
+                innerSelf.currentScene = WitchGuideSceneRoot;
+                if (completion) completion();
+            }];
+        };
+        if (host.presentedViewController) {
+            [host dismissViewControllerAnimated:YES completion:afterDismiss];
+        } else {
+            afterDismiss();
+        }
+        return;
+    }
+
+    if (!coordinator) {
+        if (completion) completion();
+        return;
+    }
+
+    if (scene == WitchGuideSceneAccount || scene == WitchGuideSceneVersions) {
+        void (^presentScene)(void) = ^{
+            WitchGuideViewController *strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.closingGuide || token != strongSelf.sceneTransitionToken) return;
+            MainCoordinator *innerCoordinator = strongSelf.hostRoot.coordinator;
+            if (!innerCoordinator) return;
+            void (^presented)(void) = ^{
+                WitchGuideViewController *innerSelf = weakSelf;
+                if (!innerSelf || innerSelf.closingGuide || token != innerSelf.sceneTransitionToken) return;
+                innerSelf.currentScene = scene;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    WitchGuideViewController *finalSelf = weakSelf;
+                    if (!finalSelf || finalSelf.closingGuide || token != finalSelf.sceneTransitionToken) return;
+                    if (completion) completion();
+                });
+            };
+            if (scene == WitchGuideSceneAccount) {
+                [innerCoordinator showAccountWithCompletion:presented];
+            } else {
+                [innerCoordinator showAddVersionWithCompletion:presented];
+            }
+        };
+        if (host.presentedViewController) {
+            [host dismissViewControllerAnimated:YES completion:presentScene];
+        } else {
+            presentScene();
+        }
+        return;
+    }
+
+    if (scene == WitchGuideSceneMod) {
+        void (^openMod)(void) = ^{
+            WitchGuideViewController *strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.closingGuide || token != strongSelf.sceneTransitionToken) return;
+            [strongSelf switchHostToTab:SidebarTabMod animated:YES completion:^{
+                WitchGuideViewController *innerSelf = weakSelf;
+                if (!innerSelf || innerSelf.closingGuide || token != innerSelf.sceneTransitionToken) return;
+                innerSelf.currentScene = WitchGuideSceneMod;
+                if (completion) completion();
+            }];
+        };
+        if (host.presentedViewController) {
+            [host dismissViewControllerAnimated:YES completion:openMod];
+        } else {
+            openMod();
+        }
+    }
+}
+
+- (void)cancelAutoAdvanceTimer {
+    [self.autoAdvanceTimer invalidate];
+    self.autoAdvanceTimer = nil;
+}
+
+- (void)scheduleAutoAdvanceForStep:(WitchGuideStep *)step {
+    [self cancelAutoAdvanceTimer];
+    if (step.autoAdvanceDelay <= 0.0) return;
+    __weak typeof(self) weakSelf = self;
+    NSTimer *timer = [NSTimer timerWithTimeInterval:step.autoAdvanceDelay repeats:NO block:^(NSTimer *t) {
+        WitchGuideViewController *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.autoAdvanceTimer != t) return;
+        strongSelf.autoAdvanceTimer = nil;
+        if (strongSelf.closingGuide || strongSelf.endingTour || strongSelf.phase != WitchGuidePhaseTour) return;
+        if (strongSelf.selectionActive || strongSelf.tourPreparingScene) return;
+        if (![strongSelf advanceToNextAvailableTourStepFrom:strongSelf.currentStepIndex animated:YES]) {
+            [strongSelf showComprehensionPhaseAnimated:YES];
+        }
+    }];
+    self.autoAdvanceTimer = timer;
+    [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+}
+
+- (void)revealTourChromeAnimated:(BOOL)animated {
+    if (self.phase != WitchGuidePhaseTour || !self.tourCard || !self.spotlightView) return;
+    BOOL wasHidden = self.tourCard.hidden || self.tourCard.alpha <= 0.01 ||
+        self.spotlightView.hidden || self.spotlightView.alpha <= 0.01;
+    self.tourCard.hidden = NO;
+    self.spotlightView.hidden = NO;
+    if (!wasHidden) {
+        self.tourCard.alpha = 1.0;
+        self.spotlightView.alpha = 1.0;
+        return;
+    }
+    if (!animated || !self.view.window) {
+        self.tourCard.alpha = 1.0;
+        self.spotlightView.alpha = 1.0;
+        return;
+    }
+    self.tourCard.alpha = 0.0;
+    self.spotlightView.alpha = 0.0;
     [UIView animateWithDuration:0.34
                           delay:0.0
                         options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState
                      animations:^{
-        weakSelf.tourCard.alpha = 1.0;
-        weakSelf.spotlightView.alpha = 1.0;
+        self.tourCard.alpha = 1.0;
+        self.spotlightView.alpha = 1.0;
     } completion:nil];
+}
+
+- (void)beginSceneTransitionToScene:(WitchGuideScene)scene stepIndex:(NSInteger)stepIndex animated:(BOOL)animated {
+    if (self.tourPreparingScene || self.closingGuide) return;
+    self.tourPreparingScene = YES;
+    self.currentStepIndex = stepIndex;
+    [self cancelAutoAdvanceTimer];
+    [self stopHoldTracking];
+    self.tapGesture.enabled = NO;
+    self.holdGesture.enabled = NO;
+    self.holdEligible = NO;
+    self.tourAnimating = NO;
+    if (self.tourAnimator.state == UIViewAnimatingStateActive) {
+        [self.tourAnimator stopAnimation:YES];
+    }
+    self.tourAnimator = nil;
+    NSUInteger token = ++self.sceneTransitionToken;
+    __weak typeof(self) weakSelf = self;
+    void (^openScene)(void) = ^{
+        WitchGuideViewController *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.closingGuide || token != strongSelf.sceneTransitionToken) return;
+        [strongSelf applyHostScene:scene token:token completion:^{
+            WitchGuideViewController *innerSelf = weakSelf;
+            if (!innerSelf || innerSelf.closingGuide || token != innerSelf.sceneTransitionToken) return;
+            innerSelf.tourPreparingScene = NO;
+            innerSelf.currentStepIndex = stepIndex - 1;
+            if (![innerSelf advanceToNextAvailableTourStepFrom:(stepIndex - 1) animated:animated]) {
+                [innerSelf showComprehensionPhaseAnimated:YES];
+            }
+        }];
+    };
+    if (!self.tourCard.hidden && self.tourCard.alpha > 0.01) {
+        [self fadeOutTourChromeThen:openScene];
+    } else {
+        self.tourCard.hidden = YES;
+        self.tourCard.alpha = 1.0;
+        self.spotlightView.hidden = YES;
+        self.spotlightView.alpha = 1.0;
+        openScene();
+    }
 }
 
 - (BOOL)targetRectForStep:(WitchGuideStep *)step rect:(CGRect *)outRect {
     if (!step || !outRect) return NO;
-    UIViewController *root = self.presentingViewController;
+    id<WitchRootHost> root = self.hostRoot;
     if (!root || ![root respondsToSelector:@selector(witchTourTargetViewForIdentifier:)]) return NO;
     id<WitchGuideTargetProvider> provider = (id<WitchGuideTargetProvider>)root;
     UIView *target = [provider witchTourTargetViewForIdentifier:step.targetIdentifier];
@@ -1755,9 +2124,16 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (BOOL)advanceToNextAvailableTourStepFrom:(NSInteger)fromIndex animated:(BOOL)animated {
+    if (self.tourPreparingScene || self.endingTour || self.closingGuide) return NO;
     for (NSInteger i = MAX(0, fromIndex + 1); i < (NSInteger)self.activeSteps.count; i++) {
+        WitchGuideStep *step = self.activeSteps[(NSUInteger)i];
+        WitchGuideScene requiredScene = [self requiredSceneForStep:step];
+        if (requiredScene != self.currentScene) {
+            [self beginSceneTransitionToScene:requiredScene stepIndex:i animated:animated];
+            return YES;
+        }
         CGRect targetRect = CGRectZero;
-        if ([self targetRectForStep:self.activeSteps[(NSUInteger)i] rect:&targetRect]) {
+        if ([self targetRectForStep:step rect:&targetRect]) {
             self.currentStepIndex = i;
             [self displayTourStepAtIndex:i targetRect:targetRect animated:animated];
             return YES;
@@ -1767,6 +2143,10 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)displayTourStepAtIndex:(NSInteger)index targetRect:(CGRect)targetRect animated:(BOOL)animated {
+    if (self.phase == WitchGuidePhaseTour && !self.tourPreparingScene && !self.endingTour) {
+        self.tapGesture.enabled = YES;
+        self.holdGesture.enabled = YES;
+    }
     WitchGuideStep *step = self.activeSteps[(NSUInteger)index];
     NSString *partTitle = @"";
     if (step.partIndex >= 0 && step.partIndex < (NSInteger)self.parts.count) {
@@ -1782,11 +2162,16 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
     CGFloat guideProgress = self.activeSteps.count > 0 ? (CGFloat)(index + 1) / (CGFloat)self.activeSteps.count : 0.0;
     [self.tourCard setGuideProgress:guideProgress];
     [self.tourCard setHoldProgress:0.0];
-    [self layoutTourWithTargetRect:targetRect animated:animated && self.view.window != nil && self.tourCard.alpha > 0.01];
+
+    BOOL chromeVisible = (self.tourCard.hidden == NO && self.tourCard.alpha > 0.01 &&
+                          self.spotlightView.hidden == NO && self.spotlightView.alpha > 0.01);
+    [self layoutTourWithTargetRect:targetRect animated:(animated && chromeVisible)];
+    [self revealTourChromeAnimated:(animated && !chromeVisible)];
+    [self scheduleAutoAdvanceForStep:step];
 }
 
 - (void)refreshTourForCurrentSize {
-    if (self.phase != WitchGuidePhaseTour || self.selectionActive) return;
+    if (self.phase != WitchGuidePhaseTour || self.selectionActive || self.tourPreparingScene || self.endingTour) return;
     if (self.currentStepIndex < 0 || self.currentStepIndex >= (NSInteger)self.activeSteps.count) return;
     WitchGuideStep *step = self.activeSteps[(NSUInteger)self.currentStepIndex];
     CGRect targetRect = CGRectZero;
@@ -1802,7 +2187,9 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 - (void)handleTourTap:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateEnded) return;
     if (self.phase != WitchGuidePhaseTour || self.selectionActive || self.tourAnimating) return;
+    if (self.tourPreparingScene || self.endingTour || self.closingGuide) return;
     if (self.displayLink != nil || self.holdEligible) return;
+    [self cancelAutoAdvanceTimer];
     [HapticManager.shared play:HapticTypeSelection];
     if (![self advanceToNextAvailableTourStepFrom:self.currentStepIndex animated:YES]) {
         [self showComprehensionPhaseAnimated:YES];
@@ -1818,7 +2205,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)handleHoldGesture:(UILongPressGestureRecognizer *)gesture {
-    if (self.phase != WitchGuidePhaseTour || self.selectionActive) return;
+    if (self.phase != WitchGuidePhaseTour || self.selectionActive || self.tourPreparingScene || self.endingTour || self.closingGuide) return;
     CGPoint point = [gesture locationInView:self.view];
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan:
@@ -1826,6 +2213,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
                 self.holdEligible = NO;
                 [self resetHoldTracking];
             } else {
+                [self cancelAutoAdvanceTimer];
                 self.holdEligible = YES;
                 [self beginHoldTracking];
             }
@@ -1855,7 +2243,7 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 }
 
 - (void)holdTick:(CADisplayLink *)link {
-    if (self.phase != WitchGuidePhaseTour || !self.holdEligible) {
+    if (self.phase != WitchGuidePhaseTour || !self.holdEligible || self.tourPreparingScene || self.endingTour || self.closingGuide) {
         [self stopHoldTracking];
         return;
     }
@@ -2260,23 +2648,20 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
 - (void)closeGuide {
     if (self.closingGuide) return;
     self.closingGuide = YES;
+    self.endingTour = YES;
+    self.tourPreparingScene = NO;
     self.stageTransitionToken += 1;
+    self.sceneTransitionToken += 1;
+    [self cancelAutoAdvanceTimer];
     [self stopHoldTracking];
     self.tapGesture.enabled = NO;
     self.holdGesture.enabled = NO;
+    self.holdEligible = NO;
     self.view.userInteractionEnabled = NO;
 
+    [self restoreHostToRootAnimated:YES completion:nil];
+
     __weak typeof(self) weakSelf = self;
-    void (^dismissBlock)(void) = ^{
-        WitchGuideViewController *strongSelf = weakSelf;
-        if (!strongSelf) return;
-        UIViewController *presenter = strongSelf.presentingViewController;
-        if (presenter) {
-            [presenter dismissViewControllerAnimated:NO completion:nil];
-        } else {
-            [strongSelf dismissViewControllerAnimated:NO completion:nil];
-        }
-    };
     if (self.view.window) {
         [UIView animateWithDuration:0.22
                               delay:0.0
@@ -2284,10 +2669,42 @@ typedef NS_ENUM(NSInteger, WitchGuideChoiceAction) {
                          animations:^{
             weakSelf.view.alpha = 0.0;
         } completion:^(BOOL finished) {
-            dismissBlock();
+            WitchGuideViewController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [strongSelf tearDownGuidePresentation];
         }];
     } else {
-        dismissBlock();
+        [self tearDownGuidePresentation];
+    }
+}
+
+- (void)tearDownGuidePresentation {
+    UIWindow *overlayWindow = self.guideWindow;
+    UIWindow *previousWindow = self.previousKeyWindow;
+    BOOL wasOverlay = self.usingOverlayWindow;
+    self.guideWindow = nil;
+    self.previousKeyWindow = nil;
+    self.usingOverlayWindow = NO;
+
+    if (wasOverlay && overlayWindow) {
+        UIWindow *hostWindow = self.hostRoot.view.window;
+        UIWindowScene *scene = overlayWindow.windowScene;
+        BOOL canRestorePrevious = (previousWindow && previousWindow.windowScene == scene);
+        overlayWindow.hidden = YES;
+        overlayWindow.rootViewController = nil;
+        if (canRestorePrevious) {
+            [previousWindow makeKeyWindow];
+        } else if (hostWindow) {
+            [hostWindow makeKeyWindow];
+        }
+        return;
+    }
+
+    UIViewController *presenter = self.presentingViewController;
+    if (presenter) {
+        [presenter dismissViewControllerAnimated:NO completion:nil];
+    } else {
+        [self dismissViewControllerAnimated:NO completion:nil];
     }
 }
 

@@ -2081,3 +2081,32 @@
 "tour.step.backup.body" = "Zálohujte si svety, mody a konfiguráciu, aby ste ich mohli v prípade potreby obnoviť.";
 "tour.step.launch.title" = "Spustiť Minecraft";
 "tour.step.launch.body" = "Spustite hru s vybratým účtom a verziou.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "účtu";
+"tour.part.account.subtitle" = "Pridajte účet a spravujte uložené účty.";
+"tour.part.versions.title" = "Verzie hier";
+"tour.part.versions.subtitle" = "Otvorte Pridať verziu a vyberte, čo chcete nainštalovať.";
+"tour.part.mod.title" = "Karta Mod";
+"tour.part.mod.subtitle" = "Vyhľadávajte, filtrujte a prehliadajte mody.";
+"tour.step.account_add.title" = "Pridať účet";
+"tour.step.account_add.body" = "Klepnutím na + Pridať sa prihláste pomocou Microsoft, Ely.by alebo si vytvorte offline účet.";
+"tour.step.account_list.title" = "Uložené účty";
+"tour.step.account_list.body" = "Prepnite aktívny účet, premenujte ho alebo spravujte jeho vzhľad a plášť.";
+"tour.step.versions_filter.title" = "Typ verzie";
+"tour.step.versions_filter.body" = "Vyberte možnosť Release pre stabilné zostavy, Snapshot pre testovacie zostavy alebo Old pre staršie verzie.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Vyberte si Vanilla pre nemodovanú hru alebo Fabric, Forge, Quilt alebo NeoForge na inštaláciu modov.";
+"tour.step.mod_loader.note" = "Neinštalujte mody, keď používate Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Zoznam verzií";
+"tour.step.versions_list.body" = "Vyberte verziu Minecraft, ktorú chcete nainštalovať. Pre Forge a NeoForge si ako ďalšiu vyberte zostavu nakladača.";
+"tour.step.versions_import.title" = "Importovať súbor .jar";
+"tour.step.versions_import.body" = "Máte už hru alebo inštalačný súbor .jar? Importujte ho sem, aby ste ho mohli spustiť alebo nainštalovať.";
+"tour.step.mod_search.title" = "Hľadať mody";
+"tour.step.mod_search.body" = "Vyhľadajte mod podľa názvu alebo kľúčového slova.";
+"tour.step.mod_source.title" = "Zdroj modu";
+"tour.step.mod_source.body" = "Prepínajte medzi Modrinth a CurseForge.";
+"tour.step.mod_all_mods.title" = "Všetky mody";
+"tour.step.mod_all_mods.body" = "Prepínajte filtre kompatibility pre vybranú verziu a nakladač, aby ste mohli prehľadávať každý mod.";
+"tour.step.mod_list.title" = "Zoznam modov";
+"tour.step.mod_list.body" = "Otvorte mod a zobrazte podrobnosti, podporované verzie a nainštalujte ho jedným klepnutím.";

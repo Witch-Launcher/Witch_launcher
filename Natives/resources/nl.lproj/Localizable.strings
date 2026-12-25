@@ -2078,3 +2078,32 @@
 "tour.step.backup.body" = "Maak een back-up van werelden, mods en configuratie, zodat u ze kunt herstellen wanneer dat nodig is.";
 "tour.step.launch.title" = "Lancering Minecraft";
 "tour.step.launch.body" = "Start het spel met het geselecteerde account en de geselecteerde versie.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Rekening";
+"tour.part.account.subtitle" = "Voeg een account toe en beheer opgeslagen accounts.";
+"tour.part.versions.title" = "Spelversies";
+"tour.part.versions.subtitle" = "Open Versie toevoegen en kies wat u wilt installeren.";
+"tour.part.mod.title" = "Mod-tabblad";
+"tour.part.mod.subtitle" = "Zoek, filter en blader door mods.";
+"tour.step.account_add.title" = "Account toevoegen";
+"tour.step.account_add.body" = "Tik op + Toevoegen om in te loggen met Microsoft, Ely.by of een offline account te maken.";
+"tour.step.account_list.title" = "Opgeslagen rekeningen";
+"tour.step.account_list.body" = "Wijzig het actieve account, hernoem het of beheer de skin en cape.";
+"tour.step.versions_filter.title" = "Versietype";
+"tour.step.versions_filter.body" = "Kies Release voor stabiele builds, Snapshot voor testbuilds of Oud voor oudere versies.";
+"tour.step.versions_loader.title" = "Mod-lader";
+"tour.step.versions_loader.body" = "Kies Vanilla voor ongemodificeerd spelen, of Fabric, Forge, Quilt of NeoForge om mods te installeren.";
+"tour.step.mod_loader.note" = "Installeer geen mods als je Minecraft Vanilla gebruikt.";
+"tour.step.versions_list.title" = "Versielijst";
+"tour.step.versions_list.body" = "Kies een Minecraft-versie om te installeren. Voor Forge en NeoForge kiest u vervolgens een loader-build.";
+"tour.step.versions_import.title" = "Importeer .jar";
+"tour.step.versions_import.body" = "Heb je al een game of installer .jar? Importeer het hier om het te starten of te installeren.";
+"tour.step.mod_search.title" = "Zoek mods";
+"tour.step.mod_search.body" = "Zoek naar een mod op naam of trefwoord.";
+"tour.step.mod_source.title" = "Mod-bron";
+"tour.step.mod_source.body" = "Schakel tussen Modrinth en CurseForge.";
+"tour.step.mod_all_mods.title" = "Alle mods";
+"tour.step.mod_all_mods.body" = "Schakel compatibiliteitsfilters in voor de door u geselecteerde versie en lader om door elke mod te bladeren.";
+"tour.step.mod_list.title" = "Mod-lijst";
+"tour.step.mod_list.body" = "Open een mod om details en ondersteunde versies te bekijken en installeer deze met één tik.";

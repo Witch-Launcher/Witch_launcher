@@ -2120,3 +2120,32 @@ der Minecraft-Version zu wählen. Verringerte Auflösung reduziert die Arbeitsla
 "tour.step.backup.body" = "Sichern Sie Welten, Mods und Konfigurationen, damit Sie sie bei Bedarf wiederherstellen können.";
 "tour.step.launch.title" = "Starten Sie Minecraft";
 "tour.step.launch.body" = "Starten Sie das Spiel mit dem ausgewählten Konto und der ausgewählten Version.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Konto";
+"tour.part.account.subtitle" = "Fügen Sie ein Konto hinzu und verwalten Sie gespeicherte Konten.";
+"tour.part.versions.title" = "Spielversionen";
+"tour.part.versions.subtitle" = "Öffnen Sie „Version hinzufügen“ und wählen Sie aus, was installiert werden soll.";
+"tour.part.mod.title" = "Mod-Registerkarte";
+"tour.part.mod.subtitle" = "Suchen, filtern und durchsuchen Sie Mods.";
+"tour.step.account_add.title" = "Konto hinzufügen";
+"tour.step.account_add.body" = "Tippen Sie auf + Hinzufügen, um sich mit Microsoft oder Ely.by anzumelden oder ein Offline-Konto zu erstellen.";
+"tour.step.account_list.title" = "Gespeicherte Konten";
+"tour.step.account_list.body" = "Wechseln Sie das aktive Konto, benennen Sie es um oder verwalten Sie dessen Skin und Umhang.";
+"tour.step.versions_filter.title" = "Versionstyp";
+"tour.step.versions_filter.body" = "Wählen Sie „Release“ für stabile Builds, „Snapshot“ für Test-Builds oder „Old“ für Legacy-Versionen.";
+"tour.step.versions_loader.title" = "Mod-Loader";
+"tour.step.versions_loader.body" = "Wählen Sie Vanilla für das unmodifizierte Spielen oder Fabric, Forge, Quilt oder NeoForge, um Mods zu installieren.";
+"tour.step.mod_loader.note" = "Installieren Sie keine Mods, wenn Sie Minecraft Vanilla verwenden.";
+"tour.step.versions_list.title" = "Versionsliste";
+"tour.step.versions_list.body" = "Wählen Sie eine Minecraft-Version zur Installation. Wählen Sie für Forge und NeoForge als Nächstes einen Loader-Build aus.";
+"tour.step.versions_import.title" = ".jar importieren";
+"tour.step.versions_import.body" = "Sie haben bereits ein Spiel oder ein Installationsprogramm im .jar-Format? Importieren Sie es hier, um es zu starten oder zu installieren.";
+"tour.step.mod_search.title" = "Mods suchen";
+"tour.step.mod_search.body" = "Suchen Sie nach einem Mod anhand des Namens oder Schlüsselworts.";
+"tour.step.mod_source.title" = "Mod-Quelle";
+"tour.step.mod_source.body" = "Wechseln Sie zwischen Modrinth und CurseForge.";
+"tour.step.mod_all_mods.title" = "Alle Mods";
+"tour.step.mod_all_mods.body" = "Schalten Sie die Kompatibilitätsfilter für Ihre ausgewählte Version und Ihren Loader um, um alle Mods zu durchsuchen.";
+"tour.step.mod_list.title" = "Mod-Liste";
+"tour.step.mod_list.body" = "Öffnen Sie einen Mod, um Details und unterstützte Versionen anzuzeigen und ihn mit einem Fingertipp zu installieren.";

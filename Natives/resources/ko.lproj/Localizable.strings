@@ -2094,3 +2094,32 @@
 "tour.step.backup.body" = "필요할 때 복원할 수 있도록 세계, 모드, 구성을 백업하세요.";
 "tour.step.launch.title" = "발사 Minecraft";
 "tour.step.launch.body" = "선택한 계정과 버전으로 게임을 시작하세요.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "계정";
+"tour.part.account.subtitle" = "계정을 추가하고 저장된 계정을 관리하세요.";
+"tour.part.versions.title" = "게임 버전";
+"tour.part.versions.subtitle" = "버전 추가를 열고 설치할 항목을 선택합니다.";
+"tour.part.mod.title" = "모드 탭";
+"tour.part.mod.subtitle" = "모드를 검색하고, 필터링하고 찾아보세요.";
+"tour.step.account_add.title" = "계정 추가";
+"tour.step.account_add.body" = "+ 추가를 눌러 Microsoft, Ely.by로 로그인하거나 오프라인 계정을 만드세요.";
+"tour.step.account_list.title" = "저장된 계정";
+"tour.step.account_list.body" = "활성 계정을 전환하거나 이름을 바꾸거나 스킨과 망토를 관리하세요.";
+"tour.step.versions_filter.title" = "버전 유형";
+"tour.step.versions_filter.body" = "안정적인 빌드의 경우 릴리스를 선택하고, 테스트 빌드의 경우 스냅샷을, 레거시 버전의 경우 이전을 선택합니다.";
+"tour.step.versions_loader.title" = "모드 로더";
+"tour.step.versions_loader.body" = "모드 없이 플레이하려면 바닐라를 선택하고, 모드를 설치하려면 Fabric, Forge, Quilt 또는 NeoForge를 선택하세요.";
+"tour.step.mod_loader.note" = "Minecraft 바닐라를 사용할 때는 모드를 설치하지 마세요.";
+"tour.step.versions_list.title" = "버전 목록";
+"tour.step.versions_list.body" = "설치할 Minecraft 버전을 선택하세요. Forge 및 NeoForge의 경우 다음 로더 빌드를 선택하세요.";
+"tour.step.versions_import.title" = ".jar 가져오기";
+"tour.step.versions_import.body" = "이미 게임이나 설치 프로그램 .jar이 있습니까? 실행하거나 설치하려면 여기로 가져오세요.";
+"tour.step.mod_search.title" = "모드 검색";
+"tour.step.mod_search.body" = "이름이나 키워드로 모드를 검색하세요.";
+"tour.step.mod_source.title" = "모드 소스";
+"tour.step.mod_source.body" = "Modrinth과 CurseForge 사이를 전환합니다.";
+"tour.step.mod_all_mods.title" = "모든 모드";
+"tour.step.mod_all_mods.body" = "선택한 버전 및 로더에 대한 호환성 필터를 전환하여 모든 모드를 찾아보세요.";
+"tour.step.mod_list.title" = "모드 목록";
+"tour.step.mod_list.body" = "모드를 열어 세부 정보와 지원 버전을 확인하고 탭 한 번으로 설치하세요.";

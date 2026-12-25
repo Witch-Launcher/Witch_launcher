@@ -1,6 +1,9 @@
 #import "AmethystRootViewController.h"
 #import "TopBarView.h"
 #import "RightPanelViewController.h"
+#import "AccountViewController.h"
+#import "VersionBrowserViewController.h"
+#import "ModListViewController.h"
 #import "ThemeManager.h"
 #import "TransitionAnimator.h"
 #import "MainCoordinator.h"
@@ -681,6 +684,32 @@
 
 - (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier {
     if (identifier.length == 0) return nil;
+    if ([identifier hasPrefix:@"account."] || [identifier hasPrefix:@"versions."]) {
+        UIViewController *presented = self.presentedViewController;
+        if ([presented isKindOfClass:[UINavigationController class]]) {
+            presented = ((UINavigationController *)presented).topViewController;
+        }
+        if ([presented isKindOfClass:[AccountViewController class]]) {
+            UIView *view = [(AccountViewController *)presented witchTourTargetViewForIdentifier:identifier];
+            return (view.hidden || view.window == nil) ? nil : view;
+        }
+        if ([presented isKindOfClass:[VersionBrowserViewController class]]) {
+            UIView *view = [(VersionBrowserViewController *)presented witchTourTargetViewForIdentifier:identifier];
+            return (view.hidden || view.window == nil) ? nil : view;
+        }
+        return nil;
+    }
+    if ([identifier hasPrefix:@"mod."]) {
+        UIViewController *content = self.currentContentVC;
+        if ([content isKindOfClass:[UINavigationController class]]) {
+            content = ((UINavigationController *)content).topViewController;
+        }
+        if ([content isKindOfClass:[ModListViewController class]]) {
+            UIView *view = [(ModListViewController *)content witchTourTargetViewForIdentifier:identifier];
+            return (view.hidden || view.window == nil) ? nil : view;
+        }
+        return nil;
+    }
     if ([identifier hasPrefix:@"topbar."]) {
         UIView *view = [self.topBar witchTourControlViewForIdentifier:identifier];
         return view.hidden ? nil : view;

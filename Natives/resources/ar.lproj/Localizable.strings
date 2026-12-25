@@ -2119,3 +2119,32 @@
 "tour.step.backup.body" = "قم بعمل نسخة احتياطية من العوالم والتعديلات والتكوينات حتى تتمكن من استعادتها عند الحاجة.";
 "tour.step.launch.title" = "إطلاق Minecraft";
 "tour.step.launch.body" = "ابدأ اللعبة بالحساب والإصدار المحددين.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "الحساب";
+"tour.part.account.subtitle" = "إضافة حساب وإدارة الحسابات المحفوظة.";
+"tour.part.versions.title" = "إصدارات اللعبة";
+"tour.part.versions.subtitle" = "افتح إضافة إصدار واختر ما تريد تثبيته.";
+"tour.part.mod.title" = "علامة التبويب وزارة الدفاع";
+"tour.part.mod.subtitle" = "بحث وتصفية وتصفح التعديلات.";
+"tour.step.account_add.title" = "إضافة حساب";
+"tour.step.account_add.body" = "اضغط على + إضافة لتسجيل الدخول باستخدام Microsoft أو Ely.by أو إنشاء حساب غير متصل بالإنترنت.";
+"tour.step.account_list.title" = "الحسابات المحفوظة";
+"tour.step.account_list.body" = "قم بتبديل الحساب النشط أو إعادة تسميته أو إدارة مظهره ورأسه.";
+"tour.step.versions_filter.title" = "نوع الإصدار";
+"tour.step.versions_filter.body" = "اختر إصدار للإصدارات الثابتة، أو لقطة للإصدارات التجريبية، أو قديم للإصدارات القديمة.";
+"tour.step.versions_loader.title" = "محمل وزارة الدفاع";
+"tour.step.versions_loader.body" = "اختر Vanilla للعب غير المعدل، أو Fabric أو Forge أو Quilt أو NeoForge لتثبيت التعديلات.";
+"tour.step.mod_loader.note" = "لا تقم بتثبيت التعديلات عند استخدام Minecraft Vanilla.";
+"tour.step.versions_list.title" = "قائمة الإصدارات";
+"tour.step.versions_list.body" = "اختر إصدار Minecraft لتثبيته. بالنسبة إلى Forge وNeoForge، اختر إصدار المُحمل التالي.";
+"tour.step.versions_import.title" = "استيراد جرة";
+"tour.step.versions_import.body" = "هل لديك بالفعل لعبة أو برنامج تثبيت .jar؟ قم باستيراده هنا للتشغيل أو التثبيت.";
+"tour.step.mod_search.title" = "تعديل البحث";
+"tour.step.mod_search.body" = "ابحث عن تعديل بالاسم أو الكلمة الرئيسية.";
+"tour.step.mod_source.title" = "مصدر وزارة الدفاع";
+"tour.step.mod_source.body" = "التبديل بين Modrinth و CurseForge.";
+"tour.step.mod_all_mods.title" = "جميع التعديلات";
+"tour.step.mod_all_mods.body" = "قم بتبديل مرشحات التوافق للإصدار والمحمل الذي حددته لتصفح كل تعديل.";
+"tour.step.mod_list.title" = "قائمة وزارة الدفاع";
+"tour.step.mod_list.body" = "افتح تعديلًا لعرض التفاصيل والإصدارات المدعومة وتثبيته بنقرة واحدة.";

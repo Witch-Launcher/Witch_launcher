@@ -2108,3 +2108,32 @@
 "tour.step.backup.body" = "Twórz kopie zapasowe światów, modów i konfiguracji, aby móc je przywrócić w razie potrzeby.";
 "tour.step.launch.title" = "Uruchom Minecraft";
 "tour.step.launch.body" = "Uruchom grę z wybranym kontem i wersją.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Konto";
+"tour.part.account.subtitle" = "Dodaj konto i zarządzaj zapisanymi kontami.";
+"tour.part.versions.title" = "Wersje gier";
+"tour.part.versions.subtitle" = "Otwórz opcję Dodaj wersję i wybierz, co chcesz zainstalować.";
+"tour.part.mod.title" = "Zakładka mod";
+"tour.part.mod.subtitle" = "Wyszukuj, filtruj i przeglądaj mody.";
+"tour.step.account_add.title" = "Dodaj konto";
+"tour.step.account_add.body" = "Stuknij + Dodaj, aby zalogować się za pomocą Microsoft, Ely.by lub utworzyć konto offline.";
+"tour.step.account_list.title" = "Zapisane konta";
+"tour.step.account_list.body" = "Przełącz aktywne konto, zmień jego nazwę lub zarządzaj jego skórką i peleryną.";
+"tour.step.versions_filter.title" = "Typ wersji";
+"tour.step.versions_filter.body" = "Wybierz opcję Wersja dla wersji stabilnych, Migawka dla wersji testowych lub Stara dla wersji starszych.";
+"tour.step.versions_loader.title" = "Moduł ładowania modów";
+"tour.step.versions_loader.body" = "Wybierz Vanilla, aby grać bez modyfikacji, lub Fabric, Forge, Quilt lub NeoForge, aby zainstalować mody.";
+"tour.step.mod_loader.note" = "Nie instaluj modów, jeśli używasz Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Lista wersji";
+"tour.step.versions_list.body" = "Wybierz wersję Minecraft do zainstalowania. W przypadku Forge i NeoForge wybierz następnie wersję modułu ładującego.";
+"tour.step.versions_import.title" = "Importuj .jar";
+"tour.step.versions_import.body" = "Masz już grę lub plik instalacyjny .jar? Zaimportuj go tutaj, aby uruchomić lub zainstalować.";
+"tour.step.mod_search.title" = "Wyszukaj mody";
+"tour.step.mod_search.body" = "Wyszukaj mod według nazwy lub słowa kluczowego.";
+"tour.step.mod_source.title" = "Źródło modów";
+"tour.step.mod_source.body" = "Przełączaj pomiędzy Modrinth i CurseForge.";
+"tour.step.mod_all_mods.title" = "Wszystkie mody";
+"tour.step.mod_all_mods.body" = "Przełącz filtry zgodności dla wybranej wersji i programu ładującego, aby przeglądać każdy mod.";
+"tour.step.mod_list.title" = "Lista modów";
+"tour.step.mod_list.body" = "Otwórz mod, aby wyświetlić szczegóły, obsługiwane wersje i zainstalować go jednym dotknięciem.";

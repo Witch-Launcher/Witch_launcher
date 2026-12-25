@@ -2113,3 +2113,32 @@
 "tour.step.backup.body" = "Cadangkan dunia, mod, dan konfigurasi sehingga Anda dapat memulihkannya saat diperlukan.";
 "tour.step.launch.title" = "Luncurkan Minecraft";
 "tour.step.launch.body" = "Mulai permainan dengan akun dan versi yang dipilih.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Akun";
+"tour.part.account.subtitle" = "Tambahkan akun dan kelola akun tersimpan.";
+"tour.part.versions.title" = "Versi Permainan";
+"tour.part.versions.subtitle" = "Buka Tambah Versi dan pilih apa yang akan diinstal.";
+"tour.part.mod.title" = "tab mod";
+"tour.part.mod.subtitle" = "Cari, filter, dan jelajahi mod.";
+"tour.step.account_add.title" = "Tambahkan akun";
+"tour.step.account_add.body" = "Ketuk + Tambahkan untuk masuk dengan Microsoft, Ely.by atau buat akun offline.";
+"tour.step.account_list.title" = "Akun yang disimpan";
+"tour.step.account_list.body" = "Ganti akun yang aktif, ganti namanya atau kelola skin dan jubahnya.";
+"tour.step.versions_filter.title" = "Jenis versi";
+"tour.step.versions_filter.body" = "Pilih Rilis untuk versi stabil, Snapshot untuk versi uji, atau Lama untuk versi lawas.";
+"tour.step.versions_loader.title" = "Pemuat Mod";
+"tour.step.versions_loader.body" = "Pilih Vanilla untuk permainan tanpa mod, atau Fabric, Forge, Quilt, atau NeoForge untuk memasang mod.";
+"tour.step.mod_loader.note" = "Jangan memasang mod saat menggunakan Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Daftar versi";
+"tour.step.versions_list.body" = "Pilih versi Minecraft untuk diinstal. Untuk Forge dan NeoForge, pilih build loader berikutnya.";
+"tour.step.versions_import.title" = "Impor .jar";
+"tour.step.versions_import.body" = "Sudah punya game atau installer .jar? Impor ke sini untuk meluncurkan atau menginstal.";
+"tour.step.mod_search.title" = "Mod pencarian";
+"tour.step.mod_search.body" = "Cari mod berdasarkan nama atau kata kunci.";
+"tour.step.mod_source.title" = "Sumber mod";
+"tour.step.mod_source.body" = "Beralih antara Modrinth dan CurseForge.";
+"tour.step.mod_all_mods.title" = "Semua Mod";
+"tour.step.mod_all_mods.body" = "Alihkan filter kompatibilitas untuk versi dan pemuat pilihan Anda untuk menelusuri setiap mod.";
+"tour.step.mod_list.title" = "Daftar mod";
+"tour.step.mod_list.body" = "Buka mod untuk melihat detail, versi yang didukung, dan menginstalnya dengan satu ketukan.";

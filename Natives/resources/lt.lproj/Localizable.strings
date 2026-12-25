@@ -2081,3 +2081,32 @@
 "tour.step.backup.body" = "Kurkite atsargines pasaulių, modifikacijų ir konfigūracijos kopijas, kad prireikus galėtumėte juos atkurti.";
 "tour.step.launch.title" = "Paleisti Minecraft";
 "tour.step.launch.body" = "Pradėkite žaidimą su pasirinkta paskyra ir versija.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "sąskaita";
+"tour.part.account.subtitle" = "Pridėkite paskyrą ir tvarkykite išsaugotas paskyras.";
+"tour.part.versions.title" = "Žaidimo versijos";
+"tour.part.versions.subtitle" = "Atidarykite Pridėti versiją ir pasirinkite, ką įdiegti.";
+"tour.part.mod.title" = "Mod skirtukas";
+"tour.part.mod.subtitle" = "Ieškokite, filtruokite ir naršykite modifikacijas.";
+"tour.step.account_add.title" = "Pridėti paskyrą";
+"tour.step.account_add.body" = "Bakstelėkite + Pridėti, kad prisijungtumėte naudodami Microsoft, Ely.by arba sukurtumėte neprisijungus naudojamą paskyrą.";
+"tour.step.account_list.title" = "Išsaugotos paskyros";
+"tour.step.account_list.body" = "Perjunkite aktyvią paskyrą, pervardykite ją arba tvarkykite jos apvalkalą ir apdangalą.";
+"tour.step.versions_filter.title" = "Versijos tipas";
+"tour.step.versions_filter.body" = "Pasirinkite Išleidimas, jei norite stabilių versijų, momentinis vaizdas, jei norite bandomųjų versijų, arba Senas, jei norite pasenusios versijos.";
+"tour.step.versions_loader.title" = "Modifikacijos įkroviklis";
+"tour.step.versions_loader.body" = "Pasirinkite Vanilla, jei norite žaisti nemodifikuotus, arba Fabric, Forge, Quilt arba NeoForge, kad įdiegtumėte modifikacijas.";
+"tour.step.mod_loader.note" = "Neįdiekite modifikacijų, kai naudojate Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Versijų sąrašas";
+"tour.step.versions_list.body" = "Pasirinkite Minecraft versiją, kurią norite įdiegti. „Forge“ ir „NeoForge“ toliau pasirinkite krautuvo konstrukciją.";
+"tour.step.versions_import.title" = "Importuoti .jar";
+"tour.step.versions_import.body" = "Jau turite žaidimą arba diegimo programą .jar? Importuokite jį čia, kad paleistumėte arba įdiegtumėte.";
+"tour.step.mod_search.title" = "Ieškoti modifikacijų";
+"tour.step.mod_search.body" = "Ieškokite modifikacijos pagal pavadinimą arba raktinį žodį.";
+"tour.step.mod_source.title" = "Mod šaltinis";
+"tour.step.mod_source.body" = "Perjunkite tarp Modrinth ir CurseForge.";
+"tour.step.mod_all_mods.title" = "Visi modifikacijos";
+"tour.step.mod_all_mods.body" = "Perjunkite pasirinktos versijos ir įkroviklio suderinamumo filtrus, kad galėtumėte naršyti kiekvieną modifikaciją.";
+"tour.step.mod_list.title" = "Modifikacijų sąrašas";
+"tour.step.mod_list.body" = "Atidarykite modifikaciją, kad peržiūrėtumėte išsamią informaciją, palaikomas versijas ir įdiekite ją vienu bakstelėjimu.";

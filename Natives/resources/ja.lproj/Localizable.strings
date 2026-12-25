@@ -2110,3 +2110,32 @@
 "tour.step.backup.body" = "ワールド、MOD、設定をバックアップして、必要なときに復元できるようにします。";
 "tour.step.launch.title" = "Minecraft を発売";
 "tour.step.launch.body" = "選択したアカウントとバージョンでゲームを開始します。";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "アカウント";
+"tour.part.account.subtitle" = "アカウントを追加し、保存されたアカウントを管理します。";
+"tour.part.versions.title" = "ゲームのバージョン";
+"tour.part.versions.subtitle" = "「バージョンの追加」を開き、インストールするものを選択します。";
+"tour.part.mod.title" = "「モジュール」タブ";
+"tour.part.mod.subtitle" = "MODを検索、フィルタリング、参照します。";
+"tour.step.account_add.title" = "アカウントを追加";
+"tour.step.account_add.body" = "Microsoft、Ely.by でサインインするには [+ 追加] をタップするか、オフライン アカウントを作成します。";
+"tour.step.account_list.title" = "保存されたアカウント";
+"tour.step.account_list.body" = "アクティブなアカウントを切り替えたり、名前を変更したり、スキンやケープを管理したりできます。";
+"tour.step.versions_filter.title" = "バージョンの種類";
+"tour.step.versions_filter.body" = "安定したビルドの場合は「リリース」、テスト ビルドの場合は「スナップショット」、レガシー バージョンの場合は「古い」を選択します。";
+"tour.step.versions_loader.title" = "モッドローダー";
+"tour.step.versions_loader.body" = "MODなしでプレイする場合はバニラを選択し、MODをインストールする場合は Fabric、Forge、Quilt、または NeoForge を選択します。";
+"tour.step.mod_loader.note" = "Minecraft Vanilla を使用する場合は MOD をインストールしないでください。";
+"tour.step.versions_list.title" = "バージョン一覧";
+"tour.step.versions_list.body" = "インストールする Minecraft バージョンを選択してください。 Forge と NeoForge の場合は、次にローダー ビルドを選択します。";
+"tour.step.versions_import.title" = ".jarをインポートする";
+"tour.step.versions_import.body" = "すでにゲームまたはインストーラー .jar をお持ちですか?ここにインポートして起動またはインストールします。";
+"tour.step.mod_search.title" = "MODの検索";
+"tour.step.mod_search.body" = "名前またはキーワードで MOD を検索します。";
+"tour.step.mod_source.title" = "MODソース";
+"tour.step.mod_source.body" = "ModrinthとCurseForgeを切り替えます。";
+"tour.step.mod_all_mods.title" = "すべてのMOD";
+"tour.step.mod_all_mods.body" = "選択したバージョンとローダーの互換性フィルターを切り替えて、すべての MOD を参照します。";
+"tour.step.mod_list.title" = "MODリスト";
+"tour.step.mod_list.body" = "MOD を開いて詳細、サポートされているバージョンを表示し、ワンタップでインストールします。";

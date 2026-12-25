@@ -2110,3 +2110,32 @@
 "tour.step.backup.body" = "I-back up ang mga mundo, mod at configuration para maibalik mo ang mga ito kapag kinakailangan.";
 "tour.step.launch.title" = "Ilunsad Minecraft";
 "tour.step.launch.body" = "Simulan ang laro gamit ang napiling account at bersyon.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Account";
+"tour.part.account.subtitle" = "Magdagdag ng account at pamahalaan ang mga naka-save na account.";
+"tour.part.versions.title" = "Mga Bersyon ng Laro";
+"tour.part.versions.subtitle" = "Buksan ang Magdagdag ng Bersyon at piliin kung ano ang ii-install.";
+"tour.part.mod.title" = "Mod tab";
+"tour.part.mod.subtitle" = "Maghanap, mag-filter at mag-browse ng mga mod.";
+"tour.step.account_add.title" = "Magdagdag ng account";
+"tour.step.account_add.body" = "I-tap ang + Add para mag-sign in gamit ang Microsoft, Ely.by o gumawa ng offline na account.";
+"tour.step.account_list.title" = "Mga naka-save na account";
+"tour.step.account_list.body" = "Ilipat ang aktibong account, palitan ang pangalan nito o pamahalaan ang balat at kapa nito.";
+"tour.step.versions_filter.title" = "Uri ng bersyon";
+"tour.step.versions_filter.body" = "Piliin ang Paglabas para sa mga matatag na build, Snapshot para sa mga pagsubok na build o Luma para sa mga legacy na bersyon.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Pumili ng Vanilla para sa unmodded play, o Fabric, Forge, Quilt o NeoForge para mag-install ng mods.";
+"tour.step.mod_loader.note" = "Huwag mag-install ng mga mod kapag gumagamit ng Minecraft Vanilla.";
+"tour.step.versions_list.title" = "Listahan ng bersyon";
+"tour.step.versions_list.body" = "Pumili ng Minecraft na bersyon upang i-install. Para sa Forge at NeoForge, pumili ng susunod na build ng loader.";
+"tour.step.versions_import.title" = "Mag-import ng .jar";
+"tour.step.versions_import.body" = "Mayroon ka nang laro o installer na .jar? I-import ito dito para ilunsad o i-install.";
+"tour.step.mod_search.title" = "Maghanap ng mga mod";
+"tour.step.mod_search.body" = "Maghanap ng mod ayon sa pangalan o keyword.";
+"tour.step.mod_source.title" = "Pinagmulan ng mod";
+"tour.step.mod_source.body" = "Lumipat sa pagitan ng Modrinth at CurseForge.";
+"tour.step.mod_all_mods.title" = "Lahat ng Mods";
+"tour.step.mod_all_mods.body" = "I-toggle ang mga filter ng compatibility para sa iyong napiling bersyon at loader upang i-browse ang bawat mod.";
+"tour.step.mod_list.title" = "Listahan ng mod";
+"tour.step.mod_list.body" = "Magbukas ng mod para tingnan ang mga detalye, sinusuportahang bersyon at i-install ito sa isang tap.";

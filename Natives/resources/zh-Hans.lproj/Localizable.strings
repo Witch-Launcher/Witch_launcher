@@ -2122,3 +2122,32 @@
 "tour.step.backup.body" = "备份世界、模组和配置，以便您可以在需要时恢复它们。";
 "tour.step.launch.title" = "启动Minecraft";
 "tour.step.launch.body" = "使用选定的帐户和版本开始游戏。";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "账户";
+"tour.part.account.subtitle" = "添加帐户并管理已保存的帐户。";
+"tour.part.versions.title" = "游戏版本";
+"tour.part.versions.subtitle" = "打开添加版本并选择要安装的内容。";
+"tour.part.mod.title" = "模组选项卡";
+"tour.part.mod.subtitle" = "搜索、过滤和浏览模组。";
+"tour.step.account_add.title" = "添加帐户";
+"tour.step.account_add.body" = "点击 + 添加以使用 Microsoft、Ely.by 登录或创建离线帐户。";
+"tour.step.account_list.title" = "已保存的帐户";
+"tour.step.account_list.body" = "切换活动帐户、重命名或管理其皮肤和斗篷。";
+"tour.step.versions_filter.title" = "版本类型";
+"tour.step.versions_filter.body" = "选择“发布”用于稳定版本，选择“快照”用于测试版本，或选择“旧”用于旧版本。";
+"tour.step.versions_loader.title" = "模组加载器";
+"tour.step.versions_loader.body" = "选择 Vanilla 进行无模组游戏，或选择 Fabric、Forge、Quilt 或 NeoForge 来安装模组。";
+"tour.step.mod_loader.note" = "使用 Minecraft Vanilla 时不要安装模组。";
+"tour.step.versions_list.title" = "版本列表";
+"tour.step.versions_list.body" = "选择要安装的 Minecraft 版本。对于 Forge 和 NeoForge，接下来选择一个加载程序版本。";
+"tour.step.versions_import.title" = "导入.jar";
+"tour.step.versions_import.body" = "已经有游戏或安装程序 .jar？将其导入此处以启动或安装。";
+"tour.step.mod_search.title" = "搜索模组";
+"tour.step.mod_search.body" = "按名称或关键字搜索模组。";
+"tour.step.mod_source.title" = "模组源";
+"tour.step.mod_source.body" = "在 Modrinth 和 CurseForge 之间切换。";
+"tour.step.mod_all_mods.title" = "所有模组";
+"tour.step.mod_all_mods.body" = "切换您选择的版本和加载程序的兼容性过滤器以浏览每个模组。";
+"tour.step.mod_list.title" = "模组列表";
+"tour.step.mod_list.body" = "打开模组即可查看详细信息、支持的版本并一键安装。";

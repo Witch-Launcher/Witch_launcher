@@ -2085,3 +2085,32 @@
 "tour.step.backup.body" = "Varundage maailmad, modifikatsioonid ja konfiguratsioonid, et saaksite need vajadusel taastada.";
 "tour.step.launch.title" = "Käivitage Minecraft";
 "tour.step.launch.body" = "Alustage mängu valitud konto ja versiooniga.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "konto";
+"tour.part.account.subtitle" = "Lisage konto ja hallake salvestatud kontosid.";
+"tour.part.versions.title" = "Mängu versioonid";
+"tour.part.versions.subtitle" = "Avage Lisa versioon ja valige, mida installida.";
+"tour.part.mod.title" = "Vahekaart Mod";
+"tour.part.mod.subtitle" = "Otsige, filtreerige ja sirvige modifikatsioone.";
+"tour.step.account_add.title" = "Lisa konto";
+"tour.step.account_add.body" = "Puudutage nuppu + Lisa, et logida sisse kontoga Microsoft, Ely.by või luua võrguühenduseta konto.";
+"tour.step.account_list.title" = "Salvestatud kontod";
+"tour.step.account_list.body" = "Vahetage aktiivset kontot, nimetage see ümber või hallake selle nahka ja katet.";
+"tour.step.versions_filter.title" = "Versiooni tüüp";
+"tour.step.versions_filter.body" = "Valige Release stabiilsete järgude jaoks, Snapshot testjärkude jaoks või Vana pärandversioonide jaoks.";
+"tour.step.versions_loader.title" = "Modifikatsiooni laadija";
+"tour.step.versions_loader.body" = "Valige modifitseerimata mängimiseks Vanilla või modifikatsioonide installimiseks Fabric, Forge, Quilt või NeoForge.";
+"tour.step.mod_loader.note" = "Ärge installige modifikatsioone, kui kasutate Minecraft Vanillat.";
+"tour.step.versions_list.title" = "Versioonide loend";
+"tour.step.versions_list.body" = "Valige installimiseks Minecraft versioon. Forge'i ja NeoForge'i jaoks valige järgmiseks laadur.";
+"tour.step.versions_import.title" = "Impordi .jar";
+"tour.step.versions_import.body" = "Kas teil on juba mäng või installiprogramm .jar? Käivitamiseks või installimiseks importige see siia.";
+"tour.step.mod_search.title" = "Otsi modifikatsioone";
+"tour.step.mod_search.body" = "Otsige modi nime või märksõna järgi.";
+"tour.step.mod_source.title" = "Modifikatsiooni allikas";
+"tour.step.mod_source.body" = "Lülitage Modrinth ja CurseForge vahel.";
+"tour.step.mod_all_mods.title" = "Kõik modifikatsioonid";
+"tour.step.mod_all_mods.body" = "Iga modifikatsiooni sirvimiseks lülitage valitud versiooni ja laaduri ühilduvusfiltrid sisse.";
+"tour.step.mod_list.title" = "Modifikatsioonide loend";
+"tour.step.mod_list.body" = "Avage mod, et vaadata üksikasju, toetatud versioone ja installida see ühe puudutusega.";

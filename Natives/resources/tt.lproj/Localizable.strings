@@ -2092,3 +2092,32 @@
 "tour.step.backup.body" = "Дөньяларны, режимнарны һәм конфигурацияләрне резервлагыз, шуңа күрә сез аларны кирәк вакытта торгыза аласыз.";
 "tour.step.launch.title" = "Башлау Minecraft";
 "tour.step.launch.body" = "Уенны сайланган хисап һәм версия белән башлап җибәрегез.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "Хисап";
+"tour.part.account.subtitle" = "Хисап языгыз һәм сакланган счетлар белән идарә итегез.";
+"tour.part.versions.title" = "Уен версияләре";
+"tour.part.versions.subtitle" = "Кушу версиясен ачыгыз һәм нәрсә урнаштырырга икәнен сайлагыз.";
+"tour.part.mod.title" = "Мод";
+"tour.part.mod.subtitle" = "Эзләү, фильтрлау һәм режимны карау.";
+"tour.step.account_add.title" = "Хисап өстәү";
+"tour.step.account_add.body" = "Microsoft, Ely.by белән керергә яки оффлайн хисап язмасы төзергә + басыгыз.";
+"tour.step.account_list.title" = "Сакланган счетлар";
+"tour.step.account_list.body" = "Актив счетны алыштырыгыз, аның исемен үзгәртегез яки тиресен һәм баш киемен идарә итегез.";
+"tour.step.versions_filter.title" = "Вариант төре";
+"tour.step.versions_filter.body" = "Тотрыклы корылмалар өчен чыгарылыш, сынау корылмалары өчен снэпшот яки мирас версияләре өчен иске.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Модларны урнаштыру өчен Ваниланы сайлагыз, яки тукымалар, Forge, Quilt яки NeoForge.";
+"tour.step.mod_loader.note" = "Minecraft Ванилла кулланганда режим урнаштырмагыз.";
+"tour.step.versions_list.title" = "Вариантлар исемлеге";
+"tour.step.versions_list.body" = "Урнаштыру өчен Minecraft версиясен сайлагыз. Forge һәм NeoForge өчен чираттагы йөкләүчене сайлагыз.";
+"tour.step.versions_import.title" = "Импорт .jar";
+"tour.step.versions_import.body" = "Инде уен яки урнаштыручы бармы .jar? Аны җибәрү яки урнаштыру өчен монда импортлагыз.";
+"tour.step.mod_search.title" = "Эзләү режимнары";
+"tour.step.mod_search.body" = "Модны исем яки ачкыч сүз белән эзләгез.";
+"tour.step.mod_source.title" = "Mod чыганагы";
+"tour.step.mod_source.body" = "Modrinth белән CurseForge арасында күчү.";
+"tour.step.mod_all_mods.title" = "Барлык режимнар";
+"tour.step.mod_all_mods.body" = "Modәрбер режимны карау өчен сайланган версия һәм йөкләүче өчен яраклаштыру фильтрларын алыштырыгыз.";
+"tour.step.mod_list.title" = "Мод исемлеге";
+"tour.step.mod_list.body" = "Детальләрне, хупланган версияләрне карау һәм аны бер кран белән урнаштыру өчен модны ачыгыз.";

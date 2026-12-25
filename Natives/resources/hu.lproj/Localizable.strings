@@ -2069,3 +2069,32 @@
 "tour.step.backup.body" = "Készítsen biztonsági másolatot a világokról, modokról és konfigurációkról, hogy szükség esetén visszaállíthassa őket.";
 "tour.step.launch.title" = "Indítsa el a Minecraft";
 "tour.step.launch.body" = "Indítsa el a játékot a kiválasztott fiókkal és verzióval.";
+
+/* Missing translations generated from en.lproj. */
+"tour.part.account.title" = "fiók";
+"tour.part.account.subtitle" = "Adjon hozzá egy fiókot és kezelje a mentett fiókokat.";
+"tour.part.versions.title" = "Játékverziók";
+"tour.part.versions.subtitle" = "Nyissa meg a Verzió hozzáadása elemet, és válassza ki, mit szeretne telepíteni.";
+"tour.part.mod.title" = "Mod fül";
+"tour.part.mod.subtitle" = "Keressen, szűrjön és böngésszen a modok között.";
+"tour.step.account_add.title" = "Fiók hozzáadása lehetőségre";
+"tour.step.account_add.body" = "Érintse meg a + Hozzáadás gombot a Microsoft, Ely.by fiókkal való bejelentkezéshez vagy offline fiók létrehozásához.";
+"tour.step.account_list.title" = "Mentett fiókok";
+"tour.step.account_list.body" = "Váltson az aktív fiókra, nevezze át, vagy kezelje a bőrét és a köpenyt.";
+"tour.step.versions_filter.title" = "Verzió típusa";
+"tour.step.versions_filter.body" = "Válassza a Kiadás lehetőséget a stabil buildekhez, a Pillanatfelvételt a teszt buildekhez vagy a Régi lehetőséget a régebbi verziókhoz.";
+"tour.step.versions_loader.title" = "Mod Loader";
+"tour.step.versions_loader.body" = "Válaszd a Vanilla-t a módosítatlan játékhoz, vagy a Fabric-et, a Forge-ot, a Quilt vagy a NeoForge-ot a modok telepítéséhez.";
+"tour.step.mod_loader.note" = "Ne telepítsen modokat a Minecraft Vanilla használatakor.";
+"tour.step.versions_list.title" = "Verziólista";
+"tour.step.versions_list.body" = "Válasszon egy Minecraft verziót a telepítéshez. Forge és NeoForge esetén válasszon egy rakodó összeállítást.";
+"tour.step.versions_import.title" = ".jar importálása";
+"tour.step.versions_import.body" = "Már van .jar játékod vagy telepítőd? Importálja ide az indításhoz vagy telepítéshez.";
+"tour.step.mod_search.title" = "Modok keresése";
+"tour.step.mod_search.body" = "Keressen egy modot név vagy kulcsszó alapján.";
+"tour.step.mod_source.title" = "Mod forrás";
+"tour.step.mod_source.body" = "Váltás Modrinth és CurseForge között.";
+"tour.step.mod_all_mods.title" = "Minden mod";
+"tour.step.mod_all_mods.body" = "Váltsa át a kompatibilitási szűrőket a kiválasztott verzióhoz és a betöltőhöz, hogy böngésszen az összes modon.";
+"tour.step.mod_list.title" = "Mod lista";
+"tour.step.mod_list.body" = "Nyisson meg egy modot a részletek és a támogatott verziók megtekintéséhez, és egyetlen érintéssel telepítse.";
