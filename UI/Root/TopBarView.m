@@ -273,6 +273,14 @@
     _downloadHubButton.tintColor = theme.accentColor;
 }
 
+- (UIView *)witchTourControlViewForIdentifier:(NSString *)identifier {
+    if ([identifier isEqualToString:@"topbar.fileManager"]) return _fileManagerButton;
+    if ([identifier isEqualToString:@"topbar.downloadHub"]) return _downloadHubButton;
+    if ([identifier isEqualToString:@"topbar.downloadInfo"]) return _downloadInfoButton.hidden ? _downloadHubButton : _downloadInfoButton;
+    if ([identifier isEqualToString:@"topbar.settings"]) return _settingsButton;
+    return nil;
+}
+
 - (void)updateJITStatus:(BOOL)enabled {
     _jitStatusLabel.text = enabled ? @"JIT: ✓" : @"JIT: ✗";
     _jitStatusLabel.textColor = enabled ? ThemeManager.shared.successColor : ThemeManager.shared.warningColor;

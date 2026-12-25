@@ -10,6 +10,7 @@
 #import "ModpackListViewController.h"
 #import "ShaderListViewController.h"
 #import "SettingsViewController.h"
+#import "WitchGuideViewController.h"
 #import "AccountViewController.h"
 #import "DownloadHubViewController.h"
 #import "DownloadTasksViewController.h"
@@ -64,6 +65,7 @@ static const NSTimeInterval kLaunchAutoHideDelay = 3.0;
 @property (nonatomic) ModpackListViewController *modpackListVC;
 @property (nonatomic) ResourcePackListViewController *resourcePackListVC;
 @property (nonatomic) MapListViewController *mapListVC;
+@property (nonatomic) BOOL guidePromptScheduled;
 @end
 
 @implementation MainCoordinator
@@ -91,6 +93,51 @@ static const NSTimeInterval kLaunchAutoHideDelay = 3.0;
     });
     [MinecraftResourceUtils refreshRemoteVersionList];
     [self showPendingObjcCrashReportIfNeeded];
+    [self scheduleGuidePrompt];
+}
+
+- (void)scheduleGuidePrompt {
+    if (self.guidePromptScheduled) return;
+    self.guidePromptScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.85 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf attemptGuidePromptWithAttempt:0];
+    });
+}
+
+- (void)attemptGuidePromptWithAttempt:(NSInteger)attempt {
+    if (![WitchGuideViewController shouldShowGuide]) return;
+    UIViewController *root = (UIViewController *)self.rootVC;
+    if (!root || ![root respondsToSelector:@selector(witchTourTargetViewForIdentifier:)]) return;
+    if (!root.view.window || root.presentedViewController) {
+        if (attempt < 6) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [weakSelf attemptGuidePromptWithAttempt:attempt + 1];
+            });
+        }
+        return;
+    }
+    [self showGuideTour];
+}
+
+- (void)showGuideTour {
+    if (![WitchGuideViewController shouldShowGuide]) return;
+    [self presentGuideTourStartingImmediately:NO];
+}
+
+- (void)replayGuideTour {
+    [self presentGuideTourStartingImmediately:YES];
+}
+
+- (void)presentGuideTourStartingImmediately:(BOOL)immediately {
+    UIViewController *root = (UIViewController *)self.rootVC;
+    if (!root || root.presentedViewController) return;
+    if (![root respondsToSelector:@selector(witchTourTargetViewForIdentifier:)]) return;
+    WitchGuideViewController *vc = [[WitchGuideViewController alloc] init];
+    vc.startsTourImmediately = immediately;
+    vc.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    [root presentViewController:vc animated:YES completion:nil];
 }
 
 // If the previous run died on an ObjC exception, the handler in main.m wrote

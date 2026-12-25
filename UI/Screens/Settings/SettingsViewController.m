@@ -1,4 +1,5 @@
 #import "SettingsViewController.h"
+#import "MainCoordinator.h"
 #import "AmethystGlassControl.h"
 #import "AmethystFloatingKeyboard.h"
 #import "ThemeManager.h"
@@ -259,6 +260,7 @@ static BOOL isPercentPrefKey(NSString *key) {
             @{@"type": @"navigate", @"label": localize(@"settings.launcher_update", nil), @"vc": @"LauncherUpdateViewController"},
             @{@"type": @"navigate", @"label": localize(@"settings.runtime_download", nil), @"vc": @"RuntimeDownloadViewController"},
             @{@"type": @"navigate", @"label": localize(@"settings.storage", nil), @"vc": @"StorageManagerViewController"},
+            @{@"type": @"navigate", @"label": localize(@"guide.title", nil), @"vc": @"WitchGuideViewController"},
             @{@"type": @"navigate", @"label": localize(@"legal.title", nil), @"vc": @"WitchLegalViewController"},
             @{@"type": @"navigate", @"label": localize(@"Backup & Restore", nil), @"vc": @"BackupSettingsViewController"},
             @{@"type": @"navigate", @"label": localize(@"Plugins", nil), @"vc": @"PluginsViewController"},
@@ -2756,6 +2758,14 @@ static BOOL isPercentPrefKey(NSString *key) {
 }
 
 - (void)navigateToVC:(NSString *)vcName title:(NSString *)title {
+    if ([vcName isEqualToString:@"WitchGuideViewController"]) {
+        MainCoordinator *coordinator = self.coordinator;
+        UIViewController *presenter = self.navigationController ?: self;
+        [presenter dismissViewControllerAnimated:YES completion:^{
+            [coordinator replayGuideTour];
+        }];
+        return;
+    }
     Class vcClass = NSClassFromString(vcName);
     if (!vcClass) {
         showDialog(localize(@"Not Available", nil), [NSString stringWithFormat:localize(@"%@ is not available in this build.", nil), title]);

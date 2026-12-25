@@ -15,5 +15,6 @@
 - (void)switchContentTo:(UIViewController *)vc animated:(BOOL)animated;
 - (void)presentContentAsSheet:(UIViewController *)vc;
 - (void)pushContent:(UIViewController *)vc animated:(BOOL)animated;
+- (nullable UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier;
 
 @end

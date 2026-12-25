@@ -25,6 +25,7 @@
 - (void)updateAccountWithName:(NSString *)name skin:(UIImage *)skin;
 - (void)setLaunchEnabled:(BOOL)enabled;
 - (void)refreshVersions;
+- (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier;
 
 // YES while downloads are running and the launch button acts as Cancel.
 @property (nonatomic, readonly) BOOL launchIsCancel;

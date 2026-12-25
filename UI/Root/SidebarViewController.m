@@ -548,6 +548,11 @@ static AmethystFlex AmethystFlexTarget(CGSize size, CGPoint velocity, CGPoint ac
     [self.view setNeedsLayout];
 }
 
+- (UIView *)witchTourTabViewForTab:(SidebarTab)tab {
+    if ((NSUInteger)tab >= self.items.count) return nil;
+    return self.items[(NSUInteger)tab];
+}
+
 - (void)setHorizontal:(BOOL)horizontal {
     if (_horizontal == horizontal && self.itemConstraints.count > 0) return;
     _horizontal = horizontal;

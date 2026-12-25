@@ -58,6 +58,7 @@ include_directories(
    "../UI/Screens/Legal"
    "../UI/Screens/Changelog"
    "../UI/Screens/Intro"
+   "../UI/Screens/Guide"
   "installer/modpack"
 )
 
@@ -426,6 +427,7 @@ egl_bridge.m
    ../UI/Screens/Changelog/WitchChangelogService.m
    ../UI/Screens/Intro/WitchIntroViewController.m
    ../UI/Screens/Intro/WitchLaunchGateViewController.m
+   ../UI/Screens/Guide/WitchGuideViewController.m
     ../UI/Screens/MainMenu/MainMenuViewController.m
      WitchAIService.m
      WitchLogReporter.m

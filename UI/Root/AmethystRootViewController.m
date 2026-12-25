@@ -679,6 +679,41 @@
     [self presentViewController:nav animated:animated completion:nil];
 }
 
+- (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier {
+    if (identifier.length == 0) return nil;
+    if ([identifier hasPrefix:@"topbar."]) {
+        UIView *view = [self.topBar witchTourControlViewForIdentifier:identifier];
+        return view.hidden ? nil : view;
+    }
+    if ([identifier hasPrefix:@"sidebar."]) {
+        SidebarTab tab = SidebarTabGame;
+        if ([identifier isEqualToString:@"sidebar.game"]) tab = SidebarTabGame;
+        else if ([identifier isEqualToString:@"sidebar.mod"]) tab = SidebarTabMod;
+        else if ([identifier isEqualToString:@"sidebar.modpack"]) tab = SidebarTabModpack;
+        else if ([identifier isEqualToString:@"sidebar.shader"]) tab = SidebarTabShader;
+        else if ([identifier isEqualToString:@"sidebar.resourcepack"]) tab = SidebarTabResourcePack;
+        else if ([identifier isEqualToString:@"sidebar.maps"]) tab = SidebarTabMap;
+        else return nil;
+        UIView *view = [self.sidebarVC witchTourTabViewForTab:tab];
+        return (view.hidden || view.superview == nil) ? nil : view;
+    }
+    BOOL portrait = self.view.bounds.size.width < self.view.bounds.size.height;
+    if ([identifier isEqualToString:@"launch"]) {
+        if (portrait) return _floatingLaunchBtn.hidden ? nil : _floatingLaunchBtn;
+        return self.rightPanelVC.launchButton;
+    }
+    if ([identifier isEqualToString:@"panel.account"] || [identifier isEqualToString:@"panel.versions"] || [identifier isEqualToString:@"panel.addVersion"]) {
+        if (portrait) return _quickPanelBtn.hidden ? nil : _quickPanelBtn;
+        return [self.rightPanelVC witchTourTargetViewForIdentifier:identifier];
+    }
+    if ([identifier isEqualToString:@"panel.backup"]) {
+        if (portrait) return nil;
+        return [self.rightPanelVC witchTourTargetViewForIdentifier:identifier];
+    }
+    if ([identifier isEqualToString:@"content"]) return _contentContainer;
+    return nil;
+}
+
 #pragma mark - SidebarDelegate
 
 - (void)sidebarDidSelectTab:(SidebarTab)tab {

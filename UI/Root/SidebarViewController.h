@@ -22,5 +22,6 @@ typedef NS_ENUM(NSUInteger, SidebarTab) {
 
 - (void)setSelectedTab:(SidebarTab)tab animated:(BOOL)animated;
 - (void)updateTabAvailabilityForLoader:(NSString *)loader;
+- (UIView *)witchTourTabViewForTab:(SidebarTab)tab;
 
 @end

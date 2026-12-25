@@ -243,6 +243,15 @@
     }
 }
 
+- (UIView *)witchTourTargetViewForIdentifier:(NSString *)identifier {
+    if ([identifier isEqualToString:@"panel.account"]) return _accountButton;
+    if ([identifier isEqualToString:@"panel.versions"]) return _versionsScroll;
+    if ([identifier isEqualToString:@"panel.addVersion"]) return _addVersionButton;
+    if ([identifier isEqualToString:@"panel.backup"]) return _backupButton;
+    if ([identifier isEqualToString:@"panel.launch"]) return _launchButton;
+    return nil;
+}
+
 - (void)setLaunchEnabled:(BOOL)enabled {
     _launchButton.enabled = enabled;
     _launchButton.alpha = enabled ? 1.0 : 0.5;

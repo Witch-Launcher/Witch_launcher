@@ -264,7 +264,7 @@ PYTHON          ?= python3
 JAVA_JOBS       ?= 2
 MAKE_CMD        := $(MAKE)
 
-PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge lwgjl java jre assets jit-helper ram-donor
+PAYLOAD_DEPS      := native dep_mg spvc dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge lwgjl java jre assets localizations jit-helper ram-donor
 DASH_PAYLOAD_DEPS := $(PAYLOAD_DEPS) dep_moltenvk dep_mesa_zink dep_angle
 
 ifeq ($(DASHBOARD_SKIP_DEPS),1)
@@ -311,6 +311,7 @@ graph:
 		'jre: native jre-fetch' \
 		'logos:' \
 		'assets: logos' \
+		'localizations:' \
 		'jit-helper: native' \
 		'ram-donor: native' \
 		'payload: $(if $(filter 1,$(DASH_HEAVY)),$(DASH_PAYLOAD_DEPS),$(PAYLOAD_DEPS))' \
@@ -343,6 +344,8 @@ help:
 	echo '    make rebuild                        Clean, then parallel dashboard build'
 	echo '    make graph                          Print the dashboard dependency graph'
 	echo '    make help                           Displays this message'
+	echo '    make localizations                  Fill missing keys in every .lproj'
+	echo '    make localizations-check            Report missing localization keys'
 	echo '    make native                         Builds the native app'
 	echo '    make java                           Builds the Java app'
 	echo '    make lwgjl                          Builds LWGJL 3.3.3 and 3.4.1 from source'
@@ -947,6 +950,14 @@ dep_angle:
 	install_name_tool -id @rpath/libGLESv2_angle_metal.dylib "$(SOURCEDIR)/Natives/resources/Frameworks/libGLESv2_angle_metal.dylib"
 	echo '[Witch v$(VERSION)] dep_angle - end'
 
+localizations:
+	echo '[Witch v$(VERSION)] localizations - start'
+	$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py
+	echo '[Witch v$(VERSION)] localizations - end'
+
+localizations-check:
+	$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --dry-run
+
 assets:
 	echo '[Witch v$(VERSION)] assets - start'
 	@XCODE_DEV=$(shell xcode-select -p 2>/dev/null); \
@@ -1332,4 +1343,4 @@ clean:
 
 		
 
-.PHONY: all dash dev rebuild graph clean check macos-core macos-core-universal native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets payload package dsym deploy help codesign jit-helper ram-donor
+.PHONY: all dash dev rebuild graph clean check macos-core macos-core-universal native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets localizations localizations-check payload package dsym deploy help codesign jit-helper ram-donor

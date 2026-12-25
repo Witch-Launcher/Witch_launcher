@@ -10,6 +10,8 @@
 
 - (instancetype)initWithRootVC:(id<WitchRootHost>)rootVC;
 - (void)start;
+- (void)showGuideTour;
+- (void)replayGuideTour;
 
 - (void)switchToTab:(SidebarTab)tab;
 - (void)showAccount;

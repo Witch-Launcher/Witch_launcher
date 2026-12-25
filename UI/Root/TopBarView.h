@@ -16,5 +16,6 @@
 
 - (void)updateJITStatus:(BOOL)enabled;
 - (void)updateTime;
+- (UIView *)witchTourControlViewForIdentifier:(NSString *)identifier;
 
 @end

@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "Natives" / "resources"
-EN_PATH = RES / "en.lproj" / "Localizable.strings"
+DEFAULT_SOURCE = "en"
 CACHE_PATH = Path(tempfile.gettempdir()) / "witch-localization-cache.json"
 
 ENTRY_RE = re.compile(r'(?m)^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;')
@@ -225,10 +225,12 @@ def upside_down(value):
     return text
 
 
-def request_translation(text, target):
+def request_translation(text, target, source="en"):
     url = (
         "https://translate.googleapis.com/translate_a/single"
-        "?client=gtx&sl=en&dt=t&tl="
+        "?client=gtx&sl="
+        + urllib.parse.quote(source)
+        + "&dt=t&tl="
         + urllib.parse.quote(target)
         + "&q="
         + urllib.parse.quote(text)
@@ -245,11 +247,11 @@ def request_translation(text, target):
     return "".join(segment[0] for segment in data[0] if segment and segment[0])
 
 
-def translate_batch(values, target):
+def translate_batch(values, target, source="en"):
     text = "\n".join(values)
     for attempt in range(8):
         try:
-            output = request_translation(text, target)
+            output = request_translation(text, target, source)
             lines = output.split("\n")
             if len(lines) == len(values):
                 return lines
@@ -271,7 +273,7 @@ def translate_batch(values, target):
     if len(values) == 1:
         for attempt in range(8):
             try:
-                return [request_translation(values[0], target)]
+                return [request_translation(values[0], target, source)]
             except urllib.error.HTTPError as error:
                 if error.code in (429, 500, 502, 503, 504):
                     time.sleep(min(90, (2 ** attempt) + random.random()))
@@ -282,16 +284,16 @@ def translate_batch(values, target):
         return None
 
     middle = len(values) // 2
-    left = translate_batch(values[:middle], target)
+    left = translate_batch(values[:middle], target, source)
     if left is None:
         return None
-    right = translate_batch(values[middle:], target)
+    right = translate_batch(values[middle:], target, source)
     if right is None:
         return None
     return left + right
 
 
-def translate_segmented(tokenized, tokens, target):
+def translate_segmented(tokenized, tokens, target, source="en"):
     newline_ids = [key for key, raw in tokens.items() if raw in ("\\n", "\\r")]
     if newline_ids:
         pattern = r"(\[\[(?:" + "|".join(re.escape(key) for key in newline_ids) + r")\]\])"
@@ -304,7 +306,7 @@ def translate_segmented(tokenized, tokens, target):
             if match and match.group(1) in newline_ids:
                 output.append(part)
                 continue
-            translated = translate_batch([part], target)
+            translated = translate_batch([part], target, source)
             if translated is None:
                 return None
             output.append(translated[0])
@@ -313,7 +315,7 @@ def translate_segmented(tokenized, tokens, target):
         parts = re.split(r"(?<=[.!?])\s+", tokenized)
         output = []
         for part in parts:
-            translated = translate_batch([part], target)
+            translated = translate_batch([part], target, source)
             if translated is None:
                 return None
             output.append(translated[0])
@@ -354,15 +356,15 @@ def save_cache(cache):
     os.replace(temporary, CACHE_PATH)
 
 
-def cache_key(target, tokenized):
-    return target + "\x00" + tokenized
+def cache_key(source, target, tokenized):
+    return source + "\x00" + target + "\x00" + tokenized
 
 
-def translate_values(values, target, cache):
+def translate_values(values, target, cache, source="en"):
     pending = []
     for value in values:
         tokenized, tokens = tokenize(value)
-        key = cache_key(target, tokenized)
+        key = cache_key(source, target, tokenized)
         cached = cache.get(key)
         if cached is not None:
             if token_counts(cached) == token_counts(tokenized):
@@ -376,7 +378,7 @@ def translate_values(values, target, cache):
     translated = 0
     last_save = time.time()
     for index, batch in enumerate(make_batches(pending), 1):
-        lines = translate_batch([item[1] for item in batch], target)
+        lines = translate_batch([item[1] for item in batch], target, source)
         if lines is None:
             if len(batch) > 1:
                 raise TranslationUnavailable("translation request failed")
@@ -384,11 +386,11 @@ def translate_values(values, target, cache):
         for (value, tokenized, tokens, key), line in zip(batch, lines):
             line = clean_translation(line)
             if token_counts(line) != token_counts(tokenized):
-                individual = translate_batch([tokenized], target)
+                individual = translate_batch([tokenized], target, source)
                 if individual:
                     line = clean_translation(individual[0])
                 if token_counts(line) != token_counts(tokenized):
-                    segmented = translate_segmented(tokenized, tokens, target)
+                    segmented = translate_segmented(tokenized, tokens, target, source)
                     if segmented is None:
                         continue
                     line = clean_translation(segmented)
@@ -404,9 +406,9 @@ def translate_values(values, target, cache):
     return translated
 
 
-def translated_value(value, target, cache, latin=False):
+def translated_value(value, target, cache, latin=False, source="en"):
     tokenized, tokens = tokenize(value)
-    line = cache.get(cache_key(target, tokenized))
+    line = cache.get(cache_key(source, target, tokenized))
     if line is None:
         return value
     line = clean_translation(line)
@@ -420,14 +422,70 @@ def translated_value(value, target, cache, latin=False):
     return preserve_outer_spaces(value, restored)
 
 
-def fill_language(code, english, limit=0, dry_run=False, cache=None):
+def translation_code(code):
+    if code in TARGETS:
+        return TARGETS[code]
+    if code in ("en", "en-GB", "en-PT", "en-UD", "lol", "pr"):
+        return "en"
+    return None
+
+
+def unique_entries(entries):
+    seen = set()
+    unique = []
+    for key, value in entries:
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append((key, value))
+    return unique
+
+
+def select_source(requested=""):
+    packs = {}
+    for path in sorted(RES.glob("*.lproj")):
+        strings = path / "Localizable.strings"
+        if not strings.exists():
+            continue
+        entries, _, _ = parse_strings(strings)
+        packs[path.name[:-6]] = unique_entries(entries)
+    if requested:
+        if requested not in packs:
+            raise SystemExit("unknown source language: %s" % requested)
+        source = requested
+    else:
+        frequencies = collections.Counter(
+            key for entries in packs.values() for key, _ in entries
+        )
+        shared = {key for key, count in frequencies.items() if count >= 2}
+        source = max(
+            packs,
+            key=lambda code: (
+                sum(1 for key, _ in packs[code] if key in shared),
+                code == DEFAULT_SOURCE,
+            ),
+        )
+    return source, packs[source], packs
+
+
+def fill_language(code, source_code, source_entries, limit=0, dry_run=False, cache=None):
     path = RES / (code + ".lproj") / "Localizable.strings"
     if not path.exists():
         print("skip %s: missing file" % code, flush=True)
         return 0
+    if code == source_code:
+        if dry_run:
+            print("%-10s source=%d" % (code, len(source_entries)), flush=True)
+        else:
+            print("%-10s source" % code, flush=True)
+        return 0
     entries, text, bom = parse_strings(path)
     existing = {key for key, _ in entries}
-    missing = [(key, value) for key, value in english if key not in existing and key != "language.name"]
+    missing = [
+        (key, value)
+        for key, value in source_entries
+        if key not in existing and key != "language.name"
+    ]
     if limit:
         missing = missing[:limit]
     if dry_run:
@@ -437,25 +495,27 @@ def fill_language(code, english, limit=0, dry_run=False, cache=None):
         print("%-10s complete" % code, flush=True)
         return 0
 
-    if code == "en":
-        return 0
     if code in COPY_PACKS:
         generated = [(key, value) for key, value in missing]
     elif code == "en-UD":
         generated = [(key, upside_down(value)) for key, value in missing]
     else:
-        target = TARGETS[code]
+        target = translation_code(code)
+        if target is None:
+            print("skip %s: no translation target" % code, flush=True)
+            return 0
+        source_language = translation_code(source_code) or "en"
         unique_values = list(dict.fromkeys(value for _, value in missing))
-        translate_values(unique_values, target, cache)
+        translate_values(unique_values, target, cache, source_language)
         latin = code == "sr-Latn"
         generated = [
-            (key, translated_value(value, target, cache, latin=latin))
+            (key, translated_value(value, target, cache, latin=latin, source=source_language))
             for key, value in missing
         ]
 
     if not text.endswith("\n"):
         text += "\n"
-    text += "\n/* Missing translations generated from en.lproj. */\n"
+    text += "\n/* Missing translations generated from %s.lproj. */\n" % source_code
     for key, value in generated:
         text += '"%s" = "%s";\n' % (key, value)
     write_strings(path, text, bom)
@@ -466,27 +526,28 @@ def fill_language(code, english, limit=0, dry_run=False, cache=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", default="")
+    parser.add_argument("--source", default="")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    english, _, _ = parse_strings(EN_PATH)
-    english = list(dict.fromkeys(english))
+    source_code, source_entries, packs = select_source(args.source)
+    print("source: %s (%d keys)" % (source_code, len(source_entries)), flush=True)
     requested = {item.strip() for item in args.only.split(",") if item.strip()}
-    codes = sorted(path.name[:-6] for path in RES.glob("*.lproj"))
+    codes = sorted(packs)
     if requested:
         codes = [code for code in codes if code in requested]
 
     if args.dry_run:
         for code in codes:
-            fill_language(code, english, limit=args.limit, dry_run=True)
+            fill_language(code, source_code, source_entries, limit=args.limit, dry_run=True)
         return 0
 
     cache = load_cache()
     total = 0
     try:
         for code in codes:
-            total += fill_language(code, english, limit=args.limit, cache=cache)
+            total += fill_language(code, source_code, source_entries, limit=args.limit, cache=cache)
             save_cache(cache)
     except KeyboardInterrupt:
         save_cache(cache)
