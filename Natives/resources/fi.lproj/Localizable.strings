@@ -2096,3 +2096,7 @@
 "tour.step.mod_all_mods.body" = "Voit selata jokaista modia vaihtamalla yhteensopivuussuodattimet valitsemallesi versiolle ja lataajalle.";
 "tour.step.mod_list.title" = "Mod lista";
 "tour.step.mod_list.body" = "Avaa mod nähdäksesi tiedot, tuetut versiot ja asenna se yhdellä napautuksella.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versio";
+"Author" = "Tekijä";

@@ -2123,3 +2123,7 @@
 "tour.step.mod_all_mods.body" = "선택한 버전 및 로더에 대한 호환성 필터를 전환하여 모든 모드를 찾아보세요.";
 "tour.step.mod_list.title" = "모드 목록";
 "tour.step.mod_list.body" = "모드를 열어 세부 정보와 지원 버전을 확인하고 탭 한 번으로 설치하세요.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "버전";
+"Author" = "작성자";

@@ -2106,3 +2106,7 @@
 "tour.step.mod_all_mods.body" = "Växla kompatibilitetsfilter för din valda version och laddare för att bläddra i varje mod.";
 "tour.step.mod_list.title" = "Mod lista";
 "tour.step.mod_list.body" = "Öppna en mod för att se detaljer, versioner som stöds och installera den med ett tryck.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Version";
+"Author" = "Författare";

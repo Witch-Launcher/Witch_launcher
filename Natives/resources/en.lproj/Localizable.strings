@@ -2330,3 +2330,7 @@
 
 /* Missing translations generated from af.lproj. */
 "preference.title.gesture_scroll" = "Gesture to control the mouse wheel";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Version";
+"Author" = "Author";

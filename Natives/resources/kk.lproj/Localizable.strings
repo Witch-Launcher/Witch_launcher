@@ -2107,3 +2107,7 @@
 "tour.step.mod_all_mods.body" = "Таңдалған нұсқа мен жүктеуші үшін үйлесімділік сүзгілерін ауыстырып-қосыңыз.";
 "tour.step.mod_list.title" = "Модтар тізімі";
 "tour.step.mod_list.body" = "Мәліметтерді, қолдау көрсетілетін нұсқаларды көру және оны бір түрту арқылы орнату үшін режимді ашыңыз.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Нұсқа";
+"Author" = "Автор";

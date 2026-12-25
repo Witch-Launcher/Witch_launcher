@@ -2097,3 +2097,7 @@
 "tour.step.mod_all_mods.body" = "Seçdiyiniz versiya və yükləyici üçün uyğunluq filtrlərini dəyişdirin.";
 "tour.step.mod_list.title" = "Mod siyahısı";
 "tour.step.mod_list.body" = "Təfərrüatlara, dəstəklənən versiyalara baxmaq və onu bir kliklə quraşdırmaq üçün modu açın.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versiya";
+"Author" = "Müəllif";

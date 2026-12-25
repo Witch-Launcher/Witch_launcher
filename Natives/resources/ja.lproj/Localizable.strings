@@ -2139,3 +2139,7 @@
 "tour.step.mod_all_mods.body" = "選択したバージョンとローダーの互換性フィルターを切り替えて、すべての MOD を参照します。";
 "tour.step.mod_list.title" = "MODリスト";
 "tour.step.mod_list.body" = "MOD を開いて詳細、サポートされているバージョンを表示し、ワンタップでインストールします。";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "バージョン";
+"Author" = "著者";

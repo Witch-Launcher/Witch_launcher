@@ -2137,3 +2137,7 @@
 "tour.step.mod_all_mods.body" = "Przełącz filtry zgodności dla wybranej wersji i programu ładującego, aby przeglądać każdy mod.";
 "tour.step.mod_list.title" = "Lista modów";
 "tour.step.mod_list.body" = "Otwórz mod, aby wyświetlić szczegóły, obsługiwane wersje i zainstalować go jednym dotknięciem.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Wersja";
+"Author" = "Autor";

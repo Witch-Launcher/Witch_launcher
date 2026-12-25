@@ -2101,3 +2101,7 @@
 "tour.step.mod_all_mods.body" = "Toggle compatibility filters for your selected version and loader to browse every mod.";
 "tour.step.mod_list.title" = "Mod list";
 "tour.step.mod_list.body" = "Open a mod to view details, supported versions and install it with one tap.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Version";
+"Author" = "Author";

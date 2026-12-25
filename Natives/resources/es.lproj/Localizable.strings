@@ -2138,3 +2138,7 @@
 "tour.step.mod_all_mods.body" = "Cambie los filtros de compatibilidad para la versión y el cargador seleccionados para explorar cada mod.";
 "tour.step.mod_list.title" = "lista de modificaciones";
 "tour.step.mod_list.body" = "Abra un mod para ver detalles, versiones compatibles e instálelo con un toque.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versión";
+"Author" = "Autor";

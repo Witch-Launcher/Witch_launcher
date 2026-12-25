@@ -2111,3 +2111,7 @@
 "tour.step.mod_all_mods.body" = "สลับตัวกรองความเข้ากันได้สำหรับเวอร์ชันและตัวโหลดที่คุณเลือกเพื่อเรียกดู mod ทุกตัว";
 "tour.step.mod_list.title" = "รายการม็อด";
 "tour.step.mod_list.body" = "เปิด mod เพื่อดูรายละเอียด เวอร์ชันที่รองรับ และติดตั้งได้ด้วยการแตะเพียงครั้งเดียว";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "เวอร์ชัน";
+"Author" = "ผู้เขียน";

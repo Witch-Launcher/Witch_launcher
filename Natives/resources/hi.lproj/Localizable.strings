@@ -2096,3 +2096,7 @@
 "tour.step.mod_all_mods.body" = "प्रत्येक मॉड को ब्राउज़ करने के लिए अपने चयनित संस्करण और लोडर के लिए संगतता फ़िल्टर टॉगल करें।";
 "tour.step.mod_list.title" = "मॉड सूची";
 "tour.step.mod_list.body" = "विवरण, समर्थित संस्करण देखने के लिए एक मॉड खोलें और इसे एक टैप से इंस्टॉल करें।";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "संस्करण";
+"Author" = "लेखक";

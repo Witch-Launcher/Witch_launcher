@@ -2098,3 +2098,7 @@
 "tour.step.mod_all_mods.body" = "Wissel verenigbaarheidsfilters vir jou geselekteerde weergawe en laaier om deur elke mod te blaai.";
 "tour.step.mod_list.title" = "Mod lys";
 "tour.step.mod_list.body" = "Maak 'n mod oop om besonderhede, ondersteunde weergawes te sien en installeer dit met een tik.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Weergawe";
+"Author" = "Skrywer";

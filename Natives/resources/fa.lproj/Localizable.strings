@@ -2139,3 +2139,7 @@
 "tour.step.mod_all_mods.body" = "برای مرور هر مد، فیلترهای سازگاری را برای نسخه انتخابی و لودر خود تغییر دهید.";
 "tour.step.mod_list.title" = "لیست مد";
 "tour.step.mod_list.body" = "برای مشاهده جزئیات، نسخه های پشتیبانی شده، یک مد را باز کنید و با یک ضربه آن را نصب کنید.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "نسخه";
+"Author" = "نویسنده";

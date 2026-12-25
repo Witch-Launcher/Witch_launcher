@@ -2110,3 +2110,7 @@
 "tour.step.mod_all_mods.body" = "Perjunkite pasirinktos versijos ir įkroviklio suderinamumo filtrus, kad galėtumėte naršyti kiekvieną modifikaciją.";
 "tour.step.mod_list.title" = "Modifikacijų sąrašas";
 "tour.step.mod_list.body" = "Atidarykite modifikaciją, kad peržiūrėtumėte išsamią informaciją, palaikomas versijas ir įdiekite ją vienu bakstelėjimu.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versija";
+"Author" = "Autorius";

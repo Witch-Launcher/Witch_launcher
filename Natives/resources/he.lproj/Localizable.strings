@@ -2110,3 +2110,7 @@
 "tour.step.mod_all_mods.body" = "החלף את מסנני התאימות עבור הגרסה והמטען שבחרת כדי לעיין בכל מוד.";
 "tour.step.mod_list.title" = "רשימת מודים";
 "tour.step.mod_list.body" = "פתח מוד כדי להציג פרטים, גרסאות נתמכות ולהתקין אותו בלחיצה אחת.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "גרסה";
+"Author" = "מחבר";

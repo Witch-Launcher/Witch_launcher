@@ -2114,3 +2114,7 @@
 "tour.step.mod_all_mods.body" = "Iga modifikatsiooni sirvimiseks lülitage valitud versiooni ja laaduri ühilduvusfiltrid sisse.";
 "tour.step.mod_list.title" = "Modifikatsioonide loend";
 "tour.step.mod_list.body" = "Avage mod, et vaadata üksikasju, toetatud versioone ja installida see ühe puudutusega.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versioon";
+"Author" = "Autor";

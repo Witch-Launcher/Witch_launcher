@@ -2107,3 +2107,7 @@
 "tour.step.mod_all_mods.body" = "Schakel compatibiliteitsfilters in voor de door u geselecteerde versie en lader om door elke mod te bladeren.";
 "tour.step.mod_list.title" = "Mod-lijst";
 "tour.step.mod_list.body" = "Open een mod om details en ondersteunde versies te bekijken en installeer deze met één tik.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versie";
+"Author" = "Auteur";

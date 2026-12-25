@@ -2139,3 +2139,7 @@
 "tour.step.mod_all_mods.body" = "I-toggle ang mga filter ng compatibility para sa iyong napiling bersyon at loader upang i-browse ang bawat mod.";
 "tour.step.mod_list.title" = "Listahan ng mod";
 "tour.step.mod_list.body" = "Magbukas ng mod para tingnan ang mga detalye, sinusuportahang bersyon at i-install ito sa isang tap.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Bersyon";
+"Author" = "May-akda";

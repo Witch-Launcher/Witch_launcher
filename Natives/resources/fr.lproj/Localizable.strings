@@ -2140,3 +2140,7 @@
 "tour.step.mod_all_mods.body" = "Basculez les filtres de compatibilité pour la version et le chargeur sélectionnés pour parcourir chaque mod.";
 "tour.step.mod_list.title" = "Liste des modules";
 "tour.step.mod_list.body" = "Ouvrez un mod pour afficher les détails, les versions prises en charge et installez-le en un seul clic.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Version";
+"Author" = "Auteur";

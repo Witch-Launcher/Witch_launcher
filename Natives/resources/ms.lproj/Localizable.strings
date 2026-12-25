@@ -2112,3 +2112,7 @@
 "tour.step.mod_all_mods.body" = "Togol penapis keserasian untuk versi dan pemuat pilihan anda untuk menyemak imbas setiap mod.";
 "tour.step.mod_list.title" = "Senarai mod";
 "tour.step.mod_list.body" = "Buka mod untuk melihat butiran, versi yang disokong dan pasangkannya dengan satu ketikan.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versi";
+"Author" = "Pengarang";

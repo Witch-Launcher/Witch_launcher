@@ -2140,3 +2140,7 @@
 "tour.step.mod_all_mods.body" = "切換您選擇的版本和載入程式的相容性過濾器以瀏覽每個模組。";
 "tour.step.mod_list.title" = "模組列表";
 "tour.step.mod_list.body" = "開啟模組即可查看詳細資訊、支援的版本並一鍵安裝。";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "版本";
+"Author" = "作者";

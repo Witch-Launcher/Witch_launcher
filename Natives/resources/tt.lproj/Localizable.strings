@@ -2121,3 +2121,7 @@
 "tour.step.mod_all_mods.body" = "Modәрбер режимны карау өчен сайланган версия һәм йөкләүче өчен яраклаштыру фильтрларын алыштырыгыз.";
 "tour.step.mod_list.title" = "Мод исемлеге";
 "tour.step.mod_list.body" = "Детальләрне, хупланган версияләрне карау һәм аны бер кран белән урнаштыру өчен модны ачыгыз.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Вариант";
+"Author" = "Автор";

@@ -2142,3 +2142,7 @@
 "tour.step.mod_all_mods.body" = "Alihkan filter kompatibilitas untuk versi dan pemuat pilihan Anda untuk menelusuri setiap mod.";
 "tour.step.mod_list.title" = "Daftar mod";
 "tour.step.mod_list.body" = "Buka mod untuk melihat detail, versi yang didukung, dan menginstalnya dengan satu ketukan.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versi";
+"Author" = "Penulis";

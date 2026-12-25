@@ -2109,3 +2109,7 @@
 "tour.step.mod_all_mods.body" = "Ενεργοποιήστε τα φίλτρα συμβατότητας για την επιλεγμένη έκδοση και το πρόγραμμα φόρτωσης για να περιηγηθείτε σε κάθε mod.";
 "tour.step.mod_list.title" = "Λίστα mod";
 "tour.step.mod_list.body" = "Ανοίξτε ένα mod για να δείτε λεπτομέρειες, υποστηριζόμενες εκδόσεις και εγκαταστήστε το με ένα πάτημα.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Έκδοση";
+"Author" = "Συγγραφέας";

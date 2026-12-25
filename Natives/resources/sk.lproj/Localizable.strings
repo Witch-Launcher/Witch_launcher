@@ -2110,3 +2110,7 @@
 "tour.step.mod_all_mods.body" = "Prepínajte filtre kompatibility pre vybranú verziu a nakladač, aby ste mohli prehľadávať každý mod.";
 "tour.step.mod_list.title" = "Zoznam modov";
 "tour.step.mod_list.body" = "Otvorte mod a zobrazte podrobnosti, podporované verzie a nainštalujte ho jedným klepnutím.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Verzia";
+"Author" = "Autor";

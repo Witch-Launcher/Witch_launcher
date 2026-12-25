@@ -2146,3 +2146,7 @@
 "tour.step.mod_all_mods.body" = "Перемикайте фільтри сумісності для вибраної версії та завантажувача, щоб переглядати кожен мод.";
 "tour.step.mod_list.title" = "Список модів";
 "tour.step.mod_list.body" = "Відкрийте мод, щоб переглянути деталі, підтримувані версії та встановити його одним дотиком.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Версія";
+"Author" = "Автор";

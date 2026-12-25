@@ -2148,3 +2148,7 @@
 "tour.step.mod_all_mods.body" = "قم بتبديل مرشحات التوافق للإصدار والمحمل الذي حددته لتصفح كل تعديل.";
 "tour.step.mod_list.title" = "قائمة وزارة الدفاع";
 "tour.step.mod_list.body" = "افتح تعديلًا لعرض التفاصيل والإصدارات المدعومة وتثبيته بنقرة واحدة.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "الإصدار";
+"Author" = "المؤلف";

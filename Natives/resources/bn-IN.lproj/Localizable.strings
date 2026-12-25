@@ -2096,3 +2096,7 @@
 "tour.step.mod_all_mods.body" = "প্রতিটি মোড ব্রাউজ করতে আপনার নির্বাচিত সংস্করণ এবং লোডারের জন্য সামঞ্জস্যপূর্ণ ফিল্টার টগল করুন।";
 "tour.step.mod_list.title" = "মোড তালিকা";
 "tour.step.mod_list.body" = "বিশদ বিবরণ, সমর্থিত সংস্করণ দেখতে একটি মোড খুলুন এবং এটি একটি ট্যাপ দিয়ে ইনস্টল করুন।";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "সংস্করণ";
+"Author" = "লেখক";

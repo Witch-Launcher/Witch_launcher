@@ -2117,3 +2117,7 @@
 "tour.step.mod_all_mods.body" = "Comutați filtrele de compatibilitate pentru versiunea și încărcătorul selectați pentru a răsfoi fiecare mod.";
 "tour.step.mod_list.title" = "Lista de mod";
 "tour.step.mod_list.body" = "Deschideți un mod pentru a vedea detalii, versiuni acceptate și instalați-l cu o singură atingere.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versiune";
+"Author" = "autor";

@@ -353,7 +353,7 @@ class Renderer:
         filled = int(bar_width * done / max(1, total))
         bar = "█" * filled + "░" * (bar_width - filled)
         header = (
-            f"Witch build  [{bar}]  {done}/{total}  "
+            f"{self.build.args.title}  [{bar}]  {done}/{total}  "
             f"{counts.get('running', 0)} running  "
             f"{counts.get('failed', 0)} failed  {fmt_duration(elapsed)}"
         )
@@ -635,7 +635,7 @@ class Build:
             counts[job.status] = counts.get(job.status, 0) + 1
 
         print()
-        print(f"Build finished in {fmt_duration(elapsed)}")
+        print(f"{self.args.title} finished in {fmt_duration(elapsed)}")
         print(
             f"  {counts.get('done', 0)} ok, "
             f"{counts.get('failed', 0)} failed, "
@@ -675,8 +675,9 @@ def parse_args(argv):
     )
     parser.add_argument("targets", nargs="*", default=["package", "dsym"])
     parser.add_argument("--root", default=str(script_root))
+    parser.add_argument("--title", default="Witch build")
     parser.add_argument("--make", dest="make_bin")
-    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    parser.add_argument("--jobs", default=str(os.cpu_count() or 4))
     parser.add_argument("--inner-jobs", default="auto")
     parser.add_argument("--log-dir")
     parser.add_argument("--plain", action="store_true")
@@ -686,8 +687,16 @@ def parse_args(argv):
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args(argv)
 
-    if args.jobs < 1:
-        parser.error("--jobs must be >= 1")
+    jobs_value = str(args.jobs).strip().lower()
+    if jobs_value in ("all", "0"):
+        args.jobs = 0
+    else:
+        try:
+            args.jobs = int(jobs_value)
+        except ValueError:
+            parser.error("--jobs must be a positive integer or 'all'")
+        if args.jobs < 1:
+            parser.error("--jobs must be a positive integer or 'all'")
     if args.inner_jobs != "auto":
         try:
             value = int(args.inner_jobs)
@@ -728,12 +737,14 @@ def main(argv=None):
             roots.append(target)
     needed = closure(graph, roots)
     detect_cycles(graph, needed)
+    if args.jobs == 0:
+        args.jobs = max(1, len(needed))
     install_signals()
     build = Build(graph, order, needed, args, make_cmd, root)
 
     if not args.tui:
         print(
-            f"Witch build: {len(needed)} jobs, {args.jobs} parallel, "
+            f"{args.title}: {len(needed)} jobs, {args.jobs} parallel, "
             f"{build.inner_jobs} threads/job",
             flush=True,
         )

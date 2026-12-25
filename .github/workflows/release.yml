@@ -134,7 +134,7 @@ jobs:
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
-      - name: Notify Discord (compact summary, no mentions)
+      - name: Notify Discord (release notes markdown, no mentions)
         if: always()
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -149,4 +149,5 @@ jobs:
             --channel "release" \
             --status "${{ job.status }}" \
             --run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --release-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/release" || true
+            --release-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/release" \
+            --notes-file RELEASE_NOTES.md || true

@@ -2151,3 +2151,7 @@
 "tour.step.mod_all_mods.body" = "切换您选择的版本和加载程序的兼容性过滤器以浏览每个模组。";
 "tour.step.mod_list.title" = "模组列表";
 "tour.step.mod_list.body" = "打开模组即可查看详细信息、支持的版本并一键安装。";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "版本";
+"Author" = "作者";

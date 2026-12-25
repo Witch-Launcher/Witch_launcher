@@ -2098,3 +2098,7 @@
 "tour.step.mod_all_mods.body" = "Váltsa át a kompatibilitási szűrőket a kiválasztott verzióhoz és a betöltőhöz, hogy böngésszen az összes modon.";
 "tour.step.mod_list.title" = "Mod lista";
 "tour.step.mod_list.body" = "Nyisson meg egy modot a részletek és a támogatott verziók megtekintéséhez, és egyetlen érintéssel telepítse.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Verzió";
+"Author" = "Szerző";

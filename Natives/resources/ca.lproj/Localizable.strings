@@ -2107,3 +2107,7 @@
 "tour.step.mod_all_mods.body" = "Commuta els filtres de compatibilitat per a la versió i el carregador seleccionats per navegar per cada mod.";
 "tour.step.mod_list.title" = "Llista de modificacions";
 "tour.step.mod_list.body" = "Obriu un mod per veure els detalls, les versions compatibles i instal·lar-lo amb un sol toc.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Versió";
+"Author" = "Autor";

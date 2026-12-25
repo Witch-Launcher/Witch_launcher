@@ -2096,3 +2096,7 @@
 "tour.step.mod_all_mods.body" = "Filtra toggle compatibilitas pro version delectu et oneratus ad modum percurrere omnem.";
 "tour.step.mod_list.title" = "Mod album";
 "tour.step.mod_list.body" = "Modum aperire ad singula videnda, versiones confirmanda et unum sonum instituendum.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Version";
+"Author" = "Author";

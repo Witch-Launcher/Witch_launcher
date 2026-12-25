@@ -2108,3 +2108,7 @@
 "tour.step.mod_all_mods.body" = "Укључите филтере компатибилности за изабрану верзију и учитавач да бисте прегледали сваки мод.";
 "tour.step.mod_list.title" = "Листа модова";
 "tour.step.mod_list.body" = "Отворите мод да бисте видели детаље, подржане верзије и инсталирали га једним додиром.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Верзија";
+"Author" = "Аутор";

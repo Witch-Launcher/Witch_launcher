@@ -2101,3 +2101,7 @@
 "tour.step.mod_all_mods.body" = "Һеҙ һайлаған версия һәм тейәгес өсөн совместимость фильтрҙарын алмаштырыу өсөн һәр мод ҡарау.";
 "tour.step.mod_list.title" = "Мод исемлеге";
 "tour.step.mod_list.body" = "Мод асып, ентекле ҡарау өсөн, ярҙам версиялары һәм уны бер кран менән ҡуйырға.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Версия";
+"Author" = "Авторы";

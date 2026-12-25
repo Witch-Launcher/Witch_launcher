@@ -260,6 +260,7 @@ DASH_JOBS       ?= $(JOBS)
 DASH_INNER_JOBS ?= auto
 DASH_TARGETS    ?= package dsym
 DASH_HEAVY      ?= 0
+LOCALIZATION_JOBS ?= all
 PYTHON          ?= python3
 JAVA_JOBS       ?= 2
 MAKE_CMD        := $(MAKE)
@@ -319,6 +320,7 @@ graph:
 		'package: payload dsym' \
 		'verify-jres: jre-fetch' \
 		'deploy: payload'
+	@$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --graph
 
 ifneq ($(DASHBOARD_SKIP_DEPS),1)
 native: dep_mg
@@ -345,7 +347,10 @@ help:
 	echo '    make graph                          Print the dashboard dependency graph'
 	echo '    make help                           Displays this message'
 	echo '    make localizations                  Fill missing keys in every .lproj'
-	echo '    make localizations-check            Report missing localization keys'
+	echo '    make localizations-dash             Translate missing keys in a parallel dashboard'
+	echo '    make localizations-check            Report coverage, top-3 key diffs and missing keys'
+	echo '    make localizations-stats            Show language key counts and top-3 comparison'
+	echo '    make localizations-<lang>           Translate one language, e.g. localizations-vi'
 	echo '    make native                         Builds the native app'
 	echo '    make java                           Builds the Java app'
 	echo '    make lwgjl                          Builds LWGJL 3.3.3 and 3.4.1 from source'
@@ -372,6 +377,7 @@ help:
 	echo '    DASH_TARGETS="<targets>"            Targets to build (default: package dsym)'
 	echo '    DASH_HEAVY=1                        Also build ANGLE/Mesa/MoltenVK for payload'
 	echo '    DASHBOARD=0                         Plain log output instead of the TUI'
+	echo '    LOCALIZATION_JOBS=<n|all>           Parallel languages for localizations-dash (default: all)'
 	echo '    make dash DASH_JOBS=4 DASH_TARGETS="native java"'
 
 check:
@@ -955,8 +961,28 @@ localizations:
 	$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py
 	echo '[Witch v$(VERSION)] localizations - end'
 
+localizations-dash:
+	@export LOCALIZATION_SOURCE="$$($(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --print-source)"; \
+	$(PYTHON) $(SOURCEDIR)/scripts/build_dashboard.py \
+		--title "Witch localizations (src $$LOCALIZATION_SOURCE)" \
+		--jobs $(LOCALIZATION_JOBS) \
+		--inner-jobs 1 \
+		--keep-going \
+		--log-dir $(WORKINGDIR)/logs/localizations \
+		$(if $(filter 0,$(DASHBOARD)),--plain,) \
+		localizations-parallel
+
+localizations-parallel:
+	@:
+
+localizations-%:
+	@$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --only $* $(if $(LOCALIZATION_SOURCE),--source $(LOCALIZATION_SOURCE))
+
 localizations-check:
-	$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --dry-run
+	$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --stats --dry-run
+
+localizations-stats:
+	$(PYTHON) $(SOURCEDIR)/scripts/fill_localizations.py --stats
 
 assets:
 	echo '[Witch v$(VERSION)] assets - start'
@@ -1343,4 +1369,4 @@ clean:
 
 		
 
-.PHONY: all dash dev rebuild graph clean check macos-core macos-core-universal native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets localizations localizations-check payload package dsym deploy help codesign jit-helper ram-donor
+.PHONY: all dash dev rebuild graph clean check macos-core macos-core-universal native java jre jre-fetch jre-download verify-jres lwgjl spvc dep_mg dep_mobilegl dep_simplefpe dep_tgles dep_tglmt dep_gl4metal dep_metalbridge dep_moltenvk dep_moltenvk12 dep_mesa_zink dep_kkosmic dep_angle assets localizations localizations-dash localizations-parallel localizations-check localizations-stats payload package dsym deploy help codesign jit-helper ram-donor

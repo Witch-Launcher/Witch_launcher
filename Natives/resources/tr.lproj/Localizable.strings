@@ -2141,3 +2141,7 @@ Bu seçenek varsayılan JitStreamer sunucusunu kullanıyorsanız olduğu gibi b�
 "tour.step.mod_all_mods.body" = "Her moda göz atmak için seçtiğiniz sürüm ve yükleyici için uyumluluk filtrelerini değiştirin.";
 "tour.step.mod_list.title" = "Mod listesi";
 "tour.step.mod_list.body" = "Ayrıntıları, desteklenen sürümleri görüntülemek ve tek dokunuşla yüklemek için bir mod açın.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Sürüm";
+"Author" = "Yazar";

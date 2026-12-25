@@ -2149,3 +2149,7 @@ der Minecraft-Version zu wählen. Verringerte Auflösung reduziert die Arbeitsla
 "tour.step.mod_all_mods.body" = "Schalten Sie die Kompatibilitätsfilter für Ihre ausgewählte Version und Ihren Loader um, um alle Mods zu durchsuchen.";
 "tour.step.mod_list.title" = "Mod-Liste";
 "tour.step.mod_list.body" = "Öffnen Sie einen Mod, um Details und unterstützte Versionen anzuzeigen und ihn mit einem Fingertipp zu installieren.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "Version";
+"Author" = "Autor";

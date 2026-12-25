@@ -2097,3 +2097,7 @@
 "tour.step.mod_all_mods.body" = "Skift kompatibilitetsfiltre til din valgte version og loader for at gennemse hver mod.";
 "tour.step.mod_list.title" = "Mod liste";
 "tour.step.mod_list.body" = "Åbn en mod for at se detaljer, understøttede versioner og installere den med et enkelt tryk.";
+
+/* Missing translations generated from vi.lproj. */
+"Version" = "version";
+"Author" = "Forfatter";
